@@ -271,7 +271,7 @@ class CarrierBuilder:
             self.text(pin, x + 2.9, y)
         self.text("USB-C", MCU_CX, y1 + 3.6, 0.9)
         self.text("C6 SuperMini", MCU_CX, MCU_CY + 4.5, 0.9)
-        self.text("heater-lib v2", 4.5, 15.5, 0.8, angle=90)
+        self.text("esp32 cc1101 v1", 4.5, 15.5, 0.8, angle=90)
 
         for pin in CC_PINS:
             self.text(pin, CC_X[pin], CC_Y + 2.8, 0.8, angle=90)
