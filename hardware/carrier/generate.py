@@ -14,6 +14,10 @@ No copper pour: keeps the ESP32 and CC1101 antennas clear.
 GPIO16/17 (U0TXD/U0RXD, boot log and UART0 console) are kept free: the CC1101 drives GDO0
 from power-on, and Arduino's Serial takes GPIO17 back when USB CDC On Boot is off.
 CSn (GPIO1) and GDO0 (GPIO2) are the same on both boards.
+
+Two radio slots, usable at the same time (shared SPI bus, one CSn each):
+    U2  green CC1101 868 MHz module, 1x8 pins, 2.0 mm pitch (Sauter heaters)
+    U3  CC1101 433 MHz module, 2x4 header, 2.54 mm pitch (Somfy RTS, DIO/Chacon)
 """
 
 import os
@@ -31,51 +35,68 @@ CC_PINS = ["VCC", "GND", "MOSI", "SCK", "MISO", "GDO2", "GDO0", "CSN"]
 CC_X = {name: 22.0 - i * CC_PITCH for i, name in enumerate(CC_PINS)}
 CC_BODY_W, CC_BODY_H = 17.0, 19.0
 
+# CC1101 433 MHz module with a 2x4 header, 2.54 mm pitch (blue "V2.0" board with SMA, Ebyte E07-M1101D):
+# 1 GND, 2 VCC, 3 GDO0, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 GDO2. Pins 1-2 at the top, odd pins on the
+# outer column (board edge), even pins on the inner column. The 28 x 15 mm body extends to the right and
+# the SMA connector overhangs the right board edge.
+# The column order is ASSUMED: check it against the labels on your module (swap CC433_COL_X otherwise).
+CC433_PINS = ["GND", "VCC", "GDO0", "CSN", "SCK", "MOSI", "MISO", "GDO2"]
+CC433_COL_X = (2.5, 5.04)  # x of the odd pins, x of the even pins
+CC433_PITCH = 2.54
+CC433_BODY_X, CC433_BODY_H = (0.6, 28.6), 15.0
+EDGE_LANE_X = 1.0  # vertical lane along the left board edge
+
 VARIANTS = {
     "xiao": {
         "title": "XIAO ESP32C6",
-        "board_h": 52.0,
+        "board_h": 68.0,
         "mcu_cy": 11.0,
         "mcu_body": (17.8, 21.0),
         "left": ["D0", "D1", "D2", "D3", "D4", "D5", "D6"],
         "right": ["5V", "GND", "3V3", "D10", "D9", "D8", "D7"],
         "pad": (1.524, 0.889),
-        "cc_y": 30.0,
+        "cc433_y": 36.0,  # centre of the 433 MHz header
+        "cc_y": 47.0,
         # net: (mcu pin, cc pin, path kind)
         "nets": {
-            "+3V3": ("3V3", "VCC", ("outside", 27.8, 26.0)),
+            "+3V3": ("3V3", "VCC", ("outside", 27.8, 44.0)),
             "GND": ("GND", "GND", ("straight",)),
             "MOSI": ("D10", "MOSI", ("straight",)),   # GPIO18
             "MISO": ("D9", "MISO", ("straight",)),    # GPIO20
             "SCK": ("D8", "SCK", ("straight",)),      # GPIO19
-            "CSN": ("D1", "CSN", ("lane", 9.0, 27.0)),   # GPIO1
+            "CSN": ("D1", "CSN", ("lane", 9.0, 44.5)),   # GPIO1
             "GDO0": ("D2", "GDO0", ("straight",)),    # GPIO2
             "GDO2": ("D5", "GDO2", ("straight",)),    # GPIO23
         },
-        "holes": [(3, 22.5), (26, 22.5), (3, 49), (27, 49)],
+        # 433 MHz module: net -> mcu pin
+        "nets433": {"CSN_433": "D0", "GDO0_433": "D3", "GDO2_433": "D4"},  # GPIO0, GPIO21, GPIO22
+        "holes": [(3, 22.5), (26, 22.5), (3, 65), (27, 65)],
         "pin_gpio": {"D0": 0, "D1": 1, "D2": 2, "D3": 21, "D4": 22, "D5": 23, "D6": 16,
                      "D7": 17, "D8": 19, "D9": 20, "D10": 18},
     },
     "supermini": {
         "title": "ESP32-C6 SuperMini",
-        "board_h": 54.0,
+        "board_h": 71.0,
         "mcu_cy": 13.3,
         "mcu_body": (18.0, 25.6),
         "left": ["16", "17", "0", "1", "2", "3", "4", "5", "6", "7"],
         "right": ["5V", "GND", "3V3", "20", "19", "18", "15", "14", "9", "8"],
         "pad": (1.6, 1.0),
-        "cc_y": 33.0,
+        "cc433_y": 39.0,  # centre of the 433 MHz header
+        "cc_y": 50.0,
         "nets": {
-            "+3V3": ("3V3", "VCC", ("outside", 27.8, 30.5)),
+            "+3V3": ("3V3", "VCC", ("outside", 27.8, 47.0)),
             "GND": ("GND", "GND", ("straight",)),
             "MOSI": ("18", "MOSI", ("straight",)),
             "MISO": ("20", "MISO", ("straight",)),
             "SCK": ("19", "SCK", ("straight",)),
-            "CSN": ("1", "CSN", ("lane", 9.0, 30.0)),
+            "CSN": ("1", "CSN", ("lane", 9.0, 47.5)),
             "GDO0": ("2", "GDO0", ("straight",)),
             "GDO2": ("3", "GDO2", ("straight",)),
         },
-        "holes": [(3, 27.5), (26, 27.5), (3, 51), (27, 51)],
+        # 433 MHz module: net -> mcu pin
+        "nets433": {"CSN_433": "0", "GDO0_433": "6", "GDO2_433": "7"},
+        "holes": [(3, 27.5), (26, 27.5), (3, 68), (27, 68)],
         "pin_gpio": {p: int(p) for p in ["16", "17", "0", "1", "2", "3", "4", "5", "6", "7",
                                          "20", "19", "18", "15", "14", "9", "8"]},
     },
@@ -105,7 +126,7 @@ class CarrierBuilder:
         self.board.GetDesignSettings().SetCopperLayerCount(2)
         self.nets = {}
         self.tracks = []  # (layer, x1, y1, x2, y2, width) for the mockup
-        for net in list(self.v["nets"]) + ["5V"]:
+        for net in list(self.v["nets"]) + list(self.v["nets433"]) + ["5V"]:
             n = pcbnew.NETINFO_ITEM(self.board, net)
             self.board.Add(n)
             self.nets[net] = n
@@ -118,11 +139,22 @@ class CarrierBuilder:
             return MCU_CX - ROW_HALF, y0 + self.v["left"].index(pin) * PITCH
         return MCU_CX + ROW_HALF, y0 + self.v["right"].index(pin) * PITCH
 
+    def cc433_pos(self, pin):
+        i = CC433_PINS.index(pin)
+        return CC433_COL_X[i % 2], self.v["cc433_y"] - 1.5 * CC433_PITCH + (i // 2) * CC433_PITCH
+
     def net_of_mcu(self, pin):
         for net, (mp, _, _) in self.v["nets"].items():
             if mp == pin:
                 return net
+        for net, mp in self.v["nets433"].items():
+            if mp == pin:
+                return net
         return "5V" if pin == "5V" else None
+
+    def net_of_cc433(self, pin):
+        shared = {"GND": "GND", "VCC": "+3V3", "SCK": "SCK", "MOSI": "MOSI", "MISO": "MISO"}
+        return shared.get(pin) or f"{pin}_433"
 
     def net_of_cc(self, pin):
         for net, (_, cp, _) in self.v["nets"].items():
@@ -207,7 +239,10 @@ class CarrierBuilder:
         v.SetNet(self.nets[net])
         self.board.Add(v)
 
-    def route(self, net, points):
+    def route(self, net, points, start_via=False):
+        """start_via: the route starts on a B.Cu track of the same net (a tap), not on a pad."""
+        if start_via:
+            self.via(net, *points[0])
         layers = []
         for (x1, y1), (x2, y2) in zip(points, points[1:]):
             layer = pcbnew.F_Cu if abs(y1 - y2) < 1e-6 else pcbnew.B_Cu
@@ -240,6 +275,14 @@ class CarrierBuilder:
         self.rect(15 - CC_BODY_W / 2 - 0.2, cc_y - 1.4, 15 + CC_BODY_W / 2 + 0.2, cc_y - 1.0 + CC_BODY_H,
                   pcbnew.F_CrtYd, 0.05, parent=cc)
 
+        yc = v["cc433_y"]
+        cc433 = self.footprint("U3", "CC1101_433_2x4", 15.0, yc)
+        for i, pin in enumerate(CC433_PINS):
+            self.th_pad(cc433, str(i + 1), *self.cc433_pos(pin), 1.7, 1.0, square=(i == 0),
+                        net=self.net_of_cc433(pin))
+        bx1, bx2 = CC433_BODY_X
+        self.rect(bx1, yc - CC433_BODY_H / 2, bx2, yc + CC433_BODY_H / 2, pcbnew.F_SilkS, parent=cc433)
+
         for i, (hx, hy) in enumerate(v["holes"]):
             h = self.footprint(f"H{i + 1}", "M2", hx, hy)
             pad = pcbnew.PAD(h)
@@ -264,6 +307,23 @@ class CarrierBuilder:
                 lane, jog = path[1], path[2]
                 self.route(net, [(mx, my), (lane, my), (lane, jog), (cx, jog), (cx, cc_y)])
 
+        # 433 MHz slot. Taps on the 868 MHz B.Cu tracks for the shared nets; the paths keep the
+        # rule "horizontal on F.Cu, vertical on B.Cu" and run between the header rows.
+        P = self.cc433_pos
+        r1, r2, r3, r4 = (yc + (k - 1.5) * CC433_PITCH for k in range(4))
+        gnd_x = CC_X["GND"]
+        self.route("GND", [(gnd_x, yc - 5.3), (P("GND")[0], yc - 5.3), P("GND")], start_via=True)
+        self.route("+3V3", [(27.8, yc - 6.3), (P("VCC")[0], yc - 6.3), P("VCC")], start_via=True)
+        self.route("MOSI", [(CC_X["MOSI"], r3), P("MOSI")], start_via=True)
+        self.route("SCK", [(CC_X["SCK"], yc + 2.54), (EDGE_LANE_X, yc + 2.54), (EDGE_LANE_X, r3), P("SCK")],
+                   start_via=True)
+        self.route("MISO", [(CC_X["MISO"], yc + 5.5), (P("MISO")[0], yc + 5.5), P("MISO")], start_via=True)
+        lanes = {"GDO0_433": EDGE_LANE_X, "CSN_433": 11.0, "GDO2_433": 13.0}
+        for net, mpin in v["nets433"].items():
+            mx, my = self.mcu_pos(mpin)
+            end = P(net[:-4])
+            self.route(net, [(mx, my), (lanes[net], my), (lanes[net], end[1]), end])
+
         for pin in v["left"]:
             x, y = self.mcu_pos(pin)
             self.text(pin, x - 2.6, y, 0.8)
@@ -276,6 +336,11 @@ class CarrierBuilder:
         self.text(v["title"] if self.name == "xiao" else "C6 SuperMini", MCU_CX, cy + bl / 2 - 1.6 if self.name == "xiao" else cy + 4.5, 0.9)
         self.text("CC1101 868 MHz", 15.0, cc_y + 9.0, 1.0)
         self.text("composants dessus", 15.0, cc_y + 11.0, 0.8)
+        self.text("1", CC433_COL_X[0], r1 - 2.6, 0.8)
+        legend = ["CC1101 433 MHz", "1 GND   2 VCC", "3 GDO0  4 CSN", "5 SCK   6 MOSI", "7 MISO  8 GDO2"]
+        for k, line in enumerate(legend):
+            self.text(line, 22.8, yc - 3.8 + k * 1.6, 0.8)
+        self.text("SMA >", 25.5, yc + 5.6, 0.8)
         self.text("antenne en bas", 15.0, cc_y + 16.5, 0.8)
         self.text("heater-lib v1", 15.0, bh - 1.5, 0.8)
 
@@ -291,7 +356,7 @@ class CarrierBuilder:
         s = 22  # pixels per mm
         margin = 6.0
         ant_len = 9.0
-        W = int((BOARD_W + 2 * margin) * s)
+        W = int((BOARD_W + 2 * margin + 6.0) * s)  # room for the 433 MHz SMA past the right edge
         H = int((v["board_h"] + ant_len + 2 * margin) * s)
         img = Image.new("RGB", (W, H), (245, 245, 245))
         d = ImageDraw.Draw(img)
@@ -359,6 +424,20 @@ class CarrierBuilder:
         label("CC1101", 15, cc_y + 8.0, 0.6, fill=(200, 200, 200))
         R(18.5, cc_y + 6.5, 21.5, cc_y + 8.0, r=0.5, fill=(200, 200, 205))
         label("868 MHz", 15, cc_y + 13.0, 0.9)
+        # CC1101 433 MHz module (blue board, SMA past the right edge)
+        yc = v["cc433_y"]
+        bx1, bx2 = CC433_BODY_X
+        R(bx1, yc - CC433_BODY_H / 2, bx2, yc + CC433_BODY_H / 2, r=0.5, fill=(30, 80, 170),
+          outline=(15, 45, 110), width=3)
+        for pin in CC433_PINS:
+            px, py = self.cc433_pos(pin)
+            R(px - 0.8, py - 0.8, px + 0.8, py + 0.8, r=0.2, fill=(214, 170, 60))
+            d.ellipse([P(px - 0.4, py - 0.4), P(px + 0.4, py + 0.4)], fill=(120, 120, 120))
+        R(12.0, yc - 2.5, 17.0, yc + 2.5, r=0.2, fill=(35, 35, 40))
+        label("CC1101", 14.5, yc, 0.6, fill=(200, 200, 200))
+        label("433 MHz", 22.5, yc - 4.5, 0.9)
+        R(bx2, yc - 2.0, bx2 + 4.0, yc + 2.0, r=0.2, fill=(214, 170, 60))
+        R(bx2 + 4.0, yc - 1.6, bx2 + 11.0, yc + 1.6, r=0.3, fill=(190, 160, 70))
         # Spring antenna past the bottom edge
         ax = 20.5
         d.line([P(ax, cy2 - 1.0), P(ax, cy2 + 0.5)], fill=(184, 115, 51), width=int(0.6 * s))
@@ -370,6 +449,7 @@ class CarrierBuilder:
         # Wires legend
         legend = [f"{cp} -> {mp}" + (f" (GPIO{v['pin_gpio'][mp]})" if mp in v["pin_gpio"] else "")
                   for net, (mp, cp, _) in v["nets"].items()]
+        legend += [f"{net} -> {mp} (GPIO{v['pin_gpio'][mp]})" for net, mp in v["nets433"].items()]
         out = os.path.join(self.out_dir, "mockup.png")
         img.save(out)
         print("saved", out, "|", ", ".join(legend))
