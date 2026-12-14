@@ -16,7 +16,7 @@ menu "Heater example"
         int "CC1101 CSn GPIO"
         default 1
         help
-            GPIO1 on the SuperMini and XIAO carriers. Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
+            GPIO1 on the SuperMini carrier (868 MHz slot). Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
 
     config HEATER_RF_SWITCH
         bool "Board has a band-select RF switch (e.g. LilyGO T-Embed CC1101)"

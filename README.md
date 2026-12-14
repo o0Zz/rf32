@@ -9,7 +9,7 @@ It follows the same design as [climate-uart](https://github.com/o0zz/climate-uar
 
 ## Wiring
 
-| CC1101 | ESP32-C6 (example defaults: SuperMini and XIAO carrier) |
+| CC1101 | ESP32-C6 (example defaults, SuperMini carrier) |
 |--------|------------------------------------|
 | VCC    | 3V3 (never 5 V)                    |
 | GND    | GND                                |
@@ -19,7 +19,7 @@ It follows the same design as [climate-uart](https://github.com/o0zz/climate-uar
 | CSn    | GPIO1                              |
 | GDO0   | not used                           |
 
-The carrier boards (`hardware/carrier/`) also have a slot for a 433 MHz CC1101 module (2x4 header) on the same SPI bus: CSn GPIO0, GDO0 GPIO6, GDO2 GPIO7 on the SuperMini. No 433 MHz protocol is in the library yet.
+The carrier board (`hardware/carrier/`) also has a slot for a 433 MHz CC1101 module (2x4 header) on the same SPI bus: CSn GPIO0, GDO0 GPIO6, GDO2 GPIO7. No 433 MHz protocol is in the library yet.
 
 Change the pins with `idf.py menuconfig` > "Heater example". Use an 868 MHz CC1101 module: the 433 MHz modules have a matching network tuned for 433 MHz and work badly at 868 MHz.
 
