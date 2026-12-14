@@ -25,13 +25,14 @@ from pcbnew import FromMM, VECTOR2I
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(HERE, "supermini")
 
-BOARD_W, BOARD_H = 40.0, 61.5
+BOARD_W, BOARD_H = 36.0, 61.5  # fits a 66 x 36.6 mm box
+HOLES = [(2.5, 2.5), (33.5, 2.5)]
 W_SIGNAL, W_POWER = 0.3, 0.5
 VIA_D, VIA_DRILL = 0.6, 0.3
 POWER_NETS = {"+3V3", "GND"}
 
 # ESP32-C6 SuperMini, top view, USB-C at the top. Row spacing 15.24 mm is ASSUMED: measure your board.
-MCU_CX, MCU_CY = 20.0, 13.3
+MCU_CX, MCU_CY = 18.0, 13.3
 MCU_BODY_W, MCU_BODY_H = 18.0, 25.6
 ROW_HALF = 7.62
 PITCH = 2.54
@@ -42,7 +43,7 @@ MCU_RIGHT = ["5V", "GND", "3V3", "20", "19", "18", "15", "14", "9", "8"]
 # Green CC1101 868 MHz module (module drawing): 1 VCC .. 8 CSN, component side up, body below the
 # pin row, pin 1 on the right. Body 17 x 19 mm, spring antenna past the bottom board edge.
 CC_PINS = ["VCC", "GND", "MOSI", "SCK", "MISO", "GDO2", "GDO0", "CSN"]
-CC_CX = 30.0
+CC_CX = BOARD_W - 0.5 - 17.0 / 2  # 0.5 mm from the right edge
 CC_X = {name: CC_CX + 7.0 - i * 2.0 for i, name in enumerate(CC_PINS)}
 CC_BODY_W, CC_BODY_H = 17.0, 19.0
 CC_Y = BOARD_H - CC_BODY_H + 1.2  # pin row; the module body ends at the bottom edge
@@ -52,7 +53,7 @@ CC_Y = BOARD_H - CC_BODY_H + 1.2  # pin row; the module body ends at the bottom 
 # Mounted upright, component side up, header at the top, SMA past the bottom board edge.
 # Odd pins (outer column on the module) form the top row, pin 1 on the right.
 CC433_PINS = ["GND", "VCC", "GDO0", "CSN", "SCK", "MOSI", "MISO", "GDO2"]
-CC433_CX = 10.0
+CC433_CX = 0.5 + 17.0 / 2  # 0.5 mm from the left edge, 1 mm gap to the 868 MHz module
 CC433_Y = 31.5  # odd (top) row
 CC433_BODY_W, CC433_BODY_H = 17.0, 32.0
 CC433_TOP = CC433_Y - 2.0  # module edge above the header
@@ -221,7 +222,7 @@ class CarrierBuilder:
         self.rect(CC433_CX - CC433_BODY_W / 2, CC433_TOP, CC433_CX + CC433_BODY_W / 2, bottom,
                   pcbnew.F_SilkS, parent=cc433)
 
-        for i, (hx, hy) in enumerate([(2.5, 2.5), (37.5, 2.5), (BOARD_W / 2, BOARD_H - 4.0)]):
+        for i, (hx, hy) in enumerate(HOLES):
             h = self.footprint(f"H{i + 1}", "M2", hx, hy)
             pad = pcbnew.PAD(h)
             pad.SetAttribute(pcbnew.PAD_ATTRIB_NPTH)
@@ -234,21 +235,22 @@ class CarrierBuilder:
         self.rect(0, 0, BOARD_W, BOARD_H, pcbnew.Edge_Cuts, 0.1)
 
         # 868 MHz module: one vertical lane per pin, at the pin's x. SPI and power come from the right
-        # MCU row, CSN/GDO0/GDO2 from the left row under the MCU body. GDO2 jogs below the MCU because
-        # x = 27 would touch the right MCU row.
-        for net in ["GND", "+3V3", "MISO", "SCK", "MOSI", "CSN", "GDO0"]:
+        # MCU row, CSN/GDO0/GDO2 from the left row under the MCU body. MISO jogs below the MCU because
+        # its pin x would touch the right MCU row.
+        for net in ["GND", "+3V3", "SCK", "MOSI", "CSN", "GDO0", "GDO2"]:
             mx, my = mcu_pos(NETS_MCU[net])
             lane = CC_X[{"+3V3": "VCC"}.get(net, net)]
             self.route(net, [(mx, my), (lane, my), (lane, CC_Y)])
-        mx, my = mcu_pos(NETS_MCU["GDO2"])
-        self.route("GDO2", [(mx, my), (26.0, my), (26.0, CC_Y - 2.2), (CC_X["GDO2"], CC_Y - 2.2),
-                            (CC_X["GDO2"], CC_Y)])
+        mx, my = mcu_pos(NETS_MCU["MISO"])
+        miso_lane = mx + 1.38
+        self.route("MISO", [(mx, my), (miso_lane, my), (miso_lane, CC433_Y - 1.5), (CC_X["MISO"], CC433_Y - 1.5),
+                            (CC_X["MISO"], CC_Y)])
 
         # 433 MHz module. Top-row pins are reached from above, bottom-row pins from below.
         # Shared nets tap the 868 MHz lanes; GDO0/GDO2/CSN of this module use lanes along the left edge.
         y_top, y_bot = CC433_Y, CC433_Y + PITCH
         P = cc433_pos
-        self.route("MISO", [(CC_X["MISO"], y_top - 4.5), (P("MISO")[0], y_top - 4.5), P("MISO")], start_via=True)
+        self.route("MISO", [(miso_lane, y_top - 4.5), (P("MISO")[0], y_top - 4.5), P("MISO")], start_via=True)
         self.route("SCK", [(CC_X["SCK"], y_top - 3.7), (P("SCK")[0], y_top - 3.7), P("SCK")], start_via=True)
         self.route("GND", [(CC_X["GND"], y_top - 2.9), (P("GND")[0], y_top - 2.9), P("GND")], start_via=True)
         mx, my = mcu_pos(NETS_MCU["GDO0_433"])
@@ -269,7 +271,7 @@ class CarrierBuilder:
             self.text(pin, x + 2.9, y)
         self.text("USB-C", MCU_CX, y1 + 3.6, 0.9)
         self.text("C6 SuperMini", MCU_CX, MCU_CY + 4.5, 0.9)
-        self.text("heater-lib v2", 6.0, 15.5, 0.8, angle=90)
+        self.text("heater-lib v2", 4.5, 15.5, 0.8, angle=90)
 
         for pin in CC_PINS:
             self.text(pin, CC_X[pin], CC_Y + 2.8, 0.8, angle=90)
@@ -319,7 +321,7 @@ class CarrierBuilder:
         for layer, x1, y1, x2, y2, w in self.tracks:
             if layer == pcbnew.F_Cu:
                 d.line([P(x1, y1), P(x2, y2)], fill=(40, 120, 70), width=int(w * s))
-        for hx, hy in [(2.5, 2.5), (37.5, 2.5), (BOARD_W / 2, BOARD_H - 4.0)]:
+        for hx, hy in HOLES:
             d.ellipse([P(hx - 1.1, hy - 1.1), P(hx + 1.1, hy + 1.1)], fill=(245, 245, 245), outline=(200, 170, 60), width=4)
 
         # ESP32-C6 SuperMini

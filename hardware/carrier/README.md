@@ -1,7 +1,8 @@
 # Carrier board: ESP32-C6 SuperMini + CC1101 433 MHz + CC1101 868 MHz
 
-40 x 61.5 mm, 2-layer board. No SMD parts: you solder the modules on pin headers.
+36 x 61.5 mm, 2-layer board: fits a box with a 66 x 36.6 mm inside. Two mounting holes in the top corners (none at the bottom: the two modules fill the width). No SMD parts: you solder the modules on pin headers.
 
+- The two radio modules sit 0.5 mm from the side edges with a 1 mm gap between them.
 - **ESP32-C6 SuperMini** at the top, USB-C on the top edge.
 - **433 MHz slot (U3, bottom left)**: blue CC1101 433 MHz "V2.0" module with SMA (32 x 17 mm), 2x4 header, 2.54 mm pitch. Somfy RTS, DIO/Chacon. Mounted upright, header at the top, SMA and antenna past the bottom edge.
 - **868 MHz slot (U2, bottom right)**: green CC1101 868 MHz module, 1x8 pins, 2.0 mm pitch. Sauter heaters. Spring antenna past the bottom edge.
