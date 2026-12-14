@@ -127,7 +127,7 @@ class CarrierBuilder:
         t.SetPosition(pt(x, y))
         t.SetLayer(pcbnew.F_SilkS)
         t.SetTextSize(pt(size, size))
-        t.SetTextThickness(FromMM(size * 0.15))
+        t.SetTextThickness(FromMM(max(0.16, size * 0.15)))  # JLCPCB minimum silkscreen stroke is 0.153 mm
         if angle:
             t.SetTextAngleDegrees(angle)
         self.board.Add(t)
