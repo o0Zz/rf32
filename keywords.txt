@@ -1,0 +1,28 @@
+# Syntax Coloring Map For heater-lib
+
+# Datatypes (KEYWORD1)
+HeaterInterface	KEYWORD1
+HeaterSettings	KEYWORD1
+HeaterMode	KEYWORD1
+Cc1101	KEYWORD1
+SpiTransportArduino	KEYWORD1
+SpiTransportESP32	KEYWORD1
+
+# Classes (KEYWORD1)
+Sauter	KEYWORD1
+
+# Methods and Functions (KEYWORD2)
+init	KEYWORD2
+setState	KEYWORD2
+getState	KEYWORD2
+getRoomTemperature	KEYWORD2
+setRoomTemperature	KEYWORD2
+poll	KEYWORD2
+
+# Constants (LITERAL1)
+kSuccess	LITERAL1
+kNoData	LITERAL1
+kTimeout	LITERAL1
+kInvalidData	LITERAL1
+kInvalidCrc	LITERAL1
+kInvalidParameters	LITERAL1

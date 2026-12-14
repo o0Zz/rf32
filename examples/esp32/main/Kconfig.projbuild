@@ -1,0 +1,50 @@
+menu "Heater example"
+
+    config HEATER_PIN_SCK
+        int "CC1101 SCK GPIO"
+        default 19
+
+    config HEATER_PIN_MOSI
+        int "CC1101 MOSI GPIO"
+        default 18
+
+    config HEATER_PIN_MISO
+        int "CC1101 MISO (GDO1) GPIO"
+        default 20
+
+    config HEATER_PIN_CS
+        int "CC1101 CSn GPIO"
+        default 1
+        help
+            GPIO1 on the SuperMini and XIAO carriers. Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
+
+    config HEATER_RF_SWITCH
+        bool "Board has a band-select RF switch (e.g. LilyGO T-Embed CC1101)"
+        default n
+
+    config HEATER_PIN_RF_SW0
+        int "RF switch SW0 GPIO (driven high for 868 MHz, see board schematic)"
+        depends on HEATER_RF_SWITCH
+        default -1
+
+    config HEATER_PIN_RF_SW1
+        int "RF switch SW1 GPIO (driven low for 868 MHz, see board schematic)"
+        depends on HEATER_RF_SWITCH
+        default -1
+
+    config HEATER_REMOTE_ID
+        hex "Sauter remote id (3 bytes)"
+        default 0x5AB507
+        help
+            Id of the original remote. Run the example once: frames from any remote are printed.
+
+    config HEATER_SEND_ON_BOOT
+        bool "Send a comfort command on boot"
+        default y
+
+    config HEATER_BOOT_TEMPERATURE
+        int "Comfort temperature sent on boot (Celsius)"
+        depends on HEATER_SEND_ON_BOOT
+        default 21
+
+endmenu
