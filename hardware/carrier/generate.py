@@ -45,17 +45,17 @@ MCU_RIGHT = ["5V", "GND", "3V3", "20", "19", "18", "15", "14", "9", "8"]
 CC_PINS = ["VCC", "GND", "MOSI", "SCK", "MISO", "GDO2", "GDO0", "CSN"]
 CC_CX = BOARD_W - 0.5 - 17.0 / 2  # 0.5 mm from the right edge
 CC_X = {name: CC_CX + 7.0 - i * 2.0 for i, name in enumerate(CC_PINS)}
-CC_BODY_W, CC_BODY_H = 17.0, 19.0
+CC_BODY_W, CC_BODY_H = 17.0, 19.0  # 17 mm measured
 CC_Y = BOARD_H - CC_BODY_H + 1.2  # pin row; the module body ends at the bottom edge
 
-# Blue CC1101 433 MHz "V2.0" module with SMA, 32 x 17 mm, 2x4 header on a short edge:
+# Blue CC1101 433 MHz "V2.0" module with SMA, 32 x 17.3 mm (measured), 2x4 header on a short edge:
 # 1 GND, 2 VCC, 3 GDO0, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 GDO2 (labels on the module).
 # Mounted upright, component side up, header at the top, SMA past the bottom board edge.
 # Odd pins (outer column on the module) form the top row, pin 1 on the right.
 CC433_PINS = ["GND", "VCC", "GDO0", "CSN", "SCK", "MOSI", "MISO", "GDO2"]
-CC433_CX = 0.5 + 17.0 / 2  # 0.5 mm from the left edge, 1 mm gap to the 868 MHz module
+CC433_CX = 9.0  # module 0.35 mm from the left edge, 0.85 mm gap to the 868 MHz module
 CC433_Y = 31.5  # odd (top) row
-CC433_BODY_W, CC433_BODY_H = 17.0, 32.0
+CC433_BODY_W, CC433_BODY_H = 17.3, 32.0
 CC433_TOP = CC433_Y - 2.0  # module edge above the header
 
 # net: MCU pin. The 868 MHz module uses the first group, the 433 MHz module the second.
