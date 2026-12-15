@@ -276,8 +276,13 @@ They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; validation errors.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
-- Hub: registration rules, repeat filter, Somfy rolling code saved and incremented, Sauter state following the original remote, unsupported protocols.
+- Hub: registration rules, repeat filter, validation before transmit, Somfy rolling code from the protocol (remote helper and raw messages), Sauter state following the original remote, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
+- JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
+- CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
+- Edge capture: glitch filter, timer wrap-around, overflow.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
+
+The library also compiles without warnings for an Arduino Uno (avr-gcc, `-Wall -Wextra`) and in the ESP-IDF example.
 
 ## Next steps
 - ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W, climate for Sauter).

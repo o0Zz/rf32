@@ -11,6 +11,7 @@ Cc1101	KEYWORD1
 Cc1101PulseRadio	KEYWORD1
 Cc1101PacketRadio	KEYWORD1
 GpioPulseRadio	KEYWORD1
+PulseIoRadio	KEYWORD1
 PulseIoArduino	KEYWORD1
 PulseIoEsp32	KEYWORD1
 SpiTransportArduino	KEYWORD1
@@ -38,7 +39,12 @@ setCallback	KEYWORD2
 begin	KEYWORD2
 poll	KEYWORD2
 send	KEYWORD2
+queue	KEYWORD2
+removeListener	KEYWORD2
 toJson	KEYWORD2
+fromJson	KEYWORD2
+setNextRollingCode	KEYWORD2
+nextRollingCode	KEYWORD2
 setState	KEYWORD2
 getState	KEYWORD2
 up	KEYWORD2
