@@ -13,16 +13,6 @@ namespace {
 
 constexpr const char *kLogTag = "rf32";
 
-esp_log_level_t toEspLevel(LogLevel level) {
-    switch (level) {
-        case LogLevel::kError:   return ESP_LOG_ERROR;
-        case LogLevel::kWarning: return ESP_LOG_WARN;
-        case LogLevel::kInfo:    return ESP_LOG_INFO;
-        case LogLevel::kDebug:
-        default:                 return ESP_LOG_DEBUG;
-    }
-}
-
 class Esp32Timer final : public TimerInterface {
 public:
     uint32_t now_ms() override { return static_cast<uint32_t>(esp_timer_get_time() / 1000ULL); }
@@ -49,11 +39,11 @@ public:
         // esp_log_writev does not add the prefix and newline of ESP_LOGx: build the line here.
         char line[192];
         vsnprintf(line, sizeof(line), format, args);
-        switch (toEspLevel(level)) {
-            case ESP_LOG_ERROR: ESP_LOGE(kLogTag, "%s", line); break;
-            case ESP_LOG_WARN:  ESP_LOGW(kLogTag, "%s", line); break;
-            case ESP_LOG_INFO:  ESP_LOGI(kLogTag, "%s", line); break;
-            default:            ESP_LOGD(kLogTag, "%s", line); break;
+        switch (level) {
+            case LogLevel::kError:   ESP_LOGE(kLogTag, "%s", line); break;
+            case LogLevel::kWarning: ESP_LOGW(kLogTag, "%s", line); break;
+            case LogLevel::kInfo:    ESP_LOGI(kLogTag, "%s", line); break;
+            default:                 ESP_LOGD(kLogTag, "%s", line); break;
         }
     }
 

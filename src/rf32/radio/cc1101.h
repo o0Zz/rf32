@@ -26,7 +26,9 @@ public:
     // Carrier frequency, written while idle. Calibrated on the next RX/TX (MCSM0.FS_AUTOCAL).
     Result setFrequency(uint32_t frequencyHz);
 
-    // --- Packet mode (PKTCTRL0.LENGTH_CONFIG=1) ---
+    // --- Packet mode ---
+    // The configuration must use variable length (PKTCTRL0.LENGTH_CONFIG=1) and
+    // MCSM1 RXOFF_MODE = TXOFF_MODE = IDLE: the driver detects the end of a packet by the IDLE state.
     // The length byte is added by this call. The radio returns to RX afterwards if it was listening.
     Result send(const uint8_t *payload, size_t size);
     // kNoData when no complete packet is waiting.
