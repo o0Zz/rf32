@@ -47,6 +47,7 @@ private:
 class DigooR8h : public PulseDistanceSensor {
 public:
     static constexpr uint8_t kDefaultRepeat = 6;
+    uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     DigooR8h();
     ProtocolId id() const override { return ProtocolId::DigooR8h; }
@@ -64,6 +65,7 @@ protected:
 class Rs8706w : public PulseDistanceSensor {
 public:
     static constexpr uint8_t kDefaultRepeat = 6;
+    uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     Rs8706w();
     ProtocolId id() const override { return ProtocolId::Rs8706w; }

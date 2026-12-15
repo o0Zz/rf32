@@ -25,6 +25,10 @@ public:
     virtual ~Protocol() = default;
     virtual ProtocolId id() const = 0;
     const char *name() const { return protocolName(id()); }
+
+    // Copies sent per transmission: Message::repeat, or the protocol default when 0.
+    virtual uint8_t defaultRepeat() const { return 1; }
+    uint8_t repeatCount(const Message &message) const { return message.repeat ? message.repeat : defaultRepeat(); }
 };
 
 // OOK / ASK protocol (433 MHz remotes and sensors).
@@ -70,8 +74,7 @@ public:
         return kNotSupported;
     }
 
-    // How many times the packet is sent, and the gap between copies.
-    virtual uint8_t repeatCount(const Message &message) const { return message.repeat ? message.repeat : 1; }
+    // Gap between the copies of a packet (repeatCount()).
     virtual uint32_t repeatGapMs() const { return 50; }
 };
 

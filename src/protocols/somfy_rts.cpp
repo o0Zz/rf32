@@ -233,7 +233,7 @@ void SomfyRts::encode(const Message &message, PulseSink &sink) const {
     uint8_t frame[kFrameSize];
     buildFrame(buttonFor(message), message.rollingCode, message.address, frame);
 
-    const uint8_t repeat = message.repeat ? message.repeat : kDefaultRepeat;
+    const uint8_t repeat = repeatCount(message);
     for (uint8_t r = 0; r < repeat; ++r) {
         if (r == 0) {
             sink.pulse(true, kWakeUpHigh);

@@ -152,7 +152,7 @@ void DigooR8h::encode(const Message &message, PulseSink &sink) const {
                          (static_cast<uint64_t>(roundTenths(message.temperature) & 0x0FFF) << 12) |
                          (static_cast<uint64_t>(0xF) << 8) |
                          static_cast<uint64_t>(static_cast<uint8_t>(message.humidity + 0.5f));
-    const uint8_t repeat = message.repeat ? message.repeat : kDefaultRepeat;
+    const uint8_t repeat = repeatCount(message);
     sink.pulse(true, kDigooPulse);
     sink.pulse(false, kDigooSync);
     for (uint8_t r = 0; r < repeat; ++r) {
@@ -194,7 +194,7 @@ void Rs8706w::encode(const Message &message, PulseSink &sink) const {
         check = static_cast<uint8_t>(check + ((data >> (28 - 4 * i)) & 0x0F));
     }
     const uint64_t row = (static_cast<uint64_t>(data) << 5) | (check & 0x1F);
-    const uint8_t repeat = message.repeat ? message.repeat : kDefaultRepeat;
+    const uint8_t repeat = repeatCount(message);
     for (uint8_t r = 0; r < repeat; ++r) {
         sink.pulse(true, kRsPulse);
         sink.pulse(false, kRsSync);

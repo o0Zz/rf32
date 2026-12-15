@@ -31,8 +31,7 @@ public:
     const radio::Cc1101Config *cc1101Config() const override;
     Result decode(const uint8_t *data, size_t size, Message &message) const override;
     Result encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const override;
-    uint8_t repeatCount(const Message &message) const override { return message.repeat ? message.repeat : 3; }
-    uint32_t repeatGapMs() const override { return 50; }
+    uint8_t defaultRepeat() const override { return 3; }
 
     // Raw frame codec
     // Target temperature as the heater stores it: clamped to 12..30 C, 0.5 C steps.

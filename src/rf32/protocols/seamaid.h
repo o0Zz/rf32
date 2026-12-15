@@ -30,6 +30,7 @@ class Seamaid : public PulseProtocol {
 public:
     static constexpr uint16_t kDefaultAddress = 0x800E;
     static constexpr uint8_t kDefaultRepeat = 4;
+    uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     ProtocolId id() const override { return ProtocolId::Seamaid; }
     bool decode(const Pulse &pulse, Message &message) override;

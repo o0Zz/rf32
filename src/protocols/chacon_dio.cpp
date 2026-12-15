@@ -136,7 +136,7 @@ Result ChaconDio::validate(const Message &message) const {
 }
 
 void ChaconDio::encode(const Message &message, PulseSink &sink) const {
-    const uint8_t repeat = message.repeat ? message.repeat : kDefaultRepeat;
+    const uint8_t repeat = repeatCount(message);
     for (uint8_t r = 0; r < repeat; ++r) {
         sink.pulse(true, kHigh);
         sink.pulse(false, kLatch1);

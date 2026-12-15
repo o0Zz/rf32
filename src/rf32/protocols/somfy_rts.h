@@ -33,6 +33,7 @@ class SomfyRts : public PulseProtocol {
 public:
     static constexpr uint8_t kFrameSize = 7;
     static constexpr uint8_t kDefaultRepeat = 4;  // First frame + 3 repeats
+    uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     ProtocolId id() const override { return ProtocolId::SomfyRts; }
     uint32_t frequencyHz() const override { return kFrequency433_42; }

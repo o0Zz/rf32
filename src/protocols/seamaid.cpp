@@ -118,7 +118,7 @@ Result Seamaid::validate(const Message &message) const {
 void Seamaid::encode(const Message &message, PulseSink &sink) const {
     const uint8_t code = codeFor(message);
     const uint32_t bits = ((message.address & 0xFFFF) << 8) | code;
-    const uint8_t repeat = message.repeat ? message.repeat : kDefaultRepeat;
+    const uint8_t repeat = repeatCount(message);
 
     for (uint8_t r = 0; r < repeat; ++r) {
         sink.pulse(true, kHeaderHigh);

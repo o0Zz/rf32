@@ -15,6 +15,7 @@ namespace protocols {
 class ChaconDio : public PulseProtocol {
 public:
     static constexpr uint8_t kDefaultRepeat = 4;
+    uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     ProtocolId id() const override { return ProtocolId::ChaconDio; }
     bool decode(const Pulse &pulse, Message &message) override;
