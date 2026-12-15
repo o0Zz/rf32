@@ -276,15 +276,15 @@ class CarrierBuilder:
         for pin in CC_PINS:
             self.text(pin, CC_X[pin], CC_Y + 2.8, 0.8, angle=90)
         self.text("CC1101 868 MHz", CC_CX, CC_Y + 9.0, 1.0)
-        self.text("composants dessus", CC_CX, CC_Y + 11.0)
-        self.text("antenne en bas", CC_CX, CC_Y + 15.5)
+        self.text("components up", CC_CX, CC_Y + 11.0)
+        self.text("antenna down", CC_CX, CC_Y + 15.5)
 
         self.text("1", P("GND")[0] + 1.8, y_top)
         legend = ["CC1101 433 MHz", "1 GND   2 VCC", "3 GDO0  4 CSN", "5 SCK   6 MOSI", "7 MISO  8 GDO2"]
         for k, line in enumerate(legend):
             self.text(line, CC433_CX, y_bot + 9.0 + k * 1.6, 1.0 if k == 0 else 0.8)
-        self.text("composants dessus", CC433_CX, y_bot + 19.0)
-        self.text("SMA en bas", CC433_CX, BOARD_H - 2.0)
+        self.text("components up", CC433_CX, y_bot + 19.0)
+        self.text("SMA down", CC433_CX, BOARD_H - 2.0)
 
         self.board.SetFileName(self.board_file)
         pcbnew.SaveBoard(self.board_file, self.board)
