@@ -26,11 +26,17 @@ public:
     virtual Result getRoomTemperature(float &temperature) = 0;
 };
 
-// Sauter heater driven like its original remote. Registers itself as a hub listener: frames from
-// the original remote (same id) update the state.
+// Sauter heater driven like its original remote. Registers itself as a hub listener for its whole
+// life: frames from the original remote (same id) update the state.
 class SauterHeater : public HeaterInterface, public Listener {
 public:
     SauterHeater(Hub &hub, uint32_t remoteId);
+    ~SauterHeater() override;
+    SauterHeater(const SauterHeater &) = delete;
+    SauterHeater &operator=(const SauterHeater &) = delete;
+
+    // False when the hub had no listener slot left: the state does not follow the original remote.
+    bool listening() const { return listening_; }
 
     Result setState(const HeaterSettings &settings) override;
     Result getState(HeaterSettings &settings) override;
@@ -47,6 +53,7 @@ private:
     HeaterSettings state_{};
     float roomTemperature_{0.0f};
     bool roomTemperatureKnown_{false};
+    bool listening_{false};
 };
 
 // --- Somfy RTS ---

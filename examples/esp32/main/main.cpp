@@ -51,7 +51,7 @@ static transport::SpiTransportESP32 spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFI
 static radio::Cc1101 cc868(spi868);
 static radio::Cc1101PacketRadio radio868(cc868);
 static protocols::Sauter sauter;
-static devices::SauterHeater *heater = nullptr;
+static devices::SauterHeater heater(hub, CONFIG_RF32_SAUTER_REMOTE_ID);  // Follows the original remote too
 #endif
 
 #if CONFIG_RF32_RADIO_433
@@ -121,11 +121,11 @@ static void runCommand(char *line) {
         return;
     }
 #if CONFIG_RF32_RADIO_868
-    if (strcmp(argv[0], "sauter") == 0 && argc >= 2 && heater) {
+    if (strcmp(argv[0], "sauter") == 0 && argc >= 2) {
         devices::HeaterSettings state;
         state.mode = parseMode(argv[1]);
         state.temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
-        ret = heater->setState(state);
+        ret = heater.setState(state);
     }
 #endif
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
@@ -183,8 +183,6 @@ extern "C" void app_main(void) {
 
 #if CONFIG_RF32_RADIO_868
     hub.add(sauter, radio868);
-    static devices::SauterHeater sauterHeater(hub, CONFIG_RF32_SAUTER_REMOTE_ID);
-    heater = &sauterHeater;
 #endif
 #if CONFIG_RF32_RADIO_433
     hub.add(somfy, radio433);
@@ -204,7 +202,7 @@ extern "C" void app_main(void) {
     state.mode = HeaterMode::Comfort;
     state.temperature = CONFIG_RF32_SAUTER_BOOT_TEMPERATURE;
     ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE,
-             heater->setState(state) == kSuccess ? "ok" : "failed");
+             heater.setState(state) == kSuccess ? "ok" : "failed");
 #endif
 
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "

@@ -37,6 +37,7 @@ public:
     Result add(protocols::PacketProtocol &protocol, radio::PacketRadio &radio);
 
     Result addListener(Listener &listener);
+    void removeListener(Listener &listener);  // Before the listener is destroyed
     void setCallback(MessageCallback callback, void *context = nullptr);
 
     // Remotes and sensors repeat each frame several times: identical messages within this

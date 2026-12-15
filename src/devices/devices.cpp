@@ -11,7 +11,11 @@ namespace devices {
 // --- SauterHeater ---
 
 SauterHeater::SauterHeater(Hub &hub, uint32_t remoteId) : hub_(hub), remoteId_(remoteId) {
-    hub_.addListener(*this);
+    listening_ = hub_.addListener(*this) == kSuccess;
+}
+
+SauterHeater::~SauterHeater() {
+    hub_.removeListener(*this);
 }
 
 Result SauterHeater::setState(const HeaterSettings &settings) {

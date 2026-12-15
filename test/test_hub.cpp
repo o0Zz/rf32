@@ -169,6 +169,18 @@ void runHubTests() {
     check(state.mode == HeaterMode::Eco && state.temperature == 17.5f, "hub sauter", "state from remote");
     check(heater.getRoomTemperature(room) == kSuccess && room == 20.25f, "hub sauter", "room temperature");
 
+    // A destroyed device stops listening (no dangling pointer in the hub)
+    {
+        devices::SauterHeater second(hub, 0x123456);
+        check(second.listening(), "hub listeners", "registered");
+    }
+    Collector removed;
+    check(hub.addListener(removed) == kSuccess, "hub listeners", "add");
+    hub.removeListener(removed);
+    fromRemote.address = 0x123456;
+    check(hub.send(fromRemote) == kSuccess && hub.poll() == 1 && removed.messages.empty(), "hub listeners",
+          "removed listener not called");
+
     // Unknown protocol
     Message seamaid;
     seamaid.protocol = ProtocolId::Seamaid;

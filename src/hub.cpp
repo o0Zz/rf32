@@ -49,6 +49,18 @@ Result Hub::addListener(Listener &listener) {
     return kSuccess;
 }
 
+void Hub::removeListener(Listener &listener) {
+    for (size_t i = 0; i < listenerCount_; ++i) {
+        if (listeners_[i] == &listener) {
+            for (size_t j = i + 1; j < listenerCount_; ++j) {
+                listeners_[j - 1] = listeners_[j];
+            }
+            listeners_[--listenerCount_] = nullptr;
+            return;
+        }
+    }
+}
+
 void Hub::setCallback(MessageCallback callback, void *context) {
     callback_ = callback;
     callbackContext_ = context;
