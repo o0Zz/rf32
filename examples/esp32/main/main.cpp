@@ -60,7 +60,7 @@ static transport::SpiTransportESP32 spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFI
 static radio::Cc1101 cc433(spi433);
 static io::PulseIoEsp32 pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
-static protocols::SomfyRts somfy;
+static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
 static protocols::DigooR8h digoo;
@@ -94,7 +94,7 @@ static void runCommand(char *line) {
     Result ret = kNotSupported;
 #if CONFIG_RF32_RADIO_433
     if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
-        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16), settings);
+        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16));
         const char *cmd = argv[2];
         ret = strcmp(cmd, "up") == 0     ? remote.up()
               : strcmp(cmd, "down") == 0 ? remote.down()

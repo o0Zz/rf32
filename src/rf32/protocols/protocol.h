@@ -57,6 +57,13 @@ public:
     virtual ProtocolId id() const = 0;
     const char *name() const { return protocolName(id()); }
 
+    // Called by Hub::send() after validation, just before encoding: fills what the protocol keeps
+    // between transmissions (Somfy rolling code). An error cancels the transmission.
+    virtual Result prepare(Message &message) {
+        (void) message;
+        return kSuccess;
+    }
+
     // Copies sent per transmission: Message::repeat, or the protocol default when 0.
     virtual uint8_t defaultRepeat() const { return 1; }
     uint8_t repeatCount(const Message &message) const { return message.repeat ? message.repeat : defaultRepeat(); }

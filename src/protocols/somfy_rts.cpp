@@ -1,6 +1,9 @@
 #include "rf32/protocols/somfy_rts.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include "rf32/core/platform.h"
 
 // Somfy RTS on air (symbol 1280 us, half symbol 640 us):
 //   wake-up         high 9415, low 89565               first frame only
@@ -215,6 +218,51 @@ bool SomfyRts::finish(Message &message) {
     message.rawCommand = button;
     message.command = commandForCode(kButtons, button);
     return true;
+}
+
+void SomfyRts::settingsKey(uint32_t address, char (&key)[12]) {
+    snprintf(key, sizeof(key), "rts_%06lX", static_cast<unsigned long>(address & 0xFFFFFF));
+}
+
+uint16_t SomfyRts::nextRollingCode(uint32_t address) const {
+    if (!settings_) {
+        return 1;
+    }
+    char key[12];
+    settingsKey(address, key);
+    return static_cast<uint16_t>(settings_->getInt32(key, 1));
+}
+
+Result SomfyRts::setNextRollingCode(uint32_t address, uint16_t code) {
+    if (!settings_) {
+        return kInvalidState;
+    }
+    char key[12];
+    settingsKey(address, key);
+    return settings_->setInt32(key, code);
+}
+
+Result SomfyRts::prepare(Message &message) {
+    if (message.rollingCode != 0) {
+        // Explicit code: the motor now expects the codes after it, keep the counter ahead
+        if (settings_ && message.rollingCode >= nextRollingCode(message.address)) {
+            return setNextRollingCode(message.address, static_cast<uint16_t>(message.rollingCode + 1));
+        }
+        return kSuccess;
+    }
+    if (!settings_) {
+        RF32_LOG_ERROR("Somfy: no settings for the rolling code, give one to SomfyRts or set Message::rollingCode");
+        return kInvalidState;
+    }
+    const uint16_t code = nextRollingCode(message.address);
+    // Saved first: a reboot during the transmission must not reuse the code.
+    const Result ret = setNextRollingCode(message.address, static_cast<uint16_t>(code + 1));
+    if (ret != kSuccess) {
+        RF32_LOG_ERROR("Somfy 0x%06lX: rolling code not saved (%d)", static_cast<unsigned long>(message.address), ret);
+        return ret;
+    }
+    message.rollingCode = code;
+    return kSuccess;
 }
 
 Result SomfyRts::validate(const Message &message) const {

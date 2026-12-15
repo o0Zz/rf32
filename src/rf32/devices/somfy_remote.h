@@ -2,17 +2,16 @@
 
 #include "rf32/hub.h"
 #include "rf32/protocols/somfy_rts.h"
-#include "rf32/storage/settings.h"
 
 namespace rf32 {
 namespace devices {
 
-// Virtual Somfy remote. Each send increments the rolling code, saved in the settings under
-// "rts_<address>" (e.g. "rts_1A2B3C") before the transmission.
+// Virtual Somfy remote: a 24-bit address of your choice. The rolling code is handled by the SomfyRts
+// protocol registered in the hub (give it the settings).
 // Pairing: hold PROG on a remote already paired with the motor until it jogs, then call prog().
 class SomfyRemote {
 public:
-    SomfyRemote(Hub &hub, uint32_t address, storage::Settings &settings, uint16_t firstCode = 1);
+    SomfyRemote(Hub &hub, uint32_t address) : hub_(hub), address_(address & 0xFFFFFF) {}
 
     Result up() { return send(protocols::SomfyButton::Up); }
     Result down() { return send(protocols::SomfyButton::Down); }
@@ -23,14 +22,10 @@ public:
     Result send(protocols::SomfyButton button, uint8_t repeat = 0);
 
     uint32_t address() const { return address_; }
-    uint16_t nextRollingCode() const;
-    static void settingsKey(uint32_t address, char (&key)[12]);
 
 private:
     Hub &hub_;
     uint32_t address_;
-    storage::Settings &settings_;
-    uint16_t firstCode_;
 };
 
 }  // namespace devices

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rf32/protocols/protocol.h"
+#include "rf32/storage/settings.h"
 
 namespace rf32 {
 namespace protocols {
@@ -28,9 +29,21 @@ enum class SomfyButton : uint8_t {
 // Message mapping:
 //   address      remote address (24 bits)   rollingCode  must increase by one on every send
 //   command      Up / Down / Stop (My) / Prog / Toggle, or Raw with rawCommand = SomfyButton
-// Sending needs a persistent rolling code: use devices::SomfyRemote rather than this class directly.
+//
+// Rolling code: with settings, a message sent with rollingCode = 0 gets the next code of its
+// address, saved under "rts_<address>" (e.g. "rts_1A2B3C") before the transmission. Any sender
+// (SomfyRemote, MQTT, console) then keeps the motor in sync. A non-zero rollingCode is sent as is,
+// and the counter moves past it.
 class SomfyRts : public PulseProtocol {
 public:
+    explicit SomfyRts(storage::Settings *settings = nullptr) : settings_(settings) {}
+    void setSettings(storage::Settings &settings) { settings_ = &settings; }
+
+    // Next code sent for this address (1 for a new remote). Set it to take over an existing remote.
+    uint16_t nextRollingCode(uint32_t address) const;
+    Result setNextRollingCode(uint32_t address, uint16_t code);
+    static void settingsKey(uint32_t address, char (&key)[12]);
+
     static constexpr uint8_t kFrameSize = 7;
     static constexpr uint8_t kDefaultRepeat = 4;  // First frame + 3 repeats
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }
@@ -40,6 +53,7 @@ public:
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;
     Result validate(const Message &message) const override;
+    Result prepare(Message &message) override;
     void encode(const Message &message, PulseSink &sink) const override;
 
     // Raw frame codec (frame = obfuscated bytes as sent on air)
@@ -54,6 +68,7 @@ private:
     void addHalf(bool level);
     bool finish(Message &message);
 
+    storage::Settings *settings_;
     State state_{State::WaitSync};
     uint8_t syncCount_{0};
     bool skipLow_{false};      // The low half after the software sync is not data

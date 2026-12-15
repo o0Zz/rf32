@@ -111,12 +111,13 @@ static radio::Cc1101PacketRadio radio868(cc868);
 static io::PulseIoEsp32 pins433(/*gdo0=*/6, /*gdo2=*/7);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
 
-static protocols::Sauter sauter;
-static protocols::SomfyRts somfy;
-static protocols::ChaconDio dio;
-static Hub hub;
 static storage::EspPartitionFlash settingsFlash("rf32");  // partition in partitions.csv
 static storage::FlashSettings settings(settingsFlash);
+
+static protocols::Sauter sauter;
+static protocols::SomfyRts somfy(&settings);  // rolling codes kept in the settings
+static protocols::ChaconDio dio;
+static Hub hub;
 
 static void onMessage(const Message &message, void *) {
     char json[256];
@@ -136,7 +137,7 @@ extern "C" void app_main() {
     hub.setCallback(onMessage);
     hub.begin();
 
-    devices::SomfyRemote gate(hub, 0x1A2B3C, settings);
+    devices::SomfyRemote gate(hub, 0x1A2B3C);
     gate.toggle();  // one-button gate: open / stop / close
 
     devices::ChaconDioRemote plugs(hub, 0xC33C12);
@@ -193,7 +194,8 @@ void loop() {
 
 ## Somfy RTS
 
-- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: `SomfyRemote` keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission.
+- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: the `SomfyRts` protocol keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission. Every sender gets it: `SomfyRemote`, or a raw `Message` with `rollingCode = 0` from MQTT. A non-zero `rollingCode` is sent as is and the counter moves past it.
+- Taking over the address of an existing remote: `somfy.setNextRollingCode(address, code)` with a code above the remote's last one.
 - Commands: `up()`, `down()`, `stop()` (My), `prog()`, and `toggle()` for one-button gates and garage doors (code `0xC`, open / stop / close in turn). Any other code: `send(SomfyButton::...)`. Codes and byte order follow ESPSomfy-RTS (address bytes 4-6 most significant first).
 - Not sure what your gate remote sends? Press it: the JSON shows `"command"` and `"raw"`. If it is not `0xC`, send that code with `send()`.
 - Pairing: hold PROG on a remote already paired with the motor until it jogs, then call `SomfyRemote::prog()` within a few seconds.

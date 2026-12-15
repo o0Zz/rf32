@@ -122,9 +122,13 @@ void runHubTests() {
     storage::RamFlash flash;
     storage::FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
-    devices::SomfyRemote gate(hub, 0x1A2B3C, settings, 100);
+    devices::SomfyRemote gate(hub, 0x1A2B3C);
+    check(gate.up() == kInvalidState && ook.transmissions == 1, "hub somfy", "no settings: not sent");
+    somfy.setSettings(settings);
+    check(somfy.setNextRollingCode(0x1A2B3C, 100) == kSuccess, "hub somfy", "take over a remote");
     check(gate.up() == kSuccess && gate.down() == kSuccess, "hub somfy", "send");
-    check(settings.getInt32("rts_1A2B3C") == 102, "hub somfy", "rolling code saved");
+    check(settings.getInt32("rts_1A2B3C") == 102 && somfy.nextRollingCode(0x1A2B3C) == 102, "hub somfy",
+          "rolling code saved");
     check(ook.lastFrequency == 433420000, "hub somfy", "433.42 MHz");
     collector.messages.clear();
     check(hub.poll() == 2 && collector.messages.size() == 2, "hub somfy", "two presses reported");
@@ -141,6 +145,21 @@ void runHubTests() {
     check(hub.poll() == 1 && !collector.messages.empty() && collector.messages[0].command == Command::Toggle &&
               collector.messages[0].rawCommand == 0xC && collector.messages[0].rollingCode == 102,
           "hub somfy toggle", "received as toggle");
+
+    // Raw message (MQTT, console): same rolling code sequence as the remote helper
+    Message raw;
+    raw.protocol = ProtocolId::SomfyRts;
+    raw.address = 0x1A2B3C;
+    raw.command = Command::Toggle;
+    collector.messages.clear();
+    check(hub.send(raw) == kSuccess && hub.poll() == 1 && !collector.messages.empty() &&
+              collector.messages[0].rollingCode == 103 && somfy.nextRollingCode(0x1A2B3C) == 104,
+          "hub somfy raw", "rolling code from the protocol");
+    raw.rollingCode = 500;
+    collector.messages.clear();
+    check(hub.send(raw) == kSuccess && hub.poll() == 1 && !collector.messages.empty() &&
+              collector.messages[0].rollingCode == 500 && somfy.nextRollingCode(0x1A2B3C) == 501,
+          "hub somfy raw", "explicit code sent as is, counter moves past it");
 
     // Sauter: device sends, listener and device state follow the original remote
     devices::SauterHeater heater(hub, 0x5AB507);

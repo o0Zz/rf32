@@ -180,8 +180,13 @@ Result Hub::send(const Message &message) {
         if (ret != kSuccess) {
             return ret;
         }
+        Message prepared = message;
+        ret = pulse_[i].protocol->prepare(prepared);
+        if (ret != kSuccess) {
+            return ret;
+        }
         radio::PulseRadio *radio = pulse_[i].radio;
-        ret = radio->transmit(*pulse_[i].protocol, message);
+        ret = radio->transmit(*pulse_[i].protocol, prepared);
         resetDecoders(radio);  // Pulses received around the transmission are lost: drop the partial frames
         if (ret != kSuccess) {
             RF32_LOG_ERROR("%s TX failed (%d)", pulse_[i].protocol->name(), ret);
@@ -197,9 +202,14 @@ Result Hub::send(const Message &message) {
         if (!entry.ready) {
             return kInvalidState;
         }
+        Message prepared = message;
+        Result ret = entry.protocol->prepare(prepared);
+        if (ret != kSuccess) {
+            return ret;
+        }
         uint8_t buffer[radio::kMaxPacketSize];
         size_t size = 0;
-        Result ret = entry.protocol->encode(message, buffer, sizeof(buffer), size);
+        ret = entry.protocol->encode(prepared, buffer, sizeof(buffer), size);
         if (ret != kSuccess) {
             return ret;
         }
