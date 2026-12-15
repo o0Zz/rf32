@@ -10,7 +10,7 @@ namespace rf32 {
 namespace io {
 
 PulseIoEsp32::PulseIoEsp32(int txPin, int rxPin, uint32_t minPulseUs)
-    : txPin_(txPin), rxPin_(rxPin), minPulseUs_(minPulseUs) {}
+    : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
 Result PulseIoEsp32::begin() {
     if (txPin_ >= 0) {
@@ -55,8 +55,7 @@ void PulseIoEsp32::setCapture(bool enabled) {
     }
     const gpio_num_t pin = static_cast<gpio_num_t>(rxPin_);
     if (enabled) {
-        ring_.clear();
-        lastEdgeUs_ = static_cast<uint32_t>(esp_timer_get_time());
+        capture_.start(static_cast<uint32_t>(esp_timer_get_time()));
         gpio_intr_enable(pin);
     } else {
         gpio_intr_disable(pin);
@@ -64,20 +63,13 @@ void PulseIoEsp32::setCapture(bool enabled) {
 }
 
 bool PulseIoEsp32::readPulse(Pulse &pulse) {
-    return ring_.pop(pulse);
+    return capture_.pop(pulse);
 }
 
 void IRAM_ATTR PulseIoEsp32::onEdge(void *arg) {
     PulseIoEsp32 *self = static_cast<PulseIoEsp32 *>(arg);
-    const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
-    const uint32_t duration = now - self->lastEdgeUs_;
-    if (duration < self->minPulseUs_) {
-        return;  // Glitch: the pulse continues
-    }
-    self->lastEdgeUs_ = now;
-    // The pin already shows the new level: the pulse that just ended had the other one.
-    const bool level = gpio_get_level(static_cast<gpio_num_t>(self->rxPin_)) == 0;
-    self->ring_.push(level, duration);
+    self->capture_.edge(static_cast<uint32_t>(esp_timer_get_time()),
+                        gpio_get_level(static_cast<gpio_num_t>(self->rxPin_)) != 0);
 }
 
 }  // namespace io

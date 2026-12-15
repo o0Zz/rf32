@@ -13,6 +13,7 @@ int main() {
     test::runHubTests();
     test::runSettingsTests();
     test::runCc1101Tests();
+    test::runIoTests();
     printf("%s (%d failure%s)\n", test::failures ? "FAILED" : "OK", test::failures, test::failures == 1 ? "" : "s");
     return test::failures ? 1 : 0;
 }

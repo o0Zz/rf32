@@ -16,7 +16,7 @@ PulseIoArduino *g_instance = nullptr;
 }  // namespace
 
 PulseIoArduino::PulseIoArduino(int txPin, int rxPin, uint32_t minPulseUs)
-    : txPin_(txPin), rxPin_(rxPin), minPulseUs_(minPulseUs) {}
+    : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
 Result PulseIoArduino::begin() {
     if (g_instance && g_instance != this) {
@@ -44,8 +44,7 @@ void PulseIoArduino::setCapture(bool enabled) {
         return;
     }
     if (enabled) {
-        ring_.clear();
-        lastEdgeUs_ = micros();
+        capture_.start(micros());
         attachInterrupt(digitalPinToInterrupt(rxPin_), &PulseIoArduino::onEdge, CHANGE);
     } else {
         detachInterrupt(digitalPinToInterrupt(rxPin_));
@@ -55,11 +54,11 @@ void PulseIoArduino::setCapture(bool enabled) {
 bool PulseIoArduino::readPulse(Pulse &pulse) {
 #if defined(__AVR__)
     noInterrupts();  // 16-bit indexes are not atomic on AVR
-    const bool ok = ring_.pop(pulse);
+    const bool ok = capture_.pop(pulse);
     interrupts();
     return ok;
 #else
-    return ring_.pop(pulse);
+    return capture_.pop(pulse);
 #endif
 }
 
@@ -68,14 +67,7 @@ void RF32_ISR_ATTR PulseIoArduino::onEdge() {
     if (!self) {
         return;
     }
-    const uint32_t now = micros();
-    const uint32_t duration = now - self->lastEdgeUs_;
-    if (duration < self->minPulseUs_) {
-        return;  // Glitch: the pulse continues
-    }
-    self->lastEdgeUs_ = now;
-    const bool level = digitalRead(self->rxPin_) == LOW;  // Level of the pulse that just ended
-    self->ring_.push(level, duration);
+    self->capture_.edge(micros(), digitalRead(self->rxPin_) == HIGH);
 }
 
 }  // namespace io

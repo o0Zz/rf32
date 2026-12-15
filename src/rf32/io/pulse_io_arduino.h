@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rf32/io/edge_capture.h"
 #include "rf32/io/pulse_io.h"
 
 #ifdef ARDUINO
@@ -20,19 +21,17 @@ public:
     void setTx(bool level) override;
     void setCapture(bool enabled) override;
     bool readPulse(Pulse &pulse) override;
-    uint32_t droppedPulses() const override { return ring_.dropped(); }
+    uint32_t droppedPulses() const override { return capture_.dropped(); }
 
 private:
     static void onEdge();
 
     int txPin_;
     int rxPin_;
-    uint32_t minPulseUs_;
-    volatile uint32_t lastEdgeUs_{0};
 #if defined(__AVR__)
-    PulseRing<128> ring_;
+    EdgeCapture<128> capture_;
 #else
-    PulseRing<512> ring_;
+    EdgeCapture<512> capture_;
 #endif
 };
 
