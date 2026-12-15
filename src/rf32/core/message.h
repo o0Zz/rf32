@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rf32/core/result.h"
+
 // Protocol-independent message, like an RFXCOM frame: every protocol decodes into it and encodes
 // from it. A gateway (MQTT, ESPHome, ...) only needs to handle this one type.
 
@@ -86,11 +88,25 @@ const char *protocolName(ProtocolId id);  // "somfy_rts", ...
 const char *commandName(Command command);  // "up", ...
 const char *heaterModeName(HeaterMode mode);
 
+// Inverse of the *Name() functions. False when the name is unknown.
+bool parseProtocol(const char *name, ProtocolId &id);
+bool parseCommand(const char *name, Command &command);
+bool parseHeaterMode(const char *name, HeaterMode &mode);
+
 // Same device and same content (RSSI and repeat ignored). Used to drop the repeats of one transmission.
 bool sameContent(const Message &a, const Message &b);
 
 // One-line JSON, ready for MQTT. Returns the length written (truncated to size - 1).
 // {"protocol":"somfy_rts","address":"0x1A2B3C","unit":0,"command":"up","raw":2,"rolling_code":42}
 size_t toJson(const Message &message, char *out, size_t size);
+
+// Message from a JSON object with the keys of toJson() (e.g. an MQTT command):
+//   {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
+//   {"protocol":"chacon_dio","address":"0xC33C12","unit":3,"command":"on"}
+//   {"protocol":"sauter","address":"0x5AB507","mode":"comfort","setpoint":21}
+// "protocol" is required. "address" is a number or a string ("0x..." for hex). Unknown keys are
+// ignored. Also accepts "repeat". Without "command": Raw when "raw" is given, SetHeater when "mode"
+// is given. kInvalidData when the JSON or a value is not valid.
+Result fromJson(const char *json, Message &message);
 
 }  // namespace rf32

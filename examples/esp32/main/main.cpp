@@ -9,6 +9,8 @@
 //     seamaid on|off|<code hex>                   e.g. seamaid 21
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
+//     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
+//                                                 any message as JSON, as an MQTT gateway would get it
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +84,16 @@ static HeaterMode parseMode(const char *text) {
 }
 
 static void runCommand(char *line) {
+    if (line[0] == '{') {
+        Message message;
+        Result ret = fromJson(line, message);
+        if (ret == kSuccess) {
+            ret = hub.send(message);
+        }
+        ESP_LOGI(TAG, "json: %s (%d)", ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+
     char *argv[4] = {};
     int argc = 0;
     for (char *token = strtok(line, " \t\r\n"); token && argc < 4; token = strtok(nullptr, " \t\r\n")) {
@@ -151,7 +163,7 @@ static bool consoleRead(uint8_t &c) {
 }
 
 static void readConsole() {
-    static char line[96];
+    static char line[192];
     static size_t length = 0;
     uint8_t c;
     while (consoleRead(c)) {

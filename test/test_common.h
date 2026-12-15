@@ -90,5 +90,6 @@ void runHubTests();
 void runSettingsTests();
 void runCc1101Tests();
 void runIoTests();
+void runJsonTests();
 
 }  // namespace test

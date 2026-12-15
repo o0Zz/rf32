@@ -53,7 +53,7 @@ struct Message {
     bool group;            // Chacon DIO group command
     uint16_t rollingCode;  // Somfy RTS
     HeaterMode heaterMode; // Sauter
-    uint8_t fields;        // which values below are set: field::kTemperature, kHumidity, ...
+    uint32_t fields;       // which values are set: field::kTemperature, kHumidity, kGroup, kRollingCode, ...
     float temperature, humidity, rainMm, setpoint;
     bool batteryLow;
     int16_t rssiDbm;
@@ -65,6 +65,13 @@ struct Message {
 ```json
 {"protocol":"somfy_rts","address":"0x1A2B3C","unit":0,"command":"up","raw":2,"rolling_code":42}
 {"protocol":"digoo_r8h","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
+```
+
+`fromJson(text, message)` reads the same keys back, so a command received on MQTT goes straight to `hub.send()`:
+```json
+{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
+{"protocol":"chacon_dio","address":"0xC33C12","unit":3,"command":"on"}
+{"protocol":"sauter","address":"0x5AB507","mode":"comfort","setpoint":21}
 ```
 
 Remotes and sensors send each frame several times: the hub reports identical messages once within 600 ms (`setRepeatFilter()`).
@@ -157,7 +164,7 @@ idf.py set-target esp32c6
 idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor
 ```
-Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`, `settings`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
 ## Example Arduino (ESP32 core)
 
@@ -274,4 +281,4 @@ They cover:
 
 ## Next steps
 - ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W, climate for Sauter).
-- Or an MQTT gateway publishing `toJson()` and accepting the same JSON to send.
+- Or an MQTT gateway publishing `toJson()` and sending what `fromJson()` reads from a command topic.

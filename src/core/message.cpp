@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 namespace rf32 {
 
@@ -43,6 +44,38 @@ const char *heaterModeName(HeaterMode mode) {
         case HeaterMode::Boost:   return "boost";
         default:                  return "unknown";
     }
+}
+
+bool parseProtocol(const char *name, ProtocolId &id) {
+    for (unsigned i = 1; name && i < 256; ++i) {
+        const ProtocolId candidate = static_cast<ProtocolId>(i);
+        const char *known = protocolName(candidate);
+        if (strcmp(known, "unknown") != 0 && strcmp(known, name) == 0) {
+            id = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parseCommand(const char *name, Command &command) {
+    for (unsigned i = 0; name && i <= static_cast<unsigned>(Command::SetHeater); ++i) {
+        if (strcmp(commandName(static_cast<Command>(i)), name) == 0) {
+            command = static_cast<Command>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parseHeaterMode(const char *name, HeaterMode &mode) {
+    for (unsigned i = 0; name && i < static_cast<unsigned>(HeaterMode::Count); ++i) {
+        if (strcmp(heaterModeName(static_cast<HeaterMode>(i)), name) == 0) {
+            mode = static_cast<HeaterMode>(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 namespace {
