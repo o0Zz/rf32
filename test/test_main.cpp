@@ -12,6 +12,7 @@ int main() {
     test::runProtocolTests();
     test::runHubTests();
     test::runSettingsTests();
+    test::runCc1101Tests();
     printf("%s (%d failure%s)\n", test::failures ? "FAILED" : "OK", test::failures, test::failures == 1 ? "" : "s");
     return test::failures ? 1 : 0;
 }

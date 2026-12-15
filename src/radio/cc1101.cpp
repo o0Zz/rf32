@@ -153,6 +153,14 @@ Result Cc1101::send(const uint8_t *payload, size_t size) {
     }
 
     const bool wasReceiving = receiving_;
+    // A received packet not read yet stays in the RX FIFO (separate from the TX FIFO):
+    // receive() returns it after the transmission.
+    bool packetPending = false;
+    if (wasReceiving && marcState() == kStateIdle) {
+        uint8_t rxBytes = 0;
+        packetPending = readStatusStable(kStatusRxBytes, rxBytes) == kSuccess && (rxBytes & kRxBytesMask) != 0 &&
+                        !(rxBytes & kRxBytesOverflow);
+    }
     enterIdle();
     strobe(kSFTX);
 
@@ -176,7 +184,7 @@ Result Cc1101::send(const uint8_t *payload, size_t size) {
         strobe(kSFTX);
     }
 
-    if (wasReceiving) {
+    if (wasReceiving && !packetPending) {
         startReceive();
     }
     return ret;
@@ -233,23 +241,27 @@ Result Cc1101::receive(Packet &packet) {
         return kInvalidState;
     }
 
+    // State first: MCSM1.RXOFF_MODE=0, the radio goes to IDLE once a full packet is in the FIFO.
+    // Reading RXBYTES before would race with the end of the packet (FIFO count too small).
+    const uint8_t state = marcState();
+    if (state == kStateRxOverflow) {
+        RF32_LOG_WARNING("CC1101 RX FIFO overflow, packet dropped");
+        startReceive();
+        return kReadError;
+    }
+    if (state != kStateIdle) {
+        return kNoData;
+    }
+
     uint8_t rxBytes = 0;
     Result ret = readStatusStable(kStatusRxBytes, rxBytes);
     if (ret != kSuccess) {
         return ret;
     }
-
-    const uint8_t state = marcState();
-
-    if ((rxBytes & kRxBytesOverflow) || state == kStateRxOverflow) {
+    if (rxBytes & kRxBytesOverflow) {
         RF32_LOG_WARNING("CC1101 RX FIFO overflow, packet dropped");
         startReceive();
         return kReadError;
-    }
-
-    // MCSM1.RXOFF_MODE=0: the radio goes to IDLE when a full packet is in the FIFO.
-    if (state != kStateIdle) {
-        return kNoData;
     }
 
     const uint8_t available = rxBytes & kRxBytesMask;

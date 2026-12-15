@@ -1,0 +1,142 @@
+// Cc1101 chip driver against a fake CC1101 on SPI (status registers, strobes, RX FIFO).
+
+#include <vector>
+
+#include "rf32/radio/cc1101.h"
+#include "test_common.h"
+
+using namespace rf32;
+
+namespace test {
+
+namespace {
+
+constexpr uint8_t kIdle = 0x01;
+constexpr uint8_t kRx = 0x0D;
+
+class FakeCc1101 : public transport::SpiTransport {
+public:
+    Result open() override { return kSuccess; }
+    Result close() override { return kSuccess; }
+    Result select() override { return kSuccess; }
+    void deselect() override {}
+
+    Result transfer(uint8_t *buffer, size_t size) override {
+        const uint8_t address = buffer[0] & 0x3F;
+        const bool read = (buffer[0] & 0x80) != 0;
+        const bool burst = (buffer[0] & 0x40) != 0;
+        if (size == 1 && address >= 0x30 && address <= 0x3D) {
+            strobe(address);
+        } else if (read && burst && address >= 0x30 && address <= 0x3D) {
+            buffer[1] = status(address);
+        } else if (address == 0x3F && read) {
+            for (size_t i = 1; i < size; ++i) {
+                buffer[i] = 0;
+                if (visible && !rxFifo.empty()) {
+                    buffer[i] = rxFifo.front();
+                    rxFifo.erase(rxFifo.begin());
+                    --visible;
+                }
+            }
+        } else if (address == 0x3F) {
+            ++txPackets;
+        }
+        return kSuccess;
+    }
+
+    // Packet in progress: `received` bytes in the FIFO, the rest arrives later.
+    void receiving(const std::vector<uint8_t> &packet, size_t received) {
+        rxFifo = packet;
+        visible = received;
+        state = kRx;
+    }
+    void complete() {
+        visible = rxFifo.size();
+        state = kIdle;  // RXOFF_MODE = IDLE
+    }
+
+    std::vector<uint8_t> rxFifo;
+    size_t visible{0};
+    uint8_t state{kIdle};
+    bool completeOnStateRead{false};  // The last byte lands right before MARCSTATE is read
+    int rxFlushes{0};
+    int txPackets{0};
+
+private:
+    void strobe(uint8_t command) {
+        switch (command) {
+            case 0x34: state = kRx; break;    // SRX
+            case 0x35: state = kIdle; break;  // STX: packet sent at once, back to IDLE
+            case 0x36: state = kIdle; break;  // SIDLE
+            case 0x3A: rxFifo.clear(); visible = 0; ++rxFlushes; break;  // SFRX
+            default: break;
+        }
+    }
+    uint8_t status(uint8_t address) {
+        if (address == 0x35) {  // MARCSTATE
+            if (completeOnStateRead) {
+                completeOnStateRead = false;
+                complete();
+            }
+            return state;
+        }
+        if (address == 0x3B) {  // RXBYTES
+            return static_cast<uint8_t>(visible);
+        }
+        return 0;
+    }
+};
+
+std::vector<uint8_t> packet(uint8_t length) {
+    std::vector<uint8_t> data(1, length);
+    for (uint8_t i = 0; i < length; ++i) {
+        data.push_back(static_cast<uint8_t>(i + 1));
+    }
+    data.push_back(0x40);  // RSSI
+    data.push_back(0x80);  // LQI | CRC OK
+    return data;
+}
+
+void testReceive() {
+    FakeCc1101 spi;
+    radio::Cc1101 chip(spi);
+    check(chip.startReceive() == kSuccess, "cc1101 receive", "start");
+
+    // Packet in progress: nothing to read, nothing flushed
+    spi.receiving(packet(25), 10);
+    radio::Packet p;
+    const int flushes = spi.rxFlushes;
+    check(chip.receive(p) == kNoData && spi.rxFlushes == flushes, "cc1101 receive", "partial packet kept");
+
+    // The last byte arrives between two status reads
+    spi.completeOnStateRead = true;
+    check(chip.receive(p) == kSuccess && p.length == 25 && p.data[0] == 1 && p.data[24] == 25, "cc1101 receive",
+          "packet completing during the poll");
+    check(spi.state == kRx, "cc1101 receive", "listening again");
+}
+
+void testSendKeepsPendingPacket() {
+    FakeCc1101 spi;
+    radio::Cc1101 chip(spi);
+    chip.startReceive();
+    spi.receiving(packet(12), 0);
+    spi.complete();  // Received, not polled yet
+
+    const uint8_t payload[3] = {1, 2, 3};
+    check(chip.send(payload, sizeof(payload)) == kSuccess && spi.txPackets == 1, "cc1101 send", "sent");
+    radio::Packet p;
+    check(chip.receive(p) == kSuccess && p.length == 12, "cc1101 send", "pending packet not lost");
+    check(spi.state == kRx, "cc1101 send", "listening again");
+
+    // No pending packet: back to RX right after the transmission
+    check(chip.send(payload, sizeof(payload)) == kSuccess && spi.state == kRx, "cc1101 send", "back to RX");
+}
+
+}  // namespace
+
+void runCc1101Tests() {
+    testReceive();
+    testSendKeepsPendingPacket();
+}
+
+}  // namespace test
