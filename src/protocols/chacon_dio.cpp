@@ -1,5 +1,7 @@
 #include "rf32/protocols/chacon_dio.h"
 
+#include "rf32/protocols/pulse_coding.h"
+
 // Timings from ozHardware drv_chacon_dio (tested with Chacon DIO plugs):
 //   latch 1 : high 335, low 10700
 //   latch 2 : high 335, low 2700
@@ -26,14 +28,9 @@ bool isLatch2(uint32_t us) { return within(us, 2100, 3400); }
 bool isZero(uint32_t us) { return within(us, 100, 650); }
 bool isOne(uint32_t us) { return within(us, 850, 1900); }
 
-void sendPhysical(PulseSink &sink, bool bit) {
-    sink.pulse(true, kHigh);
-    sink.pulse(false, bit ? kOne : kZero);
-}
-
+// Each data bit b goes on air as the two physical bits b, !b
 void sendBit(PulseSink &sink, bool bit) {
-    sendPhysical(sink, bit);
-    sendPhysical(sink, !bit);
+    sendPulseDistance(sink, bit ? 2u : 1u, 2, kHigh, kZero, kOne);
 }
 
 }  // namespace
@@ -43,7 +40,7 @@ constexpr uint8_t ChaconDio::kDefaultRepeat;
 void ChaconDio::reset() {
     state_ = State::WaitLatch;
     count_ = 0;
-    bits_[0] = bits_[1] = 0;
+    bits_ = 0;
 }
 
 bool ChaconDio::decode(const Pulse &pulse, Message &message) {
@@ -85,9 +82,7 @@ bool ChaconDio::decode(const Pulse &pulse, Message &message) {
                 return false;
             }
             if (count_ < kPhysicalBits) {
-                if (bit) {
-                    bits_[count_ / 32] |= UINT32_C(1) << (31 - (count_ % 32));
-                }
+                bits_ = (bits_ << 1) | (bit ? 1u : 0u);
                 ++count_;
                 state_ = State::High;
                 return false;
@@ -101,11 +96,9 @@ bool ChaconDio::decode(const Pulse &pulse, Message &message) {
 
 bool ChaconDio::finish(Message &message) {
     uint32_t value = 0;
-    for (uint8_t i = 0; i < 32; ++i) {
-        const uint8_t a = 2 * i;
-        const uint8_t b = a + 1;
-        const bool first = (bits_[a / 32] >> (31 - (a % 32))) & 1u;
-        const bool second = (bits_[b / 32] >> (31 - (b % 32))) & 1u;
+    for (int i = 31; i >= 0; --i) {
+        const bool first = (bits_ >> (2 * i + 1)) & 1u;
+        const bool second = (bits_ >> (2 * i)) & 1u;
         if (first == second) {
             reset();
             return false;  // Not a valid Manchester pair (dimmer frames land here)

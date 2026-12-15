@@ -1,5 +1,7 @@
 #include "rf32/protocols/sensors.h"
 
+#include "rf32/protocols/pulse_coding.h"
+
 namespace rf32 {
 namespace protocols {
 
@@ -98,13 +100,6 @@ const PulseDistanceSensor::Timing kRsTiming = {
     37, 300, 850, 1600, 2700, 3100, 4500, 6500, 9800,
 };
 
-void sendBits(PulseSink &sink, uint64_t value, uint8_t bits, uint32_t pulse, uint32_t zero, uint32_t one) {
-    for (int i = bits - 1; i >= 0; --i) {
-        sink.pulse(true, pulse);
-        sink.pulse(false, ((value >> i) & 1u) ? one : zero);
-    }
-}
-
 int16_t roundTenths(float value) {
     return static_cast<int16_t>(value >= 0 ? value * 10.0f + 0.5f : value * 10.0f - 0.5f);
 }
@@ -156,7 +151,7 @@ void DigooR8h::encode(const Message &message, PulseSink &sink) const {
     sink.pulse(true, kDigooPulse);
     sink.pulse(false, kDigooSync);
     for (uint8_t r = 0; r < repeat; ++r) {
-        sendBits(sink, row, 36, kDigooPulse, kDigooZero, kDigooOne);
+        sendPulseDistance(sink, row, 36, kDigooPulse, kDigooZero, kDigooOne);
         sink.pulse(true, kDigooPulse);
         sink.pulse(false, kDigooSync);
     }
@@ -198,7 +193,7 @@ void Rs8706w::encode(const Message &message, PulseSink &sink) const {
     for (uint8_t r = 0; r < repeat; ++r) {
         sink.pulse(true, kRsPulse);
         sink.pulse(false, kRsSync);
-        sendBits(sink, row, 37, kRsPulse, kRsZero, kRsOne);
+        sendPulseDistance(sink, row, 37, kRsPulse, kRsZero, kRsOne);
     }
     sink.pulse(true, kRsPulse);
     sink.pulse(false, kRsSync);

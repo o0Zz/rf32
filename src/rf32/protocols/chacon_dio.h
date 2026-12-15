@@ -30,7 +30,7 @@ private:
 
     State state_{State::WaitLatch};
     uint8_t count_{0};   // Physical bits received (64 per frame)
-    uint32_t bits_[2]{};  // Physical bits, MSB first
+    uint64_t bits_{0};   // Physical bits, first received in the highest position
 };
 
 }  // namespace protocols
