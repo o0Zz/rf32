@@ -25,8 +25,11 @@ SauterHeater	KEYWORD1
 SomfyRemote	KEYWORD1
 ChaconDioRemote	KEYWORD1
 SeamaidLight	KEYWORD1
-MemoryRollingCodeStore	KEYWORD1
-NvsRollingCodeStore	KEYWORD1
+Settings	KEYWORD1
+FlashSettings	KEYWORD1
+FlashRegion	KEYWORD1
+RamFlash	KEYWORD1
+EspPartitionFlash	KEYWORD1
 
 # Methods and Functions (KEYWORD2)
 add	KEYWORD2
@@ -42,8 +45,17 @@ up	KEYWORD2
 down	KEYWORD2
 stop	KEYWORD2
 prog	KEYWORD2
+toggle	KEYWORD2
 on	KEYWORD2
 off	KEYWORD2
+pair	KEYWORD2
+load	KEYWORD2
+get	KEYWORD2
+set	KEYWORD2
+getInt32	KEYWORD2
+setInt32	KEYWORD2
+remove	KEYWORD2
+forEach	KEYWORD2
 
 # Constants (LITERAL1)
 kSuccess	LITERAL1

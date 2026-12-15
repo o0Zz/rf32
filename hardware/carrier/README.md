@@ -30,9 +30,9 @@ Fit one slot or both: the two modules share the SPI bus (SCK, MOSI, MISO) and ea
 | GDO0 433 | 6 | - | GDO0 (3) |
 | GDO2 433 | 7 | - | GDO2 (8) |
 
-The example defaults (SCK 19, MOSI 18, MISO 20, CSn 1) drive the 868 MHz module.
+The ESP-IDF example (`examples/esp32`) uses these pins by default and drives both modules.
 
-The 433 MHz protocols (Somfy RTS, DIO) send and receive OOK in the CC1101 asynchronous serial mode: GDO0 is the transmit data input, GDO2 the receive data output.
+The 433 MHz protocols (Somfy RTS, Chacon DIO, Seamaid, Digoo R8H and RS8706W sensors) send and receive OOK in the CC1101 asynchronous serial mode: GDO0 is the transmit data input, GDO2 the receive data output.
 
 GPIO16 and GPIO17 (TX / RX) stay free. They are UART0 (U0TXD / U0RXD): the ROM bootloader writes its log on GPIO16, and Arduino's `Serial` takes GPIO17 when "USB CDC On Boot" is disabled. A CC1101 drives GDO0 as soon as it is powered, so GDO0 on GPIO16 would fight the boot log. The other pins used are free on the SuperMini: no strapping pin (4, 5, 8, 9, 15), no on-board LED or button (8, 15, 9).
 

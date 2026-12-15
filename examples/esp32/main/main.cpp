@@ -104,7 +104,9 @@ static void runCommand(char *line) {
     } else if (strcmp(argv[0], "dio") == 0 && argc == 4) {
         devices::ChaconDioRemote remote(hub, strtoul(argv[1], nullptr, 16));
         const uint8_t unit = static_cast<uint8_t>(atoi(argv[2]));
-        ret = strcmp(argv[3], "on") == 0 ? remote.on(unit) : remote.off(unit);
+        ret = strcmp(argv[3], "on") == 0    ? remote.on(unit)
+              : strcmp(argv[3], "off") == 0 ? remote.off(unit)
+                                            : kInvalidParameters;
     } else if (strcmp(argv[0], "seamaid") == 0 && argc == 2) {
         devices::SeamaidLight light(hub);
         ret = strcmp(argv[1], "on") == 0    ? light.on()
@@ -119,10 +121,10 @@ static void runCommand(char *line) {
     }
 #if CONFIG_RF32_RADIO_868
     if (strcmp(argv[0], "sauter") == 0 && argc >= 2 && heater) {
-        devices::HeaterSettings settings;
-        settings.mode = parseMode(argv[1]);
-        settings.temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
-        ret = heater->setState(settings);
+        devices::HeaterSettings state;
+        state.mode = parseMode(argv[1]);
+        state.temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
+        ret = heater->setState(state);
     }
 #endif
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
@@ -197,11 +199,11 @@ extern "C" void app_main(void) {
     }
 
 #if CONFIG_RF32_SAUTER_SEND_ON_BOOT
-    devices::HeaterSettings settings;
-    settings.mode = HeaterMode::Comfort;
-    settings.temperature = CONFIG_RF32_SAUTER_BOOT_TEMPERATURE;
+    devices::HeaterSettings state;
+    state.mode = HeaterMode::Comfort;
+    state.temperature = CONFIG_RF32_SAUTER_BOOT_TEMPERATURE;
     ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE,
-             heater->setState(settings) == kSuccess ? "ok" : "failed");
+             heater->setState(state) == kSuccess ? "ok" : "failed");
 #endif
 
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "

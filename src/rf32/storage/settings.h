@@ -5,7 +5,7 @@
 
 #include "rf32/core/result.h"
 
-// Generic key / value settings (strings), like IConfig in ha-climate2mqtt.
+// Generic key / value settings (strings).
 // Used for the Somfy rolling codes, usable by the application for its own configuration.
 
 namespace rf32 {
