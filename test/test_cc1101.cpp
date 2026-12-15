@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "rf32/radio/cc1101.h"
+#include "rf32/radio/cc1101_config.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -156,7 +157,16 @@ void testWakeUpRestoresPaTable() {
 
 }  // namespace
 
+void testConfigs() {
+    const radio::Cc1101Config *sauter = radio::cc1101ConfigFor(ProtocolId::Sauter);
+    check(sauter && sauter->registers[0x0D] == 0x21 && sauter->registers[0x0E] == 0x64 &&
+              sauter->registers[0x0F] == 0xF2,
+          "cc1101 configs", "sauter 868.25 MHz");
+    check(radio::cc1101ConfigFor(ProtocolId::SomfyRts) == nullptr, "cc1101 configs", "no packet config for OOK");
+}
+
 void runCc1101Tests() {
+    testConfigs();
     testReceive();
     testSendKeepsPendingPacket();
     testWakeUpRestoresPaTable();

@@ -28,7 +28,6 @@ public:
     };
 
     ProtocolId id() const override { return ProtocolId::Sauter; }
-    const radio::Cc1101Config *cc1101Config() const override;
     Result decode(const uint8_t *data, size_t size, Message &message) const override;
     Result encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const override;
     uint8_t defaultRepeat() const override { return 3; }

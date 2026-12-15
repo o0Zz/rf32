@@ -55,7 +55,7 @@ public:
 class LoopbackPacketRadio : public radio::PacketRadio {
 public:
     Result begin(const protocols::PacketProtocol &protocol) override {
-        return protocol.cc1101Config() ? kSuccess : kNotSupported;
+        return protocol.id() != ProtocolId::Unknown ? kSuccess : kNotSupported;
     }
     Result send(const uint8_t *data, size_t size) override {
         radio::Packet p;

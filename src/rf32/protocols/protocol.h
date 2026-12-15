@@ -6,7 +6,6 @@
 #include "rf32/core/message.h"
 #include "rf32/core/pulse.h"
 #include "rf32/core/result.h"
-#include "rf32/radio/cc1101_config.h"
 
 // Protocol abstractions. A protocol converts between on-air data and Message, nothing else:
 // no hardware access, no timing, so it is testable on a PC.
@@ -98,9 +97,6 @@ public:
 // Packet protocol: the radio handles preamble, sync word and framing (868 MHz FSK heaters).
 class PacketProtocol : public Protocol {
 public:
-    // Radio configuration for a CC1101, nullptr when the protocol cannot run on it.
-    virtual const radio::Cc1101Config *cc1101Config() const = 0;
-
     virtual Result decode(const uint8_t *data, size_t size, Message &message) const = 0;
 
     // Writes the packet payload into `out` (capacity bytes). kNotSupported for receive-only protocols.

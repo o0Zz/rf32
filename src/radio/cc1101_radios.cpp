@@ -66,7 +66,7 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
 
 Result Cc1101PacketRadio::begin(const protocols::PacketProtocol &protocol) {
     ready_ = false;
-    const Cc1101Config *config = protocol.cc1101Config();
+    const Cc1101Config *config = config_ ? config_ : cc1101ConfigFor(protocol.id());
     if (!config) {
         return kNotSupported;
     }

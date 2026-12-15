@@ -28,10 +28,11 @@ private:
     bool ready_{false};
 };
 
-// CC1101 as a packet radio (868 MHz FSK heaters).
+// CC1101 as a packet radio (868 MHz FSK heaters). The register set comes from
+// cc1101ConfigFor(protocol id), or from `config` for a protocol of your own.
 class Cc1101PacketRadio : public PacketRadio {
 public:
-    explicit Cc1101PacketRadio(Cc1101 &chip) : chip_(chip) {}
+    explicit Cc1101PacketRadio(Cc1101 &chip, const Cc1101Config *config = nullptr) : chip_(chip), config_(config) {}
 
     Result begin(const protocols::PacketProtocol &protocol) override;
     Result send(const uint8_t *data, size_t size) override;
@@ -39,6 +40,7 @@ public:
 
 private:
     Cc1101 &chip_;
+    const Cc1101Config *config_;
     bool ready_{false};
 };
 
