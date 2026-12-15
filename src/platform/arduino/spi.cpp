@@ -1,6 +1,6 @@
 #ifdef ARDUINO
 
-#include "rf32/platform/arduino/spi_transport.h"
+#include "rf32/platform/arduino/spi.h"
 
 namespace rf32 {
 namespace arduino {

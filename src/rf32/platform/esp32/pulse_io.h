@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rf32/io/edge_capture.h"
-#include "rf32/io/pulse_io.h"
+#include "rf32/hal/edge_capture.h"
+#include "rf32/hal/pulse_io.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
@@ -10,7 +10,7 @@ namespace esp32 {
 
 // ESP-IDF GPIO: TX by gpio_set_level, RX by an any-edge interrupt timestamped with esp_timer.
 // Edges closer than minPulseUs are treated as noise and dropped.
-class PulseIo : public io::PulseIo {
+class PulseIo : public hal::PulseIo {
 public:
     PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);
 
@@ -25,7 +25,7 @@ private:
 
     int txPin_;
     int rxPin_;
-    io::EdgeCapture<512> capture_;
+    hal::EdgeCapture<512> capture_;
 };
 
 }  // namespace esp32

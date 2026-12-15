@@ -8,7 +8,7 @@ namespace radio {
 
 // --- Cc1101PulseRadio ---
 
-Cc1101PulseRadio::Cc1101PulseRadio(Cc1101 &chip, io::PulseIo &io, uint32_t rxFrequencyHz,
+Cc1101PulseRadio::Cc1101PulseRadio(Cc1101 &chip, hal::PulseIo &io, uint32_t rxFrequencyHz,
                                    const Cc1101Config &config)
     : PulseIoRadio(io), chip_(chip), rxFrequencyHz_(rxFrequencyHz), config_(config) {}
 

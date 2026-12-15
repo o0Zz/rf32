@@ -3,7 +3,7 @@
 #include "rf32/core/result.h"
 #include "rf32/radio/cc1101_config.h"
 #include "rf32/radio/radio.h"
-#include "rf32/transport/spi_transport.h"
+#include "rf32/hal/spi.h"
 
 // TI CC1101 sub-GHz transceiver: low-level chip driver.
 // Datasheet: https://www.ti.com/lit/ds/symlink/cc1101.pdf
@@ -18,7 +18,7 @@ constexpr size_t kCc1101FifoSize = 64;
 
 class Cc1101 {
 public:
-    explicit Cc1101(transport::SpiTransport &spi);
+    explicit Cc1101(hal::SpiTransport &spi);
 
     // Resets the chip, writes the configuration and checks it was applied.
     Result init(const Cc1101Config &config);
@@ -59,7 +59,7 @@ private:
     bool waitForState(uint8_t state, uint32_t timeoutMs);
     void enterIdle();
 
-    transport::SpiTransport &spi_;
+    hal::SpiTransport &spi_;
     bool receiving_{false};
     uint8_t paTable_[8]{};
     uint8_t paTableSize_{0};

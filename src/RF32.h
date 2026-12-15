@@ -9,7 +9,7 @@
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
 #include "rf32/platform/arduino/pulse_io.h"
-#include "rf32/platform/arduino/spi_transport.h"
+#include "rf32/platform/arduino/spi.h"
 #include "rf32/platform/arduino/system.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/protocols/chacon_dio.h"

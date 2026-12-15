@@ -6,7 +6,7 @@
 #include "rf32/core/result.h"
 
 namespace rf32 {
-namespace transport {
+namespace hal {
 
 // SPI bus with a software-driven chip select.
 // The CC1101 needs MISO to go low after CSn is asserted before the first clock edge
@@ -25,5 +25,5 @@ public:
     virtual Result transfer(uint8_t *buffer, size_t size) = 0;
 };
 
-}  // namespace transport
+}  // namespace hal
 }  // namespace rf32

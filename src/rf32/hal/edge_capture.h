@@ -12,7 +12,7 @@
 // RX data pin, this turns the edges into pulses and queues them for the application loop.
 
 namespace rf32 {
-namespace io {
+namespace hal {
 
 // Orders memory accesses around the ring indexes (compiler and CPU). Without it the compiler may
 // move a data_ access across the volatile index update, and the interrupt could overwrite a slot
@@ -99,5 +99,5 @@ private:
     PulseRing<N> ring_;
 };
 
-}  // namespace io
+}  // namespace hal
 }  // namespace rf32

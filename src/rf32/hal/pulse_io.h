@@ -6,7 +6,7 @@
 // Platform pins for OOK radios: one output (TX data) and one input captured on every edge (RX data).
 
 namespace rf32 {
-namespace io {
+namespace hal {
 
 class PulseIo {
 public:
@@ -53,5 +53,5 @@ private:
     bool pending_{false};
 };
 
-}  // namespace io
+}  // namespace hal
 }  // namespace rf32

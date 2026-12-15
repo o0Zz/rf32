@@ -1,9 +1,9 @@
-#include "rf32/io/pulse_io.h"
+#include "rf32/hal/pulse_io.h"
 
 #include "rf32/core/platform.h"
 
 namespace rf32 {
-namespace io {
+namespace hal {
 
 namespace {
 constexpr uint32_t kSleepAboveUs = 20000;
@@ -53,5 +53,5 @@ bool PulseMerger::next(PulseIo &io, Pulse &pulse) {
     return false;
 }
 
-}  // namespace io
+}  // namespace hal
 }  // namespace rf32

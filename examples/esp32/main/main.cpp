@@ -28,7 +28,7 @@
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pulse_io.h"
-#include "rf32/platform/esp32/spi_transport.h"
+#include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/seamaid.h"

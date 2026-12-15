@@ -1,4 +1,4 @@
-#include "rf32/platform/esp32/spi_transport.h"
+#include "rf32/platform/esp32/spi.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 

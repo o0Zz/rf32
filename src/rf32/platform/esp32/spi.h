@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rf32/transport/spi_transport.h"
+#include "rf32/hal/spi.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
@@ -11,7 +11,7 @@ namespace esp32 {
 
 // ESP-IDF SPI master. Several instances (one per CC1101) can share the same host and pins:
 // the first one initialises the bus, the others join it.
-class SpiTransport : public transport::SpiTransport {
+class SpiTransport : public hal::SpiTransport {
 public:
     SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin, int clockHz = 1000000);
 

@@ -9,7 +9,7 @@ namespace radio {
 
 void PulseIoRadio::play(const protocols::PulseProtocol &protocol, const Message &message) {
     io_.setCapture(false);  // Most receivers also hear our own transmitter
-    io::BitBangSink sink(io_);
+    hal::BitBangSink sink(io_);
     protocol.encode(message, sink);
     sink.finish();
 }

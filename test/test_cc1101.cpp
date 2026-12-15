@@ -15,7 +15,7 @@ namespace {
 constexpr uint8_t kIdle = 0x01;
 constexpr uint8_t kRx = 0x0D;
 
-class FakeCc1101 : public transport::SpiTransport {
+class FakeCc1101 : public hal::SpiTransport {
 public:
     Result open() override { return kSuccess; }
     Result close() override { return kSuccess; }

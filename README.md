@@ -32,8 +32,8 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
    Cc1101PulseRadio (CC1101 async OOK)                    Cc1101PacketRadio
    GpioPulseRadio  (FS1000A / RXB6 modules)                      |
           |                                                      |
-   io::PulseIo (TX pin, RX edge interrupt)                radio::Cc1101 (chip driver)
-          |                                               transport::SpiTransport
+   hal::PulseIo (TX pin, RX edge interrupt)                radio::Cc1101 (chip driver)
+          |                                               hal::SpiTransport
           +----------------------+---------------------------+
                                  |
    platform/esp32    esp32::PulseIo, esp32::SpiTransport, esp32::PartitionFlash, logger / timer
@@ -42,7 +42,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing `io::PulseIo`, `transport::SpiTransport`, the logger / timer and `critical_enter()` / `critical_exit()`.
+- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing `hal::PulseIo`, `hal::SpiTransport`, the logger / timer and `critical_enter()` / `critical_exit()`.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
@@ -108,7 +108,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pulse_io.h"
-#include "rf32/platform/esp32/spi_transport.h"
+#include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/somfy_rts.h"

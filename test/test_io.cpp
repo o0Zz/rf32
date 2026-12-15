@@ -1,6 +1,6 @@
 // EdgeCapture / PulseRing: edges -> pulses, glitch filter, overflow.
 
-#include "rf32/io/edge_capture.h"
+#include "rf32/hal/edge_capture.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -8,7 +8,7 @@ using namespace rf32;
 namespace test {
 
 void runIoTests() {
-    io::EdgeCapture<8> capture(80);
+    hal::EdgeCapture<8> capture(80);
     capture.start(1000);
     capture.edge(1500, true);    // Low for 500 us, pin now high
     capture.edge(1530, false);   // Glitch (30 us): ignored, the high pulse continues
