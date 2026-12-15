@@ -12,6 +12,7 @@ constexpr size_t kMaxPacketsPerPoll = 4;
 constexpr size_t Hub::kMaxProtocols;
 constexpr size_t Hub::kMaxListeners;
 constexpr uint32_t Hub::kDefaultRepeatFilterMs;
+constexpr size_t Hub::kRecentMessages;
 
 Result Hub::add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio) {
     if (supports(protocol.id())) {
@@ -67,15 +68,37 @@ bool Hub::supports(ProtocolId id) const {
     return false;
 }
 
+// Several protocols share a pulse radio: true for the first entry of each radio.
+bool Hub::firstOnRadio(size_t index) const {
+    for (size_t j = 0; j < index; ++j) {
+        if (pulse_[j].radio == pulse_[index].radio) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Hub::resetDecoders(const radio::PulseRadio *radio) {
+    for (size_t i = 0; i < pulseCount_; ++i) {
+        if (pulse_[i].radio == radio) {
+            pulse_[i].protocol->reset();
+        }
+    }
+}
+
+bool Hub::report(const Message &message) {
+    if (isRepeat(message)) {
+        return false;
+    }
+    dispatch(message);
+    return true;
+}
+
 Result Hub::begin() {
     Result first = kSuccess;
 
     for (size_t i = 0; i < pulseCount_; ++i) {
-        bool seen = false;
-        for (size_t j = 0; j < i; ++j) {
-            seen = seen || pulse_[j].radio == pulse_[i].radio;
-        }
-        if (seen) {
+        if (!firstOnRadio(i)) {
             continue;
         }
         const Result ret = pulse_[i].radio->begin();
@@ -83,11 +106,7 @@ Result Hub::begin() {
             RF32_LOG_ERROR("Pulse radio (%s) init failed (%d)", pulse_[i].protocol->name(), ret);
             first = first == kSuccess ? ret : first;
         }
-        for (size_t j = i; j < pulseCount_; ++j) {
-            if (pulse_[j].radio == pulse_[i].radio) {
-                pulse_[j].protocol->reset();
-            }
-        }
+        resetDecoders(pulse_[i].radio);
     }
 
     for (size_t i = 0; i < packetCount_; ++i) {
@@ -106,23 +125,15 @@ size_t Hub::poll() {
     Message message;
 
     for (size_t i = 0; i < pulseCount_; ++i) {
-        radio::PulseRadio *radio = pulse_[i].radio;
-        bool seen = false;
-        for (size_t j = 0; j < i; ++j) {
-            seen = seen || pulse_[j].radio == radio;
-        }
-        if (seen) {
+        if (!firstOnRadio(i)) {
             continue;
         }
-
+        radio::PulseRadio *radio = pulse_[i].radio;
         Pulse pulse;
         for (size_t n = 0; n < kMaxPulsesPerPoll && radio->readPulse(pulse); ++n) {
             for (size_t j = i; j < pulseCount_; ++j) {
-                if (pulse_[j].radio == radio && pulse_[j].protocol->decode(pulse, message)) {
-                    if (!isRepeat(message)) {
-                        dispatch(message);
-                        ++reported;
-                    }
+                if (pulse_[j].radio == radio && pulse_[j].protocol->decode(pulse, message) && report(message)) {
+                    ++reported;
                 }
             }
         }
@@ -140,8 +151,7 @@ size_t Hub::poll() {
                 continue;
             }
             message.setRssi(packet.rssiDbm);
-            if (!isRepeat(message)) {
-                dispatch(message);
+            if (report(message)) {
                 ++reported;
             }
         }
@@ -156,12 +166,7 @@ Result Hub::send(const Message &message) {
         }
         radio::PulseRadio *radio = pulse_[i].radio;
         const Result ret = radio->transmit(*pulse_[i].protocol, message);
-        // Pulses received around the transmission are lost: drop the partial frames.
-        for (size_t j = 0; j < pulseCount_; ++j) {
-            if (pulse_[j].radio == radio) {
-                pulse_[j].protocol->reset();
-            }
-        }
+        resetDecoders(radio);  // Pulses received around the transmission are lost: drop the partial frames
         if (ret != kSuccess) {
             RF32_LOG_ERROR("%s TX failed (%d)", pulse_[i].protocol->name(), ret);
         }
@@ -212,7 +217,7 @@ bool Hub::isRepeat(const Message &message) {
         }
     }
     Recent &slot = recent_[recentNext_];
-    recentNext_ = static_cast<uint8_t>((recentNext_ + 1) % (sizeof(recent_) / sizeof(recent_[0])));
+    recentNext_ = static_cast<uint8_t>((recentNext_ + 1) % kRecentMessages);
     slot.message = message;
     slot.timeMs = now;
     slot.used = true;

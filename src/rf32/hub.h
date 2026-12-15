@@ -29,6 +29,7 @@ public:
     static constexpr size_t kMaxProtocols = 16;
     static constexpr size_t kMaxListeners = 8;
     static constexpr uint32_t kDefaultRepeatFilterMs = 600;
+    static constexpr size_t kRecentMessages = 8;  // Messages remembered by the repeat filter
 
     // Registers a protocol on a radio. One protocol per id.
     Result add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio);
@@ -70,6 +71,9 @@ private:
         bool used;
     };
 
+    bool firstOnRadio(size_t index) const;
+    void resetDecoders(const radio::PulseRadio *radio);
+    bool report(const Message &message);  // false when filtered as a repeat
     void dispatch(const Message &message);
     bool isRepeat(const Message &message);
 
@@ -82,7 +86,7 @@ private:
     MessageCallback callback_{nullptr};
     void *callbackContext_{nullptr};
     uint32_t repeatFilterMs_{kDefaultRepeatFilterMs};
-    Recent recent_[8]{};
+    Recent recent_[kRecentMessages]{};
     uint8_t recentNext_{0};
 };
 
