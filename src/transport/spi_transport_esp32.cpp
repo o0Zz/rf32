@@ -1,32 +1,34 @@
-#ifdef ESP_PLATFORM
+#include "rf32/transport/spi_transport_esp32.h"
 
-#include "heater_lib/transport/spi_transport_esp32.h"
+#if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
 #include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_timer.h"
 
-namespace heater_lib {
+namespace rf32 {
 namespace transport {
 
 namespace {
-constexpr size_t kMaxChunk = 64;              // SPI FIFO size without DMA
+constexpr size_t kMaxChunk = 64;               // SPI FIFO size without DMA
 constexpr int64_t kChipReadyTimeoutUs = 5000;  // CHIP_RDYn normally drops in < 1 ms (crystal start-up)
 }  // namespace
 
-SpiTransportESP32::SpiTransportESP32(spi_host_device_t host,
-                                     int sckPin,
-                                     int mosiPin,
-                                     int misoPin,
-                                     int csPin,
+SpiTransportESP32::SpiTransportESP32(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin,
                                      int clockHz)
-    : host_(host),
-      sckPin_(sckPin),
-      mosiPin_(mosiPin),
-      misoPin_(misoPin),
-      csPin_(csPin),
-      clockHz_(clockHz) {}
+    : host_(host), sckPin_(sckPin), mosiPin_(mosiPin), misoPin_(misoPin), csPin_(csPin), clockHz_(clockHz) {}
+
+void SpiTransportESP32::holdDeselected(int csPin) {
+    if (csPin < 0) {
+        return;
+    }
+    gpio_config_t config{};
+    config.pin_bit_mask = 1ULL << csPin;
+    config.mode = GPIO_MODE_OUTPUT;
+    gpio_config(&config);
+    gpio_set_level(static_cast<gpio_num_t>(csPin), 1);
+}
 
 Result SpiTransportESP32::open() {
     if (device_) {
@@ -53,7 +55,7 @@ Result SpiTransportESP32::open() {
     if (busErr == ESP_OK) {
         busOwner_ = true;
     } else if (busErr == ESP_ERR_INVALID_STATE) {
-        busOwner_ = false;  // Bus already initialised by another driver: share it
+        busOwner_ = false;  // Bus already initialised by another radio: share it
     } else {
         return kDeviceInitFailed;
     }
@@ -85,8 +87,10 @@ Result SpiTransportESP32::close() {
         device_ = nullptr;
     }
     if (busOwner_) {
-        spi_bus_free(host_);
-        busOwner_ = false;
+        // Fails (and keeps the bus) while another radio still uses it.
+        if (spi_bus_free(host_) == ESP_OK) {
+            busOwner_ = false;
+        }
     }
     return kSuccess;
 }
@@ -152,6 +156,6 @@ Result SpiTransportESP32::transfer(uint8_t *buffer, size_t size) {
 }
 
 }  // namespace transport
-}  // namespace heater_lib
+}  // namespace rf32
 
 #endif

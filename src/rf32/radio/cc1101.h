@@ -1,0 +1,63 @@
+#pragma once
+
+#include "rf32/core/result.h"
+#include "rf32/radio/cc1101_config.h"
+#include "rf32/radio/radio.h"
+#include "rf32/transport/spi_transport.h"
+
+// TI CC1101 sub-GHz transceiver: low-level chip driver.
+// Datasheet: https://www.ti.com/lit/ds/symlink/cc1101.pdf
+// Errata:    https://www.ti.com/lit/er/swrz020e/swrz020e.pdf
+//
+// Use it through Cc1101PacketRadio (FSK packets) or Cc1101PulseRadio (OOK pulses).
+
+namespace rf32 {
+namespace radio {
+
+constexpr size_t kCc1101FifoSize = 64;
+
+class Cc1101 {
+public:
+    explicit Cc1101(transport::SpiTransport &spi);
+
+    // Resets the chip, writes the configuration and checks it was applied.
+    Result init(const Cc1101Config &config);
+
+    // Carrier frequency, written while idle. Calibrated on the next RX/TX (MCSM0.FS_AUTOCAL).
+    Result setFrequency(uint32_t frequencyHz);
+
+    // --- Packet mode (PKTCTRL0.LENGTH_CONFIG=1) ---
+    // The length byte is added by this call. The radio returns to RX afterwards if it was listening.
+    Result send(const uint8_t *payload, size_t size);
+    // kNoData when no complete packet is waiting.
+    Result receive(Packet &packet);
+
+    // --- Both modes ---
+    Result startReceive();
+    Result stopReceive();
+    bool isReceiving() const { return receiving_; }
+
+    // Asynchronous serial mode: enters TX, the MCU then drives the data on GDO0.
+    Result startTransmit();
+    Result idle();
+
+    Result powerDown();
+
+private:
+    Result strobe(uint8_t command);
+    Result writeRegister(uint8_t address, uint8_t value);
+    Result writeBurst(uint8_t address, const uint8_t *data, size_t size);
+    Result readRegister(uint8_t address, uint8_t &value);
+    Result readStatus(uint8_t address, uint8_t &value);
+    Result readBurst(uint8_t address, uint8_t *data, size_t size);
+    Result readStatusStable(uint8_t address, uint8_t &value);
+    uint8_t marcState();
+    bool waitForState(uint8_t state, uint32_t timeoutMs);
+    void enterIdle();
+
+    transport::SpiTransport &spi_;
+    bool receiving_{false};
+};
+
+}  // namespace radio
+}  // namespace rf32

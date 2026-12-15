@@ -1,4 +1,4 @@
-#include "heater_lib/protocols/sauter.h"
+#include "rf32/protocols/sauter.h"
 
 #include <string.h>
 
@@ -26,7 +26,7 @@
 //  23   CK          XOR of bytes 1..22
 //  24   77          end of frame
 
-namespace heater_lib {
+namespace rf32 {
 namespace protocols {
 
 namespace {
@@ -48,9 +48,6 @@ constexpr uint8_t kModeEco = 0x18;
 constexpr uint8_t kModeBoost = 0x28;
 
 constexpr float kTemperatureOffset = 12.0f;
-constexpr uint16_t kDefaultRoomTemperatureRaw = 0x0056;  // 21.5 C, value seen in most captures
-
-constexpr uint32_t kRepeatGapMs = 50;
 
 // Frame template from the captures. Bytes set by encodeFrame() are left at 0.
 constexpr uint8_t kTemplate[Sauter::kFrameSize] = {
@@ -66,10 +63,10 @@ constexpr uint8_t kTemplate[Sauter::kFrameSize] = {
 // CC1101 registers 0x00..0x28 captured on the SPI bus of the original remote.
 // 868.25 MHz, 2-FSK, 28.5 kHz deviation, 9.6 kBaud, Manchester, sync word 0x5056,
 // variable packet length, no hardware CRC, 24 bytes preamble.
-constexpr radio::Cc1101Config kRadioConfig = {
+const radio::Cc1101Config kRadioConfig = {
     {
         0x29,  // 0x00 IOCFG2
-        0x2E,  // 0x01 IOCFG1
+        0x2E,  // 0x01 IOCFG1   high-Z while CSn is high (shared MISO)
         0x06,  // 0x02 IOCFG0   GDO0 asserts on sync word, de-asserts at end of packet
         0x0F,  // 0x03 FIFOTHR
         0x50,  // 0x04 SYNC1
@@ -110,12 +107,9 @@ constexpr radio::Cc1101Config kRadioConfig = {
         0x00,  // 0x27 RCCTRL1
         0x00,  // 0x28 RCCTRL0
     },
-    0x26,  // PATABLE[0], same output power as the original remote
+    {0x26},  // PATABLE[0], same output power as the original remote
+    1,
 };
-
-bool sameId(const Sauter::RemoteId &a, const Sauter::RemoteId &b) {
-    return memcmp(a.bytes, b.bytes, sizeof(a.bytes)) == 0;
-}
 
 uint8_t modeToByte(HeaterMode mode) {
     switch (mode) {
@@ -148,13 +142,14 @@ uint8_t temperatureToByte(float temperature) {
 
 }  // namespace
 
-constexpr Sauter::RemoteId Sauter::kDefaultRemoteId;
+constexpr size_t Sauter::kFrameSize;
+constexpr float Sauter::kMinTemperature;
+constexpr float Sauter::kMaxTemperature;
+constexpr uint32_t Sauter::kDefaultRemoteId;
+constexpr uint16_t Sauter::kDefaultRoomTemperatureRaw;
 
-Sauter::Sauter(radio::Cc1101 &radio, RemoteId remoteId)
-    : radio_(radio), remoteId_(remoteId), roomTemperatureRaw_(kDefaultRoomTemperatureRaw) {}
-
-const radio::Cc1101Config &Sauter::radioConfig() {
-    return kRadioConfig;
+const radio::Cc1101Config *Sauter::cc1101Config() const {
+    return &kRadioConfig;
 }
 
 uint8_t Sauter::checksum(const uint8_t *data, size_t size) {
@@ -167,7 +162,9 @@ uint8_t Sauter::checksum(const uint8_t *data, size_t size) {
 
 void Sauter::encodeFrame(const Frame &frame, uint8_t out[kFrameSize]) {
     memcpy(out, kTemplate, kFrameSize);
-    memcpy(&out[kIdxRemoteId], frame.remoteId.bytes, sizeof(frame.remoteId.bytes));
+    out[kIdxRemoteId] = static_cast<uint8_t>((frame.remoteId >> 16) & 0xFF);
+    out[kIdxRemoteId + 1] = static_cast<uint8_t>((frame.remoteId >> 8) & 0xFF);
+    out[kIdxRemoteId + 2] = static_cast<uint8_t>(frame.remoteId & 0xFF);
 
     out[kIdxMode] = modeToByte(frame.mode);
     out[kIdxTemperature] = frame.mode == HeaterMode::Off ? 0x00 : temperatureToByte(frame.temperature);
@@ -188,134 +185,58 @@ Result Sauter::decodeFrame(const uint8_t *data, size_t size, Frame &frame) {
         return kInvalidData;
     }
 
-    memcpy(frame.remoteId.bytes, &data[kIdxRemoteId], sizeof(frame.remoteId.bytes));
+    frame.remoteId = (static_cast<uint32_t>(data[kIdxRemoteId]) << 16) |
+                     (static_cast<uint32_t>(data[kIdxRemoteId + 1]) << 8) | data[kIdxRemoteId + 2];
     frame.temperature = frame.mode == HeaterMode::Off
                             ? 0.0f
                             : kTemperatureOffset + static_cast<float>(data[kIdxTemperature]) / 2.0f;
-    frame.roomTemperatureRaw = static_cast<uint16_t>((data[kIdxRoomTemperature] << 8) | data[kIdxRoomTemperature + 1]);
+    frame.roomTemperatureRaw =
+        static_cast<uint16_t>((data[kIdxRoomTemperature] << 8) | data[kIdxRoomTemperature + 1]);
     return kSuccess;
 }
 
-Result Sauter::init() {
-    Result ret = radio_.init(kRadioConfig);
+Result Sauter::decode(const uint8_t *data, size_t size, Message &message) const {
+    Frame frame;
+    const Result ret = decodeFrame(data, size, frame);
     if (ret != kSuccess) {
         return ret;
     }
-    // Listen for the original remote so its changes are reflected in getState().
-    return radio_.startReceive();
+    message = Message();
+    message.protocol = ProtocolId::Sauter;
+    message.address = frame.remoteId;
+    message.command = Command::SetHeater;
+    message.rawCommand = modeToByte(frame.mode);
+    message.heaterMode = frame.mode;
+    if (frame.mode != HeaterMode::Off) {
+        message.setSetpoint(frame.temperature);
+    }
+    message.setTemperature(static_cast<float>(frame.roomTemperatureRaw) / 4.0f);
+    return kSuccess;
 }
 
-Result Sauter::setState(const HeaterSettings &settings) {
-    if (settings.mode >= HeaterMode::Count) {
+Result Sauter::encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const {
+    if (message.command != Command::SetHeater || message.heaterMode >= HeaterMode::Count ||
+        message.address > 0xFFFFFF) {
+        return kInvalidParameters;
+    }
+    if (message.heaterMode != HeaterMode::Off && !message.has(field::kSetpoint)) {
+        return kInvalidParameters;
+    }
+    if (!out || capacity < kFrameSize) {
         return kInvalidParameters;
     }
 
     Frame frame;
-    frame.remoteId = remoteId_;
-    frame.mode = settings.mode;
-    frame.temperature = settings.temperature;
-    frame.roomTemperatureRaw = roomTemperatureRaw_;
-
-    uint8_t buffer[kFrameSize];
-    encodeFrame(frame, buffer);
-
-    HEATER_LOG_DEBUG("Sauter TX mode=%u temp=%.1f", static_cast<unsigned>(settings.mode), settings.temperature);
-    HEATER_LOG_BUFFER(buffer, kFrameSize);
-
-    Result ret = kSuccess;
-    for (uint8_t i = 0; i < repeatCount_; ++i) {
-        if (i > 0) {
-            time_delay_ms(kRepeatGapMs);
-        }
-        ret = radio_.send(buffer, kFrameSize);
-        if (ret != kSuccess) {
-            HEATER_LOG_ERROR("Sauter TX failed (%d)", ret);
-            return ret;
-        }
+    frame.remoteId = message.address;
+    frame.mode = message.heaterMode;
+    frame.temperature = message.setpoint;
+    if (message.has(field::kTemperature) && message.temperature > 0.0f) {
+        frame.roomTemperatureRaw = static_cast<uint16_t>(message.temperature * 4.0f + 0.5f);
     }
-
-    state_.mode = settings.mode;
-    if (settings.mode != HeaterMode::Off) {
-        state_.temperature = kTemperatureOffset + static_cast<float>(buffer[kIdxTemperature]) / 2.0f;
-    }
-    return kSuccess;
-}
-
-Result Sauter::getState(HeaterSettings &settings) {
-    settings = state_;
-    return kSuccess;
-}
-
-Result Sauter::getRoomTemperature(float &temperature) {
-    if (!roomTemperatureKnown_) {
-        return kNoData;
-    }
-    temperature = static_cast<float>(roomTemperatureRaw_) / 4.0f;
-    return kSuccess;
-}
-
-void Sauter::setRoomTemperature(float temperature) {
-    if (temperature < 0.0f) {
-        temperature = 0.0f;
-    }
-    roomTemperatureRaw_ = static_cast<uint16_t>(temperature * 4.0f + 0.5f);
-    roomTemperatureKnown_ = true;
-}
-
-Result Sauter::receive(Frame &frame) {
-    if (!radio_.isReceiving()) {
-        Result ret = radio_.startReceive();
-        if (ret != kSuccess) {
-            return ret;
-        }
-    }
-
-    radio::Cc1101Packet packet;
-    Result ret = radio_.receive(packet);
-    if (ret != kSuccess) {
-        return ret;
-    }
-
-    HEATER_LOG_DEBUG("Sauter RX %u bytes, rssi=%d dBm, lqi=%u", packet.length, packet.rssiDbm, packet.lqi);
-    HEATER_LOG_BUFFER(packet.data, packet.length);
-
-    ret = decodeFrame(packet.data, packet.length, frame);
-    if (ret != kSuccess) {
-        HEATER_LOG_DEBUG("Sauter RX frame ignored (%d)", ret);
-    }
-    return ret;
-}
-
-Result Sauter::poll() {
-    Frame frame;
-    Result ret = receive(frame);
-    if (ret != kSuccess) {
-        return ret;
-    }
-
-    lastReceived_ = frame;
-
-    if (!promiscuous_ && !sameId(frame.remoteId, remoteId_)) {
-        HEATER_LOG_DEBUG("Sauter RX from other remote %02X %02X %02X",
-                         frame.remoteId.bytes[0], frame.remoteId.bytes[1], frame.remoteId.bytes[2]);
-        return kNoData;
-    }
-
-    state_.mode = frame.mode;
-    if (frame.mode != HeaterMode::Off) {
-        state_.temperature = frame.temperature;
-    }
-    roomTemperatureRaw_ = frame.roomTemperatureRaw;
-    roomTemperatureKnown_ = true;
-
-    HEATER_LOG_INFO("Sauter remote: mode=%u temp=%.1f room=%.2f", static_cast<unsigned>(frame.mode),
-                    frame.temperature, frame.roomTemperatureRaw / 4.0f);
-
-    if (callback_) {
-        callback_(frame, callbackContext_);
-    }
+    encodeFrame(frame, out);
+    size = kFrameSize;
     return kSuccess;
 }
 
 }  // namespace protocols
-}  // namespace heater_lib
+}  // namespace rf32

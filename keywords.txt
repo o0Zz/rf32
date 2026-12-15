@@ -1,28 +1,52 @@
-# Syntax Coloring Map For heater-lib
+# Syntax Coloring Map For rf32
 
 # Datatypes (KEYWORD1)
-HeaterInterface	KEYWORD1
-HeaterSettings	KEYWORD1
+Hub	KEYWORD1
+Message	KEYWORD1
+Listener	KEYWORD1
+ProtocolId	KEYWORD1
+Command	KEYWORD1
 HeaterMode	KEYWORD1
 Cc1101	KEYWORD1
+Cc1101PulseRadio	KEYWORD1
+Cc1101PacketRadio	KEYWORD1
+GpioPulseRadio	KEYWORD1
+PulseIoArduino	KEYWORD1
+PulseIoEsp32	KEYWORD1
 SpiTransportArduino	KEYWORD1
 SpiTransportESP32	KEYWORD1
-
-# Classes (KEYWORD1)
 Sauter	KEYWORD1
+SomfyRts	KEYWORD1
+ChaconDio	KEYWORD1
+Seamaid	KEYWORD1
+DigooR8h	KEYWORD1
+Rs8706w	KEYWORD1
+SauterHeater	KEYWORD1
+SomfyRemote	KEYWORD1
+ChaconDioRemote	KEYWORD1
+SeamaidLight	KEYWORD1
+MemoryRollingCodeStore	KEYWORD1
+NvsRollingCodeStore	KEYWORD1
 
 # Methods and Functions (KEYWORD2)
-init	KEYWORD2
+add	KEYWORD2
+addListener	KEYWORD2
+setCallback	KEYWORD2
+begin	KEYWORD2
+poll	KEYWORD2
+send	KEYWORD2
+toJson	KEYWORD2
 setState	KEYWORD2
 getState	KEYWORD2
-getRoomTemperature	KEYWORD2
-setRoomTemperature	KEYWORD2
-poll	KEYWORD2
+up	KEYWORD2
+down	KEYWORD2
+stop	KEYWORD2
+prog	KEYWORD2
+on	KEYWORD2
+off	KEYWORD2
 
 # Constants (LITERAL1)
 kSuccess	LITERAL1
 kNoData	LITERAL1
-kTimeout	LITERAL1
-kInvalidData	LITERAL1
-kInvalidCrc	LITERAL1
+kNotSupported	LITERAL1
 kInvalidParameters	LITERAL1

@@ -1,1 +1,3 @@
-CONFIG_LOG_DEFAULT_LEVEL_DEBUG=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# ESP32-C6 SuperMini: the USB-C port is the chip's USB-Serial-JTAG (logs and console commands)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

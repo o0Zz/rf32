@@ -1,101 +1,203 @@
-# heater-lib
+# rf32
 
-heater-lib is a platform-agnostic library that controls electric heaters through their radio remote protocol, using a TI CC1101 sub-GHz transceiver.
+rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the spirit of an RFXCOM box: one or more TI CC1101 radios on an ESP32, a set of protocols registered on them, and a single `Message` type for everything received or sent. It targets ESP-IDF and Arduino, with ESPHome and MQTT / Home Assistant as the end goal.
 
-It follows the same design as [climate-uart](https://github.com/o0zz/climate-uart): one shared interface (`HeaterInterface`), one class per heater brand, and a small transport layer (SPI) per platform (ESP-IDF, Arduino).
+## Protocols
 
-## Supported heaters
-- [X] Sauter (868 MHz RF remote)
+| Protocol | Band | Devices | RX | TX | Status |
+|----------|------|---------|----|----|--------|
+| `Sauter` | 868.25 MHz 2-FSK packets | Sauter electric heaters | yes | yes | Frames checked against 10 captures of the original remote |
+| `SomfyRts` | 433.42 MHz OOK | Somfy RTS blinds, gates, garage doors | yes | yes | Written from the public protocol description, not tested on hardware yet |
+| `ChaconDio` | 433.92 MHz OOK | Chacon DIO / HomeEasy plugs, switches | yes | yes | Ported from ozHardware `drv_chacon_dio` |
+| `Seamaid` | 433.92 MHz OOK | Seamaid pool light | yes | yes | Ported from ozHardware `drv_light_seamaid` |
+| `DigooR8h` | 433.92 MHz OOK | Digoo R8H temperature / humidity (Nexus format) | yes | (tests) | Ported from ozHardware `drv_digoo_r8h` |
+| `Rs8706w` | 433.92 MHz OOK | RS8706W weather station sensor | yes | (tests) | Ported from ozHardware `drv_rs8706w_weatherlink` |
 
-## Wiring
+The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
 
-| CC1101 | ESP32-C6 (example defaults, SuperMini carrier) |
-|--------|------------------------------------|
-| VCC    | 3V3 (never 5 V)                    |
-| GND    | GND                                |
-| SCK    | GPIO19                             |
-| MOSI   | GPIO18                             |
-| MISO / GDO1 | GPIO20                        |
-| CSn    | GPIO1                              |
-| GDO0   | not used                           |
+## Architecture
 
-The carrier board (`hardware/carrier/`) also has a slot for a 433 MHz CC1101 module (2x4 header) on the same SPI bus: CSn GPIO0, GDO0 GPIO6, GDO2 GPIO7. No 433 MHz protocol is in the library yet.
+```
+            Listener / callback  <--- Message --->  Hub::send(Message)
+                                     |
+                                    Hub              registers protocols on radios,
+                                     |               filters repeats, dispatches
+          +--------------------------+---------------------------+
+          |                                                      |
+   PulseProtocol (OOK)                                    PacketProtocol (FSK)
+   SomfyRts ChaconDio Seamaid DigooR8h Rs8706w            Sauter
+   decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
+          |                                                      |
+   PulseRadio                                             PacketRadio
+   Cc1101PulseRadio (CC1101 async OOK)                    Cc1101PacketRadio
+   GpioPulseRadio  (FS1000A / RXB6 modules)                      |
+          |                                                      |
+   io::PulseIo (TX pin, RX edge interrupt)                radio::Cc1101 (chip driver)
+   PulseIoEsp32 / PulseIoArduino                          transport::SpiTransport (ESP-IDF / Arduino)
+```
 
-Change the pins with `idf.py menuconfig` > "Heater example". Use an 868 MHz CC1101 module: the 433 MHz modules have a matching network tuned for 433 MHz and work badly at 868 MHz.
+- **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
+- **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
+- **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit.
+- **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
+
+### Message
+
+```cpp
+struct Message {
+    ProtocolId protocol;   // SomfyRts, ChaconDio, ...
+    uint32_t address;      // remote, sender or sensor id
+    uint8_t unit;          // unit, channel or button
+    Command command;       // None (sensor), On, Off, Up, Down, Stop, Prog, Raw, SetHeater
+    uint8_t rawCommand;    // code as sent on air
+    bool group;            // Chacon DIO group command
+    uint16_t rollingCode;  // Somfy RTS
+    HeaterMode heaterMode; // Sauter
+    uint8_t fields;        // which values below are set: field::kTemperature, kHumidity, ...
+    float temperature, humidity, rainMm, setpoint;
+    bool batteryLow;
+    int16_t rssiDbm;
+    uint8_t repeat;        // TX: number of frames, 0 = protocol default
+};
+```
+
+`toJson(message, buffer, size)` gives one line ready for MQTT:
+```json
+{"protocol":"somfy_rts","address":"0x1A2B3C","unit":0,"command":"up","raw":2,"rolling_code":42}
+{"protocol":"digoo_r8h","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
+```
+
+Remotes and sensors send each frame several times: the hub reports identical messages once within 600 ms (`setRepeatFilter()`).
+
+## Hardware
+
+The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 868 MHz module and a CC1101 433 MHz module on a shared SPI bus:
+
+| Signal | ESP32-C6 | 868 MHz module | 433 MHz module |
+|--------|----------|----------------|----------------|
+| SCK    | GPIO19   | SCK            | SCK            |
+| MOSI   | GPIO18   | MOSI           | MOSI           |
+| MISO   | GPIO20   | MISO           | MISO           |
+| CSn 868 | GPIO1   | CSN            |                |
+| CSn 433 | GPIO0   |                | CSN            |
+| GDO0 433 (TX data) | GPIO6 | | GDO0          |
+| GDO2 433 (RX data) | GPIO7 | | GDO2          |
+| 3V3 / GND | 3V3 / GND | VCC / GND  | VCC / GND      |
+
+- Use a CC1101 module matched for its band: a 433 MHz module works badly at 868 MHz and the opposite.
+- Both chips share MISO: drive both CSn high before initialising the first one (`SpiTransportESP32::holdDeselected()`), the example does it.
+- The 433 MHz radio listens on 433.67 MHz with an 812 kHz bandwidth, which covers 433.42 MHz (Somfy) and 433.92 MHz. Each transmission retunes to the protocol frequency.
 
 ## Example ESP32 (ESP-IDF)
-```cpp
-#include "heater_lib/protocols/sauter.h"
-#include "heater_lib/transport/spi_transport_esp32.h"
 
-using namespace heater_lib;
+```cpp
+#include "rf32/devices/devices.h"
+#include "rf32/hub.h"
+#include "rf32/io/pulse_io_esp32.h"
+#include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/sauter.h"
+#include "rf32/protocols/somfy_rts.h"
+#include "rf32/radio/cc1101_radios.h"
+#include "rf32/storage/nvs_rolling_code_store.h"
+#include "rf32/transport/spi_transport_esp32.h"
+
+using namespace rf32;
+
+static transport::SpiTransportESP32 spi868(SPI2_HOST, 19, 18, 20, /*cs=*/1);
+static transport::SpiTransportESP32 spi433(SPI2_HOST, 19, 18, 20, /*cs=*/0);
+static radio::Cc1101 cc868(spi868), cc433(spi433);
+static radio::Cc1101PacketRadio radio868(cc868);
+static io::PulseIoEsp32 pins433(/*gdo0=*/6, /*gdo2=*/7);
+static radio::Cc1101PulseRadio radio433(cc433, pins433);
+
+static protocols::Sauter sauter;
+static protocols::SomfyRts somfy;
+static protocols::ChaconDio dio;
+static Hub hub;
+static storage::NvsRollingCodeStore rollingCodes;  // nvs_flash_init() first
+
+static void onMessage(const Message &message, void *) {
+    char json[256];
+    toJson(message, json, sizeof(json));
+    printf("%s\n", json);  // or publish to MQTT
+}
 
 extern "C" void app_main() {
-    static transport::SpiTransportESP32 spi(SPI2_HOST, /*sck=*/19, /*mosi=*/18, /*miso=*/20, /*cs=*/1);
-    static radio::Cc1101 cc1101(spi);
-    static protocols::Sauter sauter(cc1101);  // Default remote id 5A B5 07
-    HeaterInterface &heater = sauter;
+    nvs_flash_init();
+    transport::SpiTransportESP32::holdDeselected(1);
+    transport::SpiTransportESP32::holdDeselected(0);
 
-    if (heater.init() != kSuccess) {
-        return;
-    }
+    hub.add(sauter, radio868);
+    hub.add(somfy, radio433);
+    hub.add(dio, radio433);
+    hub.setCallback(onMessage);
+    hub.begin();
 
-    HeaterSettings settings;
-    settings.mode = HeaterMode::Comfort;
-    settings.temperature = 21.0f;
-    heater.setState(settings);
+    devices::SomfyRemote gate(hub, 0x1A2B3C, rollingCodes);
+    gate.up();
+
+    devices::ChaconDioRemote plugs(hub, 0xC33C12);
+    plugs.on(0);
 
     while (true) {
-        heater.poll();  // Picks up changes made with the original remote
-        vTaskDelay(pdMS_TO_TICKS(20));
+        hub.poll();  // every 10-20 ms
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 ```
 
-### Feedback from the original remote
-The CC1101 stays in RX between commands. When someone uses the original remote, `poll()` decodes its frame, updates `getState()` / `getRoomTemperature()` and calls the callback:
-```cpp
-void onRemoteFrame(const protocols::Sauter::Frame &frame, void *context) {
-    // frame.mode, frame.temperature, frame.roomTemperatureRaw / 4.0f -> publish to Home Assistant
-}
-
-sauter.setRemoteFrameCallback(onRemoteFrame, /*context=*/nullptr);
-```
-- The CC1101 keeps one packet only: call `poll()` at least every 50 ms (a dedicated task is best).
-- `Sauter::receive(frame)` reads one frame from any remote without changing the state (sniffing).
-- The captures only contain remote frames: no reply from the heater is known yet. The state is "last command heard", not a confirmation from the heater. The example prints every frame it hears, so a heater reply would show up there.
-
-A full project is in `examples/esp32`:
+A full project is in `examples/esp32`: every protocol, JSON output, and commands typed on the USB console.
 ```
 cd examples/esp32
 idf.py set-target esp32c6
-idf.py menuconfig   # pins, remote id
+idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor
 ```
-It sends a comfort command on boot, then prints every Sauter frame it receives, from any remote.
+Console commands: `somfy 1A2B3C up|down|stop|prog`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`.
 
-## Example Arduino
+## Example Arduino (ESP32 core)
+
 ```cpp
-#include <HeaterLib.h>
+#include <RF32.h>
+using namespace rf32;
 
-heater_lib::transport::SpiTransportArduino spi(SPI, /*cs=*/10);
-heater_lib::radio::Cc1101 cc1101(spi);
-heater_lib::protocols::Sauter heater(cc1101);
+transport::SpiTransportArduino spi433(SPI, /*sck=*/19, /*mosi=*/18, /*miso=*/20, /*cs=*/0);
+radio::Cc1101 cc433(spi433);
+io::PulseIoArduino pins433(/*tx=*/6, /*rx=*/7);
+radio::Cc1101PulseRadio radio433(cc433, pins433);
+protocols::ChaconDio dio;
+protocols::DigooR8h digoo;
+Hub hub;
+
+void onMessage(const Message &message, void *) {
+    char json[256];
+    toJson(message, json, sizeof(json));
+    Serial.println(json);
+}
 
 void setup() {
     Serial.begin(115200);
-    heater.init();
-
-    heater_lib::HeaterSettings settings;
-    settings.mode = heater_lib::HeaterMode::Comfort;
-    settings.temperature = 21.0f;
-    heater.setState(settings);
+    hub.add(dio, radio433);
+    hub.add(digoo, radio433);
+    hub.setCallback(onMessage);
+    hub.begin();
 }
 
 void loop() {
-    heater.poll();
+    hub.poll();
 }
 ```
+
+## Somfy RTS
+
+- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: `NvsRollingCodeStore` keeps it in flash (or implement `RollingCodeStore`, e.g. with ESPHome preferences).
+- Pairing: hold PROG on a remote already paired with the motor until it jogs, then call `SomfyRemote::prog()` within a few seconds.
+- The real remotes are decoded too (address, button, rolling code), so their presses show up in Home Assistant.
+- The checksum is a 4-bit XOR: it cannot detect every corruption. The hub only reports frames that decode completely; one wrong button is possible in a noisy place.
+
+## Chacon DIO
+
+`ChaconDioRemote(hub, senderId)` sends as a remote with that 26-bit id. Pairing: hold the plug button until it blinks, then `pair(unit)`. Use the id of your existing remote (read it from the JSON output) to control plugs already paired with it.
 
 ## Sauter protocol
 
@@ -123,13 +225,31 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 | 23 | checksum | XOR of bytes 1 to 22 |
 | 24 | `77` | End of frame |
 
-`test/` re-encodes the 10 captured frames byte for byte:
-```
-cmake -S test -B build-test && cmake --build build-test && build-test/Debug/test_sauter
-```
+`SauterHeater(hub, remoteId)` follows the original remote: its frames update `getState()` and `getRoomTemperature()`.
 
 ### Open questions
-- **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `Sauter::setRoomTemperature()` with a real sensor value, or keep the original remote active so `poll()` copies its value. Until a value is known, the library sends 21.5 °C.
+- **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `SauterHeater::setRoomTemperature()` with a real sensor value, or keep the original remote active. Until a value is known, the library sends 21.5 °C.
 - **Boost duration.** The 15 min and 30 min boost frames look the same. The duration is probably set on the heater.
 - **Keep-alive.** The original remote may resend its state periodically. If the heater falls back to its own program after a while, resend the state from the application (for example every 10 minutes).
-- **Remote id.** The heater may only accept its paired remote. The example prints the id of every remote it hears: set it with `idf.py menuconfig` or the `Sauter` constructor.
+- **Remote id.** The heater may only accept its paired remote. The example prints the id of every remote it hears.
+
+## Adding a protocol
+
+1. Add an id to `ProtocolId` (`src/rf32/core/message.h`) and its name to `protocolName()`.
+2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`, `frequencyHz()`) or `protocols::PacketProtocol` (FSK: `cc1101Config()`, `decode(bytes)`, `encode(bytes)`).
+3. Add a loopback case in `test/test_protocols.cpp`: encode, distort, add noise, decode.
+4. Register it: `hub.add(myProtocol, radio433)`.
+
+Decoders receive every pulse the radio hears, noise included, and must reset themselves on anything unexpected. Several decoders see the same pulses in parallel.
+
+## Tests
+
+The protocols, the frame codecs and the hub run on a PC (no hardware):
+```
+cmake -S test -B build-test && cmake --build build-test && ctest --test-dir build-test -C Debug --output-on-failure
+```
+They cover the 10 Sauter captures, encode/decode loopback of every 433 MHz protocol with ±110 µs pulse distortion and noise, cross-talk between protocols, standard HomeEasy timings, the hub repeat filter and the device helpers.
+
+## Next steps
+- ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W, climate for Sauter).
+- Or an MQTT gateway publishing `toJson()` and accepting the same JSON to send.

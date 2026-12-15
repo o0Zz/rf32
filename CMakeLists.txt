@@ -1,12 +1,12 @@
-file(GLOB_RECURSE srcs "src/*.cpp")
+file(GLOB_RECURSE srcs "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 
 if(ESP_PLATFORM)
     idf_component_register(
         SRCS "${srcs}"
         INCLUDE_DIRS "src"
-        REQUIRES driver esp_timer log
+        REQUIRES driver esp_timer log nvs_flash
     )
 else()
-    add_library(heater_lib ${srcs})
-    target_include_directories(heater_lib PUBLIC "${CMAKE_CURRENT_LIST_DIR}/src")
+    add_library(rf32 ${srcs})
+    target_include_directories(rf32 PUBLIC "${CMAKE_CURRENT_LIST_DIR}/src")
 endif()

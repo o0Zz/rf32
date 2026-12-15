@@ -1,50 +1,62 @@
-menu "Heater example"
+menu "rf32 example"
 
-    config HEATER_PIN_SCK
-        int "CC1101 SCK GPIO"
+    config RF32_PIN_SCK
+        int "SPI SCK GPIO (both CC1101)"
         default 19
 
-    config HEATER_PIN_MOSI
-        int "CC1101 MOSI GPIO"
+    config RF32_PIN_MOSI
+        int "SPI MOSI GPIO (both CC1101)"
         default 18
 
-    config HEATER_PIN_MISO
-        int "CC1101 MISO (GDO1) GPIO"
+    config RF32_PIN_MISO
+        int "SPI MISO (GDO1) GPIO (both CC1101)"
         default 20
 
-    config HEATER_PIN_CS
-        int "CC1101 CSn GPIO"
-        default 1
-        help
-            GPIO1 on the SuperMini carrier (868 MHz slot). Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
-
-    config HEATER_RF_SWITCH
-        bool "Board has a band-select RF switch (e.g. LilyGO T-Embed CC1101)"
-        default n
-
-    config HEATER_PIN_RF_SW0
-        int "RF switch SW0 GPIO (driven high for 868 MHz, see board schematic)"
-        depends on HEATER_RF_SWITCH
-        default -1
-
-    config HEATER_PIN_RF_SW1
-        int "RF switch SW1 GPIO (driven low for 868 MHz, see board schematic)"
-        depends on HEATER_RF_SWITCH
-        default -1
-
-    config HEATER_REMOTE_ID
-        hex "Sauter remote id (3 bytes)"
-        default 0x5AB507
-        help
-            Id of the original remote. Run the example once: frames from any remote are printed.
-
-    config HEATER_SEND_ON_BOOT
-        bool "Send a comfort command on boot"
+    config RF32_RADIO_868
+        bool "868 MHz CC1101 fitted (Sauter heaters)"
         default y
 
-    config HEATER_BOOT_TEMPERATURE
+    config RF32_PIN_CS_868
+        int "868 MHz CC1101 CSn GPIO"
+        depends on RF32_RADIO_868
+        default 1
+        help
+            GPIO1 on the SuperMini carrier. Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
+
+    config RF32_RADIO_433
+        bool "433 MHz CC1101 fitted (Somfy RTS, Chacon DIO, Seamaid, sensors)"
+        default y
+
+    config RF32_PIN_CS_433
+        int "433 MHz CC1101 CSn GPIO"
+        depends on RF32_RADIO_433
+        default 0
+
+    config RF32_PIN_GDO0_433
+        int "433 MHz CC1101 GDO0 GPIO (TX data)"
+        depends on RF32_RADIO_433
+        default 6
+
+    config RF32_PIN_GDO2_433
+        int "433 MHz CC1101 GDO2 GPIO (RX data)"
+        depends on RF32_RADIO_433
+        default 7
+
+    config RF32_SAUTER_REMOTE_ID
+        hex "Sauter remote id (3 bytes)"
+        depends on RF32_RADIO_868
+        default 0x5AB507
+        help
+            Id of the original remote. Run the example once: every frame heard is printed with its id.
+
+    config RF32_SAUTER_SEND_ON_BOOT
+        bool "Send a Sauter comfort command on boot"
+        depends on RF32_RADIO_868
+        default n
+
+    config RF32_SAUTER_BOOT_TEMPERATURE
         int "Comfort temperature sent on boot (Celsius)"
-        depends on HEATER_SEND_ON_BOOT
+        depends on RF32_SAUTER_SEND_ON_BOOT
         default 21
 
 endmenu

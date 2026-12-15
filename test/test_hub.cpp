@@ -1,0 +1,177 @@
+// Hub: registration, send -> radio, radio -> listeners, repeat filter, devices.
+
+#include <deque>
+
+#include "rf32/devices/devices.h"
+#include "rf32/hub.h"
+#include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/sauter.h"
+#include "rf32/protocols/sensors.h"
+#include "rf32/protocols/somfy_rts.h"
+#include "test_common.h"
+
+using namespace rf32;
+
+namespace test {
+
+namespace {
+
+// Pulse radio that hears its own transmissions.
+class LoopbackPulseRadio : public radio::PulseRadio {
+public:
+    Result begin() override {
+        begun = true;
+        return kSuccess;
+    }
+    Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override {
+        Result ret = protocol.validate(message);
+        if (ret != kSuccess) {
+            return ret;
+        }
+        RecordingSink sink;
+        protocol.encode(message, sink);
+        lastFrequency = protocol.frequencyHz();
+        ++transmissions;
+        queue.insert(queue.end(), sink.pulses.begin(), sink.pulses.end());
+        Pulse idle;
+        idle.level = false;
+        idle.durationUs = 60000;
+        queue.push_back(idle);
+        return kSuccess;
+    }
+    bool readPulse(Pulse &pulse) override {
+        if (queue.empty()) {
+            return false;
+        }
+        pulse = queue.front();
+        queue.pop_front();
+        return true;
+    }
+
+    std::deque<Pulse> queue;
+    bool begun{false};
+    int transmissions{0};
+    uint32_t lastFrequency{0};
+};
+
+// Packet radio that hears its own transmissions.
+class LoopbackPacketRadio : public radio::PacketRadio {
+public:
+    Result begin(const protocols::PacketProtocol &protocol) override {
+        return protocol.cc1101Config() ? kSuccess : kNotSupported;
+    }
+    Result send(const uint8_t *data, size_t size) override {
+        radio::Packet p;
+        for (size_t i = 0; i < size; ++i) {
+            p.data[i] = data[i];
+        }
+        p.length = static_cast<uint8_t>(size);
+        p.rssiDbm = -60;
+        packets.push_back(p);
+        return kSuccess;
+    }
+    Result receive(radio::Packet &packet) override {
+        if (packets.empty()) {
+            return kNoData;
+        }
+        packet = packets.front();
+        packets.pop_front();
+        return kSuccess;
+    }
+    std::deque<radio::Packet> packets;
+};
+
+struct Collector : public Listener {
+    void onMessage(const Message &message) override { messages.push_back(message); }
+    std::vector<Message> messages;
+};
+
+}  // namespace
+
+void runHubTests() {
+    LoopbackPulseRadio ook;
+    LoopbackPacketRadio fsk;
+    protocols::ChaconDio dio;
+    protocols::SomfyRts somfy;
+    protocols::DigooR8h digoo;
+    protocols::Sauter sauter;
+
+    Hub hub;
+    check(hub.add(dio, ook) == kSuccess, "hub add", "dio");
+    check(hub.add(somfy, ook) == kSuccess, "hub add", "somfy");
+    check(hub.add(digoo, ook) == kSuccess, "hub add", "digoo");
+    check(hub.add(sauter, fsk) == kSuccess, "hub add", "sauter");
+    check(hub.add(dio, ook) == kInvalidParameters, "hub add", "duplicate rejected");
+    protocols::Sauter other;
+    check(hub.add(other, fsk) == kInvalidParameters, "hub add", "one packet protocol per radio");
+
+    Collector collector;
+    hub.addListener(collector);
+    check(hub.begin() == kSuccess && ook.begun, "hub begin", "radios started");
+
+    // DIO: 4 copies on air, one message reported
+    devices::ChaconDioRemote remote(hub, 0xC33C12);
+    check(remote.on(3) == kSuccess, "hub dio", "send");
+    check(ook.transmissions == 1 && ook.lastFrequency == 433920000, "hub dio", "one transmission at 433.92");
+    check(hub.poll() == 1 && collector.messages.size() == 1, "hub dio", "repeats filtered");
+    if (!collector.messages.empty()) {
+        const Message &m = collector.messages.back();
+        check(m.protocol == ProtocolId::ChaconDio && m.address == 0xC33C12 && m.unit == 3 && m.command == Command::On,
+              "hub dio", "content");
+    }
+
+    // Somfy: rolling code increments and is saved
+    storage::MemoryRollingCodeStore store;
+    devices::SomfyRemote gate(hub, 0x1A2B3C, store, 100);
+    check(gate.up() == kSuccess && gate.down() == kSuccess, "hub somfy", "send");
+    check(store.load(0x1A2B3C, 0) == 102, "hub somfy", "rolling code saved");
+    check(ook.lastFrequency == 433420000, "hub somfy", "433.42 MHz");
+    collector.messages.clear();
+    check(hub.poll() == 2 && collector.messages.size() == 2, "hub somfy", "two presses reported");
+    if (collector.messages.size() == 2) {
+        check(collector.messages[0].command == Command::Up && collector.messages[0].rollingCode == 100, "hub somfy",
+              "first press");
+        check(collector.messages[1].command == Command::Down && collector.messages[1].rollingCode == 101,
+              "hub somfy", "second press");
+    }
+
+    // Sauter: device sends, listener and device state follow the original remote
+    devices::SauterHeater heater(hub, 0x5AB507);
+    devices::HeaterSettings settings;
+    settings.mode = HeaterMode::Comfort;
+    settings.temperature = 21.3f;
+    check(heater.setState(settings) == kSuccess, "hub sauter", "send");
+    check(fsk.packets.size() == 3, "hub sauter", "3 copies");
+    collector.messages.clear();
+    check(hub.poll() == 1, "hub sauter", "copies filtered");
+    devices::HeaterSettings state;
+    heater.getState(state);
+    check(state.mode == HeaterMode::Comfort && state.temperature == 21.5f, "hub sauter", "state rounded to 0.5");
+
+    Message fromRemote;
+    fromRemote.protocol = ProtocolId::Sauter;
+    fromRemote.address = 0x5AB507;
+    fromRemote.command = Command::SetHeater;
+    fromRemote.heaterMode = HeaterMode::Eco;
+    fromRemote.setSetpoint(17.5f);
+    fromRemote.setTemperature(20.25f);
+    check(hub.send(fromRemote) == kSuccess, "hub sauter", "remote frame");
+    hub.poll();
+    heater.getState(state);
+    float room = 0.0f;
+    check(state.mode == HeaterMode::Eco && state.temperature == 17.5f, "hub sauter", "state from remote");
+    check(heater.getRoomTemperature(room) == kSuccess && room == 20.25f, "hub sauter", "room temperature");
+
+    // Unknown protocol
+    Message seamaid;
+    seamaid.protocol = ProtocolId::Seamaid;
+    seamaid.command = Command::On;
+    check(hub.send(seamaid) == kNotSupported, "hub send", "unregistered protocol");
+
+    // Receive-only protocol
+    Message sensor;
+    sensor.protocol = ProtocolId::Rs8706w;
+    check(hub.send(sensor) == kNotSupported, "hub send", "rs8706w not registered");
+}
+
+}  // namespace test

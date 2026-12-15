@@ -1,14 +1,16 @@
-// Host test: checks the Sauter frame codec against the frames captured from the original remote
-// (oziotsensors/heater_sauter/reverse.txt). Build with: cmake -S test -B build-test && cmake --build build-test
+// Sauter frame codec against the frames captured from the original remote
+// (oziotsensors/heater_sauter/reverse.txt).
 
-#include <stdio.h>
 #include <string.h>
 
-#include "heater_lib/protocols/sauter.h"
+#include "rf32/protocols/sauter.h"
+#include "test_common.h"
 
-using heater_lib::HeaterMode;
-using heater_lib::kSuccess;
-using heater_lib::protocols::Sauter;
+using rf32::HeaterMode;
+using rf32::kSuccess;
+using rf32::protocols::Sauter;
+
+namespace test {
 
 namespace {
 
@@ -33,44 +35,56 @@ const Capture kCaptures[] = {
     {"eco 19", {0x00, 0x20, 0x5A, 0xB5, 0x07, 0x52, 0x18, 0x0E, 0x00, 0x54, 0x00, 0x00, 0x00, 0x62, 0x00, 0x60, 0x02, 0x70, 0x00, 0x00, 0x00, 0x08, 0x0B, 0xAB, 0x77}, HeaterMode::Eco, 19.0f},
 };
 
-int failures = 0;
-
-void check(bool ok, const char *label, const char *what) {
-    if (!ok) {
-        printf("FAIL %-14s %s\n", label, what);
-        ++failures;
-    }
-}
-
 }  // namespace
 
-int main() {
+void runSauterTests() {
+    Sauter sauter;
     for (const Capture &c : kCaptures) {
         Sauter::Frame frame;
-        const int ret = Sauter::decodeFrame(c.data, sizeof(c.data), frame);
-        check(ret == kSuccess, c.label, "decode");
+        check(Sauter::decodeFrame(c.data, sizeof(c.data), frame) == kSuccess, c.label, "decode");
         check(frame.mode == c.mode, c.label, "mode");
         check(frame.temperature == c.temperature, c.label, "temperature");
-        check(memcmp(frame.remoteId.bytes, Sauter::kDefaultRemoteId.bytes, 3) == 0, c.label, "remote id");
+        check(frame.remoteId == Sauter::kDefaultRemoteId, c.label, "remote id");
 
         uint8_t encoded[Sauter::kFrameSize];
         Sauter::encodeFrame(frame, encoded);
         check(memcmp(encoded, c.data, sizeof(encoded)) == 0, c.label, "re-encode matches capture");
+
+        // Same round trip through the generic Message
+        rf32::Message message;
+        check(sauter.decode(c.data, sizeof(c.data), message) == kSuccess, c.label, "message decode");
+        check(message.protocol == rf32::ProtocolId::Sauter && message.address == 0x5AB507, c.label, "message id");
+        check(message.heaterMode == c.mode, c.label, "message mode");
+        check(message.has(rf32::field::kTemperature), c.label, "message room temperature");
+        uint8_t out[Sauter::kFrameSize];
+        size_t size = 0;
+        check(sauter.encode(message, out, sizeof(out), size) == kSuccess && size == Sauter::kFrameSize, c.label,
+              "message encode");
+        check(memcmp(out, c.data, sizeof(out)) == 0, c.label, "message re-encode matches capture");
     }
 
     // Corrupted checksum must be rejected
     Capture bad = kCaptures[1];
     bad.data[23] ^= 0x01;
     Sauter::Frame frame;
-    check(Sauter::decodeFrame(bad.data, sizeof(bad.data), frame) == heater_lib::kInvalidCrc, "bad crc", "rejected");
+    check(Sauter::decodeFrame(bad.data, sizeof(bad.data), frame) == rf32::kInvalidCrc, "sauter bad crc", "rejected");
 
     // Temperature clamping
     frame.mode = HeaterMode::Comfort;
     frame.temperature = 40.0f;
     uint8_t out[Sauter::kFrameSize];
     Sauter::encodeFrame(frame, out);
-    check(out[7] == static_cast<uint8_t>((Sauter::kMaxTemperature - 12.0f) * 2), "clamp", "max temperature");
+    check(out[7] == static_cast<uint8_t>((Sauter::kMaxTemperature - 12.0f) * 2), "sauter clamp", "max temperature");
 
-    printf("%s (%d failure%s)\n", failures ? "FAILED" : "OK", failures, failures == 1 ? "" : "s");
-    return failures ? 1 : 0;
+    // A mode without setpoint cannot be sent
+    rf32::Message message;
+    message.protocol = rf32::ProtocolId::Sauter;
+    message.address = 0x5AB507;
+    message.command = rf32::Command::SetHeater;
+    message.heaterMode = HeaterMode::Comfort;
+    size_t size = 0;
+    check(sauter.encode(message, out, sizeof(out), size) == rf32::kInvalidParameters, "sauter no setpoint",
+          "rejected");
 }
+
+}  // namespace test

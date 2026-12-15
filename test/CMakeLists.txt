@@ -1,8 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-project(heater_lib_test CXX)
+project(rf32_test CXX)
 
 set(CMAKE_CXX_STANDARD 17)
-add_subdirectory(.. heater_lib)
+add_subdirectory(.. rf32)
 
-add_executable(test_sauter test_sauter.cpp)
-target_link_libraries(test_sauter heater_lib)
+add_executable(test_rf32 test_main.cpp test_sauter.cpp test_protocols.cpp test_hub.cpp)
+target_link_libraries(test_rf32 rf32)
+
+enable_testing()
+add_test(NAME rf32 COMMAND test_rf32)

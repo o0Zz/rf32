@@ -1,8 +1,10 @@
-#include "heater_lib/radio/cc1101.h"
+#include "rf32/radio/cc1101.h"
 
 #include <string.h>
 
-namespace heater_lib {
+#include "rf32/core/platform.h"
+
+namespace rf32 {
 namespace radio {
 
 namespace {
@@ -13,6 +15,7 @@ constexpr uint8_t kReadSingle = 0x80;
 constexpr uint8_t kReadBurst = 0xC0;
 
 // Registers
+constexpr uint8_t kRegFreq2 = 0x0D;
 constexpr uint8_t kRegPaTable = 0x3E;
 constexpr uint8_t kRegFifo = 0x3F;
 
@@ -37,8 +40,8 @@ constexpr uint8_t kStatusRxBytes = 0x3B;
 // MARCSTATE values
 constexpr uint8_t kStateIdle = 0x01;
 constexpr uint8_t kStateRx = 0x0D;
+constexpr uint8_t kStateTx = 0x13;
 constexpr uint8_t kStateRxOverflow = 0x11;
-constexpr uint8_t kStateTxUnderflow = 0x16;
 
 constexpr uint8_t kRxBytesOverflow = 0x80;
 constexpr uint8_t kRxBytesMask = 0x7F;
@@ -47,7 +50,7 @@ constexpr uint32_t kStateTimeoutMs = 50;
 // Long preamble (24 bytes) + Manchester at 9.6 kBaud: a 26-byte packet takes ~90 ms on air.
 constexpr uint32_t kTxTimeoutMs = 500;
 
-constexpr int16_t kRssiOffsetDb = 74;  // Datasheet table 31, 868 MHz
+constexpr int16_t kRssiOffsetDb = 74;  // Datasheet table 31, 433 and 868 MHz
 
 int16_t rssiToDbm(uint8_t raw) {
     const int16_t value = raw >= 128 ? static_cast<int16_t>(raw) - 256 : raw;
@@ -60,6 +63,10 @@ Cc1101::Cc1101(transport::SpiTransport &spi) : spi_(spi) {}
 
 Result Cc1101::init(const Cc1101Config &config) {
     receiving_ = false;
+
+    if (config.paTableSize == 0 || config.paTableSize > sizeof(config.paTable)) {
+        return kInvalidParameters;
+    }
 
     Result ret = spi_.open();
     if (ret != kSuccess) {
@@ -76,7 +83,7 @@ Result Cc1101::init(const Cc1101Config &config) {
 
     ret = strobe(kSRES);
     if (ret != kSuccess) {
-        HEATER_LOG_ERROR("CC1101 reset failed (%d), check wiring", ret);
+        RF32_LOG_ERROR("CC1101 reset failed (%d), check wiring", ret);
         return kDeviceNotFound;
     }
     time_delay_ms(1);
@@ -86,17 +93,17 @@ Result Cc1101::init(const Cc1101Config &config) {
     readStatus(kStatusPartNum, partNum);
     readStatus(kStatusVersion, version);
     if (version == 0x00 || version == 0xFF) {
-        HEATER_LOG_ERROR("CC1101 not found (partnum=0x%02X version=0x%02X)", partNum, version);
+        RF32_LOG_ERROR("CC1101 not found (partnum=0x%02X version=0x%02X)", partNum, version);
         return kDeviceNotFound;
     }
-    HEATER_LOG_INFO("CC1101 found (partnum=0x%02X version=0x%02X)", partNum, version);
+    RF32_LOG_INFO("CC1101 found (partnum=0x%02X version=0x%02X)", partNum, version);
 
     ret = writeBurst(0x00, config.registers, kCc1101ConfigRegisterCount);
     if (ret != kSuccess) {
         return ret;
     }
 
-    ret = writeRegister(kRegPaTable, config.paTable);
+    ret = writeBurst(kRegPaTable, config.paTable, config.paTableSize);
     if (ret != kSuccess) {
         return ret;
     }
@@ -106,7 +113,7 @@ Result Cc1101::init(const Cc1101Config &config) {
         uint8_t value = 0;
         readRegister(i, value);
         if (value != config.registers[i]) {
-            HEATER_LOG_ERROR("CC1101 register 0x%02X readback 0x%02X != 0x%02X", i, value, config.registers[i]);
+            RF32_LOG_ERROR("CC1101 register 0x%02X readback 0x%02X != 0x%02X", i, value, config.registers[i]);
             return kDeviceInitFailed;
         }
     }
@@ -120,8 +127,28 @@ Result Cc1101::init(const Cc1101Config &config) {
     return kSuccess;
 }
 
+Result Cc1101::setFrequency(uint32_t frequencyHz) {
+    if (frequencyHz < 300000000u || frequencyHz > 928000000u) {
+        return kInvalidParameters;
+    }
+    const uint32_t word = static_cast<uint32_t>((static_cast<uint64_t>(frequencyHz) << 16) / kCc1101CrystalHz);
+    const uint8_t regs[3] = {
+        static_cast<uint8_t>((word >> 16) & 0xFF),
+        static_cast<uint8_t>((word >> 8) & 0xFF),
+        static_cast<uint8_t>(word & 0xFF),
+    };
+
+    const bool wasReceiving = receiving_;
+    enterIdle();
+    Result ret = writeBurst(kRegFreq2, regs, sizeof(regs));
+    if (ret == kSuccess && wasReceiving) {
+        ret = startReceive();
+    }
+    return ret;
+}
+
 Result Cc1101::send(const uint8_t *payload, size_t size) {
-    if (!payload || size == 0 || size > kCc1101MaxPayload) {
+    if (!payload || size == 0 || size > kMaxPacketSize) {
         return kInvalidParameters;
     }
 
@@ -140,7 +167,7 @@ Result Cc1101::send(const uint8_t *payload, size_t size) {
 
     // MCSM1.TXOFF_MODE=0: the radio returns to IDLE once the packet is out.
     if (ret == kSuccess && !waitForState(kStateIdle, kTxTimeoutMs)) {
-        HEATER_LOG_ERROR("CC1101 TX timeout (state 0x%02X)", marcState());
+        RF32_LOG_ERROR("CC1101 TX timeout (state 0x%02X)", marcState());
         ret = kTimeout;
     }
 
@@ -164,7 +191,7 @@ Result Cc1101::startReceive() {
         return ret;
     }
     if (!waitForState(kStateRx, kStateTimeoutMs)) {
-        HEATER_LOG_ERROR("CC1101 cannot enter RX (state 0x%02X)", marcState());
+        RF32_LOG_ERROR("CC1101 cannot enter RX (state 0x%02X)", marcState());
         return kTimeout;
     }
 
@@ -178,7 +205,28 @@ Result Cc1101::stopReceive() {
     return strobe(kSFRX);
 }
 
-Result Cc1101::receive(Cc1101Packet &packet) {
+Result Cc1101::startTransmit() {
+    receiving_ = false;
+    enterIdle();
+    Result ret = strobe(kSTX);
+    if (ret != kSuccess) {
+        return ret;
+    }
+    if (!waitForState(kStateTx, kStateTimeoutMs)) {
+        RF32_LOG_ERROR("CC1101 cannot enter TX (state 0x%02X)", marcState());
+        enterIdle();
+        return kTimeout;
+    }
+    return kSuccess;
+}
+
+Result Cc1101::idle() {
+    receiving_ = false;
+    enterIdle();
+    return kSuccess;
+}
+
+Result Cc1101::receive(Packet &packet) {
     packet.length = 0;
 
     if (!receiving_) {
@@ -194,7 +242,7 @@ Result Cc1101::receive(Cc1101Packet &packet) {
     const uint8_t state = marcState();
 
     if ((rxBytes & kRxBytesOverflow) || state == kStateRxOverflow) {
-        HEATER_LOG_WARNING("CC1101 RX FIFO overflow, packet dropped");
+        RF32_LOG_WARNING("CC1101 RX FIFO overflow, packet dropped");
         startReceive();
         return kReadError;
     }
@@ -212,8 +260,8 @@ Result Cc1101::receive(Cc1101Packet &packet) {
 
     uint8_t length = 0;
     readBurst(kRegFifo, &length, 1);
-    if (length == 0 || length > kCc1101MaxPayload || length > available - 1) {
-        HEATER_LOG_WARNING("CC1101 invalid packet length %u (fifo %u)", length, available);
+    if (length == 0 || length > kMaxPacketSize || length > available - 1) {
+        RF32_LOG_WARNING("CC1101 invalid packet length %u (fifo %u)", length, available);
         startReceive();
         return kInvalidData;
     }
@@ -356,5 +404,54 @@ void Cc1101::enterIdle() {
     waitForState(kStateIdle, kStateTimeoutMs);
 }
 
+// 433 MHz OOK, asynchronous serial mode (see cc1101_config.h).
+const Cc1101Config kCc1101Ook433 = {
+    {
+        0x0D,  // 0x00 IOCFG2   GDO2 = RX serial data output
+        0x2E,  // 0x01 IOCFG1   high-Z while CSn is high (shared MISO)
+        0x2E,  // 0x02 IOCFG0   high-Z: the MCU drives TX data into GDO0
+        0x47,  // 0x03 FIFOTHR
+        0xD3,  // 0x04 SYNC1    unused in async mode
+        0x91,  // 0x05 SYNC0
+        0xFF,  // 0x06 PKTLEN
+        0x04,  // 0x07 PKTCTRL1
+        0x32,  // 0x08 PKTCTRL0 asynchronous serial mode, infinite length
+        0x00,  // 0x09 ADDR
+        0x00,  // 0x0A CHANNR
+        0x06,  // 0x0B FSCTRL1  IF 152 kHz
+        0x00,  // 0x0C FSCTRL0
+        0x10,  // 0x0D FREQ2
+        0xAD,  // 0x0E FREQ1
+        0xFB,  // 0x0F FREQ0    433.67 MHz
+        0x07,  // 0x10 MDMCFG4  RX bandwidth 812 kHz
+        0x93,  // 0x11 MDMCFG3
+        0x30,  // 0x12 MDMCFG2  ASK/OOK, no sync word
+        0x22,  // 0x13 MDMCFG1
+        0xF8,  // 0x14 MDMCFG0
+        0x15,  // 0x15 DEVIATN  unused (OOK)
+        0x07,  // 0x16 MCSM2
+        0x30,  // 0x17 MCSM1    IDLE after RX and TX
+        0x18,  // 0x18 MCSM0    auto calibrate IDLE -> RX/TX
+        0x16,  // 0x19 FOCCFG
+        0x6C,  // 0x1A BSCFG
+        0x03,  // 0x1B AGCCTRL2 OOK settings from TI DN022
+        0x00,  // 0x1C AGCCTRL1
+        0x91,  // 0x1D AGCCTRL0
+        0x87,  // 0x1E WOREVT1
+        0x6B,  // 0x1F WOREVT0
+        0xFB,  // 0x20 WORCTRL
+        0xB6,  // 0x21 FREND1   RX bandwidth > 101 kHz
+        0x11,  // 0x22 FREND0   OOK: PATABLE[0] for "0", PATABLE[1] for "1"
+        0xE9,  // 0x23 FSCAL3
+        0x2A,  // 0x24 FSCAL2
+        0x00,  // 0x25 FSCAL1
+        0x1F,  // 0x26 FSCAL0
+        0x41,  // 0x27 RCCTRL1
+        0x00,  // 0x28 RCCTRL0
+    },
+    {0x00, 0xC0},  // Carrier off for "0", +10 dBm at 433 MHz for "1"
+    2,
+};
+
 }  // namespace radio
-}  // namespace heater_lib
+}  // namespace rf32

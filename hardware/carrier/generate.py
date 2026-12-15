@@ -1,4 +1,4 @@
-"""Generate the heater-lib carrier board: ESP32-C6 SuperMini + CC1101 868 MHz + CC1101 433 MHz.
+"""Generate the rf32 carrier board: ESP32-C6 SuperMini + CC1101 868 MHz + CC1101 433 MHz.
 
 Run with KiCad's Python (writes supermini/heater-carrier.kicad_pcb and supermini/mockup.png):
     "%LOCALAPPDATA%\\Programs\\KiCad\\10.0\\bin\\python.exe" generate.py

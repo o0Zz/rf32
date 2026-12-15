@@ -1,0 +1,36 @@
+#pragma once
+
+#include "rf32/protocols/protocol.h"
+
+namespace rf32 {
+namespace protocols {
+
+// Chacon DIO / HomeEasy "advanced" protocol, 433.92 MHz OOK (plugs, switches, door bells).
+// 32 bits, each sent as a bit and its inverse: 26-bit sender id, group flag, on/off, 4-bit unit.
+//
+// Message mapping:
+//   address  sender id (26 bits)     unit  0..15
+//   command  On / Off                group true = all units of the sender
+// Pairing: put the receiver in learn mode and send On from the sender id to register.
+class ChaconDio : public PulseProtocol {
+public:
+    static constexpr uint8_t kDefaultRepeat = 4;
+
+    ProtocolId id() const override { return ProtocolId::ChaconDio; }
+    bool decode(const Pulse &pulse, Message &message) override;
+    void reset() override;
+    Result validate(const Message &message) const override;
+    void encode(const Message &message, PulseSink &sink) const override;
+
+private:
+    enum class State : uint8_t { WaitLatch, High, Low };
+
+    bool finish(Message &message);
+
+    State state_{State::WaitLatch};
+    uint8_t count_{0};   // Physical bits received (64 per frame)
+    uint32_t bits_[2]{};  // Physical bits, MSB first
+};
+
+}  // namespace protocols
+}  // namespace rf32

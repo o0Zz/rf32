@@ -1,93 +1,207 @@
-// heater-lib ESP32 example
+// rf32 ESP-IDF example: a 433 + 868 MHz gateway on the SuperMini carrier.
 //
-// - Sends a comfort command to a Sauter heater on boot (optional, see menuconfig "Heater example").
-// - Then listens forever and prints every Sauter frame it hears, so you can see what the original
-//   remote sends and find its id.
+// - Registers every protocol on its radio and prints each received message as JSON
+//   (the same line could be published to MQTT).
+// - Optionally sends a Sauter comfort command on boot (menuconfig "rf32 example").
+// - Commands from the serial console, one per line:
+//     somfy <address hex> up|down|stop|prog       e.g. somfy 1A2B3C up
+//     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
+//     seamaid on|off|<code hex>                   e.g. seamaid 21
+//     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "driver/gpio.h"
+#include "driver/uart.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs_flash.h"
 
-#include "heater_lib/protocols/sauter.h"
-#include "heater_lib/radio/cc1101.h"
-#include "heater_lib/transport/spi_transport_esp32.h"
+#include "rf32/devices/devices.h"
+#include "rf32/hub.h"
+#include "rf32/io/pulse_io_esp32.h"
+#include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/sauter.h"
+#include "rf32/protocols/seamaid.h"
+#include "rf32/protocols/sensors.h"
+#include "rf32/protocols/somfy_rts.h"
+#include "rf32/radio/cc1101_radios.h"
+#include "rf32/storage/nvs_rolling_code_store.h"
+#include "rf32/transport/spi_transport_esp32.h"
 
-using namespace heater_lib;
+using namespace rf32;
 
-static const char *TAG = "heater-example";
+static const char *TAG = "rf32-example";
 
-static const char *modeName(HeaterMode mode) {
-    switch (mode) {
-        case HeaterMode::Off:     return "off";
-        case HeaterMode::Comfort: return "comfort";
-        case HeaterMode::Eco:     return "eco";
-        case HeaterMode::Boost:   return "boost";
-        default:                  return "?";
-    }
-}
+static Hub hub;
+static storage::NvsRollingCodeStore rollingCodes;
 
-// Called from poll() each time the original remote sends a frame: push it to your app (MQTT, ...).
-static void onRemoteFrame(const protocols::Sauter::Frame &frame, void *context) {
-    (void) context;
-    ESP_LOGI(TAG, "Remote %02X %02X %02X: mode=%s temp=%.1f room=%.2f (raw 0x%04X)",
-             frame.remoteId.bytes[0], frame.remoteId.bytes[1], frame.remoteId.bytes[2],
-             modeName(frame.mode), frame.temperature, frame.roomTemperatureRaw / 4.0f,
-             frame.roomTemperatureRaw);
-}
-
-static void selectRfBand868() {
-#if CONFIG_HEATER_RF_SWITCH
-    const gpio_num_t sw0 = static_cast<gpio_num_t>(CONFIG_HEATER_PIN_RF_SW0);
-    const gpio_num_t sw1 = static_cast<gpio_num_t>(CONFIG_HEATER_PIN_RF_SW1);
-    gpio_reset_pin(sw0);
-    gpio_reset_pin(sw1);
-    gpio_set_direction(sw0, GPIO_MODE_OUTPUT);
-    gpio_set_direction(sw1, GPIO_MODE_OUTPUT);
-    gpio_set_level(sw0, 1);
-    gpio_set_level(sw1, 0);
+#if CONFIG_RF32_RADIO_868
+static transport::SpiTransportESP32 spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
+                                           CONFIG_RF32_PIN_CS_868);
+static radio::Cc1101 cc868(spi868);
+static radio::Cc1101PacketRadio radio868(cc868);
+static protocols::Sauter sauter;
+static devices::SauterHeater *heater = nullptr;
 #endif
+
+#if CONFIG_RF32_RADIO_433
+static transport::SpiTransportESP32 spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
+                                           CONFIG_RF32_PIN_CS_433);
+static radio::Cc1101 cc433(spi433);
+static io::PulseIoEsp32 pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
+static radio::Cc1101PulseRadio radio433(cc433, pins433);
+static protocols::SomfyRts somfy;
+static protocols::ChaconDio dio;
+static protocols::Seamaid seamaid;
+static protocols::DigooR8h digoo;
+static protocols::Rs8706w rs8706w;
+#endif
+
+static void onMessage(const Message &message, void *context) {
+    (void) context;
+    char json[256];
+    toJson(message, json, sizeof(json));
+    ESP_LOGI(TAG, "RX %s", json);
 }
 
-extern "C" void app_main(void) {
-    selectRfBand868();
+static HeaterMode parseMode(const char *text) {
+    if (strcmp(text, "comfort") == 0) return HeaterMode::Comfort;
+    if (strcmp(text, "eco") == 0) return HeaterMode::Eco;
+    if (strcmp(text, "boost") == 0) return HeaterMode::Boost;
+    return HeaterMode::Off;
+}
 
-    static transport::SpiTransportESP32 spi(SPI2_HOST,
-                                            CONFIG_HEATER_PIN_SCK,
-                                            CONFIG_HEATER_PIN_MOSI,
-                                            CONFIG_HEATER_PIN_MISO,
-                                            CONFIG_HEATER_PIN_CS);
-    static radio::Cc1101 cc1101(spi);
-
-    const protocols::Sauter::RemoteId remoteId{{
-        static_cast<uint8_t>((CONFIG_HEATER_REMOTE_ID >> 16) & 0xFF),
-        static_cast<uint8_t>((CONFIG_HEATER_REMOTE_ID >> 8) & 0xFF),
-        static_cast<uint8_t>(CONFIG_HEATER_REMOTE_ID & 0xFF),
-    }};
-    static protocols::Sauter sauter(cc1101, remoteId);
-    HeaterInterface &heater = sauter;
-
-    Result ret = heater.init();
-    if (ret != kSuccess) {
-        ESP_LOGE(TAG, "Heater init failed (%d), check the CC1101 wiring", ret);
+static void runCommand(char *line) {
+    char *argv[4] = {};
+    int argc = 0;
+    for (char *token = strtok(line, " \t\r\n"); token && argc < 4; token = strtok(nullptr, " \t\r\n")) {
+        argv[argc++] = token;
+    }
+    if (argc == 0) {
         return;
     }
 
-    // Print frames from every remote, not only the configured one.
-    sauter.setPromiscuous(true);
-    sauter.setRemoteFrameCallback(onRemoteFrame);
+    Result ret = kNotSupported;
+#if CONFIG_RF32_RADIO_433
+    if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
+        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16), rollingCodes);
+        const char *cmd = argv[2];
+        ret = strcmp(cmd, "up") == 0     ? remote.up()
+              : strcmp(cmd, "down") == 0 ? remote.down()
+              : strcmp(cmd, "stop") == 0 ? remote.stop()
+              : strcmp(cmd, "prog") == 0 ? remote.prog()
+                                         : kInvalidParameters;
+    } else if (strcmp(argv[0], "dio") == 0 && argc == 4) {
+        devices::ChaconDioRemote remote(hub, strtoul(argv[1], nullptr, 16));
+        const uint8_t unit = static_cast<uint8_t>(atoi(argv[2]));
+        ret = strcmp(argv[3], "on") == 0 ? remote.on(unit) : remote.off(unit);
+    } else if (strcmp(argv[0], "seamaid") == 0 && argc == 2) {
+        devices::SeamaidLight light(hub);
+        ret = strcmp(argv[1], "on") == 0    ? light.on()
+              : strcmp(argv[1], "off") == 0 ? light.off()
+                                            : light.send(static_cast<protocols::SeamaidCode>(strtoul(argv[1], nullptr, 16)));
+    }
+#endif
+#if CONFIG_RF32_RADIO_868
+    if (strcmp(argv[0], "sauter") == 0 && argc >= 2 && heater) {
+        devices::HeaterSettings settings;
+        settings.mode = parseMode(argv[1]);
+        settings.temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
+        ret = heater->setState(settings);
+    }
+#endif
+    ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
+}
 
-#if CONFIG_HEATER_SEND_ON_BOOT
-    HeaterSettings settings;
-    settings.mode = HeaterMode::Comfort;
-    settings.temperature = CONFIG_HEATER_BOOT_TEMPERATURE;
-    ret = heater.setState(settings);
-    ESP_LOGI(TAG, "Sent comfort %d C: %s", CONFIG_HEATER_BOOT_TEMPERATURE, ret == kSuccess ? "ok" : "failed");
+// The SuperMini has no USB-UART chip: its USB port is the USB-Serial-JTAG console (sdkconfig.defaults).
+static void consoleBegin() {
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    usb_serial_jtag_driver_config_t config = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    usb_serial_jtag_driver_install(&config);
+    usb_serial_jtag_vfs_use_driver();
+#else
+    uart_driver_install(static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM), 256, 0, 0, nullptr, 0);
+#endif
+}
+
+static bool consoleRead(uint8_t &c) {
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    return usb_serial_jtag_read_bytes(&c, 1, 0) == 1;
+#else
+    return uart_read_bytes(static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM), &c, 1, 0) == 1;
+#endif
+}
+
+static void readConsole() {
+    static char line[96];
+    static size_t length = 0;
+    uint8_t c;
+    while (consoleRead(c)) {
+        if (c == '\n' || c == '\r') {
+            line[length] = '\0';
+            if (length > 0) {
+                runCommand(line);
+            }
+            length = 0;
+        } else if (length + 1 < sizeof(line)) {
+            line[length++] = static_cast<char>(c);
+        }
+    }
+}
+
+extern "C" void app_main(void) {
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvs_flash_init();
+    }
+    consoleBegin();
+
+    // Both chips share MISO: keep every CSn high before talking to the first one.
+#if CONFIG_RF32_RADIO_868
+    transport::SpiTransportESP32::holdDeselected(CONFIG_RF32_PIN_CS_868);
+#endif
+#if CONFIG_RF32_RADIO_433
+    transport::SpiTransportESP32::holdDeselected(CONFIG_RF32_PIN_CS_433);
 #endif
 
-    ESP_LOGI(TAG, "Listening for Sauter frames...");
+#if CONFIG_RF32_RADIO_868
+    hub.add(sauter, radio868);
+    static devices::SauterHeater sauterHeater(hub, CONFIG_RF32_SAUTER_REMOTE_ID);
+    heater = &sauterHeater;
+#endif
+#if CONFIG_RF32_RADIO_433
+    hub.add(somfy, radio433);
+    hub.add(dio, radio433);
+    hub.add(seamaid, radio433);
+    hub.add(digoo, radio433);
+    hub.add(rs8706w, radio433);
+#endif
+    hub.setCallback(onMessage);
+
+    if (hub.begin() != kSuccess) {
+        ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
+    }
+
+#if CONFIG_RF32_SAUTER_SEND_ON_BOOT
+    devices::HeaterSettings settings;
+    settings.mode = HeaterMode::Comfort;
+    settings.temperature = CONFIG_RF32_SAUTER_BOOT_TEMPERATURE;
+    ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE,
+             heater->setState(settings) == kSuccess ? "ok" : "failed");
+#endif
+
+    ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog, dio <sender> <unit> on|off, "
+                  "seamaid on|off|<code>, sauter <mode> <temp>");
     while (true) {
-        heater.poll();  // The CC1101 holds one packet only: poll often
-        vTaskDelay(pdMS_TO_TICKS(20));
+        hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
+        readConsole();
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

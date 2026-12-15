@@ -1,0 +1,132 @@
+#include "rf32/core/message.h"
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+namespace rf32 {
+
+const char *protocolName(ProtocolId id) {
+    switch (id) {
+        case ProtocolId::Sauter:    return "sauter";
+        case ProtocolId::SomfyRts:  return "somfy_rts";
+        case ProtocolId::ChaconDio: return "chacon_dio";
+        case ProtocolId::Seamaid:   return "seamaid";
+        case ProtocolId::DigooR8h:  return "digoo_r8h";
+        case ProtocolId::Rs8706w:   return "rs8706w";
+        case ProtocolId::Unknown:
+        default:                    return "unknown";
+    }
+}
+
+const char *commandName(Command command) {
+    switch (command) {
+        case Command::Off:       return "off";
+        case Command::On:        return "on";
+        case Command::Up:        return "up";
+        case Command::Down:      return "down";
+        case Command::Stop:      return "stop";
+        case Command::Prog:      return "prog";
+        case Command::Raw:       return "raw";
+        case Command::SetHeater: return "set_heater";
+        case Command::None:
+        default:                 return "none";
+    }
+}
+
+const char *heaterModeName(HeaterMode mode) {
+    switch (mode) {
+        case HeaterMode::Off:     return "off";
+        case HeaterMode::Comfort: return "comfort";
+        case HeaterMode::Eco:     return "eco";
+        case HeaterMode::Boost:   return "boost";
+        default:                  return "unknown";
+    }
+}
+
+namespace {
+
+bool sameFloat(float a, float b) {
+    return fabsf(a - b) < 0.001f;
+}
+
+// Appends to a fixed buffer, keeps it terminated, counts what was written.
+class Writer {
+public:
+    Writer(char *out, size_t size) : out_(out), size_(size) {
+        if (size_ > 0) {
+            out_[0] = '\0';
+        }
+    }
+
+    void add(const char *format, ...) {
+        if (used_ + 1 >= size_) {
+            return;
+        }
+        va_list args;
+        va_start(args, format);
+        const int n = vsnprintf(out_ + used_, size_ - used_, format, args);
+        va_end(args);
+        if (n > 0) {
+            used_ += static_cast<size_t>(n);
+            if (used_ >= size_) {
+                used_ = size_ - 1;
+            }
+        }
+    }
+
+    size_t length() const { return used_; }
+
+private:
+    char *out_;
+    size_t size_;
+    size_t used_{0};
+};
+
+}  // namespace
+
+bool sameContent(const Message &a, const Message &b) {
+    const uint8_t values = static_cast<uint8_t>(~field::kRssi);
+    if (a.protocol != b.protocol || a.address != b.address || a.unit != b.unit || a.command != b.command ||
+        a.rawCommand != b.rawCommand || a.group != b.group || a.rollingCode != b.rollingCode ||
+        a.heaterMode != b.heaterMode || (a.fields & values) != (b.fields & values)) {
+        return false;
+    }
+    if (a.has(field::kTemperature) && !sameFloat(a.temperature, b.temperature)) return false;
+    if (a.has(field::kHumidity) && !sameFloat(a.humidity, b.humidity)) return false;
+    if (a.has(field::kRain) && !sameFloat(a.rainMm, b.rainMm)) return false;
+    if (a.has(field::kSetpoint) && !sameFloat(a.setpoint, b.setpoint)) return false;
+    if (a.has(field::kBattery) && a.batteryLow != b.batteryLow) return false;
+    return true;
+}
+
+size_t toJson(const Message &m, char *out, size_t size) {
+    if (!out || size == 0) {
+        return 0;
+    }
+    Writer w(out, size);
+    w.add("{\"protocol\":\"%s\",\"address\":\"0x%lX\",\"unit\":%u", protocolName(m.protocol),
+          static_cast<unsigned long>(m.address), static_cast<unsigned>(m.unit));
+    if (m.command != Command::None) {
+        w.add(",\"command\":\"%s\",\"raw\":%u", commandName(m.command), static_cast<unsigned>(m.rawCommand));
+    }
+    if (m.protocol == ProtocolId::ChaconDio) {
+        w.add(",\"group\":%s", m.group ? "true" : "false");
+    }
+    if (m.protocol == ProtocolId::SomfyRts) {
+        w.add(",\"rolling_code\":%u", static_cast<unsigned>(m.rollingCode));
+    }
+    if (m.command == Command::SetHeater) {
+        w.add(",\"mode\":\"%s\"", heaterModeName(m.heaterMode));
+    }
+    if (m.has(field::kSetpoint)) w.add(",\"setpoint\":%.1f", m.setpoint);
+    if (m.has(field::kTemperature)) w.add(",\"temperature\":%.1f", m.temperature);
+    if (m.has(field::kHumidity)) w.add(",\"humidity\":%.0f", m.humidity);
+    if (m.has(field::kRain)) w.add(",\"rain_mm\":%.1f", m.rainMm);
+    if (m.has(field::kBattery)) w.add(",\"battery_low\":%s", m.batteryLow ? "true" : "false");
+    if (m.has(field::kRssi)) w.add(",\"rssi\":%d", static_cast<int>(m.rssiDbm));
+    w.add("}");
+    return w.length();
+}
+
+}  // namespace rf32

@@ -1,10 +1,11 @@
 {
-  "name": "heater-lib",
-  "version": "0.1.0",
-  "description": "RF heater protocol library (CC1101) to control electric heaters through their radio remote protocol",
+  "name": "rf32",
+  "version": "0.2.0",
+  "description": "Multi-protocol sub-GHz RF gateway for ESP32 with CC1101 radios, like an RFXCOM: Somfy RTS, Chacon DIO, Sauter heaters, Seamaid pool light, Digoo and RS8706W sensors",
+  "keywords": "rf, 433mhz, 868mhz, cc1101, somfy, rts, chacon, dio, homeeasy, rfxcom, esphome, home-assistant",
   "repository": {
     "type": "git",
-    "url": "https://github.com/o0zz/heater-lib"
+    "url": "https://github.com/o0zz/rf32"
   },
   "frameworks": [
     "arduino",

@@ -1,0 +1,89 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "rf32/core/message.h"
+#include "rf32/core/result.h"
+#include "rf32/protocols/protocol.h"
+#include "rf32/radio/radio.h"
+
+namespace rf32 {
+
+// Receives every decoded message.
+class Listener {
+public:
+    virtual ~Listener() = default;
+    virtual void onMessage(const Message &message) = 0;
+};
+
+using MessageCallback = void (*)(const Message &message, void *context);
+
+// Central object, like an RFXCOM box: protocols are registered on radios, then
+//  - poll() decodes what the radios hear and reports Message objects to the listeners,
+//  - send() encodes a Message with its protocol and transmits it on the right radio.
+//
+// No dynamic allocation, no task: call poll() from the application loop (every 10-20 ms).
+class Hub {
+public:
+    static constexpr size_t kMaxProtocols = 16;
+    static constexpr size_t kMaxListeners = 8;
+    static constexpr uint32_t kDefaultRepeatFilterMs = 600;
+
+    // Registers a protocol on a radio. One protocol per id.
+    Result add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio);
+    // Packet radios hold one configuration: one packet protocol per radio.
+    Result add(protocols::PacketProtocol &protocol, radio::PacketRadio &radio);
+
+    Result addListener(Listener &listener);
+    void setCallback(MessageCallback callback, void *context = nullptr);
+
+    // Remotes and sensors repeat each frame several times: identical messages within this
+    // window are reported once. 0 reports every copy.
+    void setRepeatFilter(uint32_t windowMs) { repeatFilterMs_ = windowMs; }
+
+    // Initialises every radio. Keeps going when one fails, returns the first error.
+    Result begin();
+
+    // Processes what the radios received. Returns the number of messages reported.
+    size_t poll();
+
+    // Encodes and transmits. kNotSupported when no registered protocol has this id.
+    // Blocks for the transmission time (up to ~1 s for Somfy RTS).
+    Result send(const Message &message);
+
+    bool supports(ProtocolId id) const;
+
+private:
+    struct PulseEntry {
+        protocols::PulseProtocol *protocol;
+        radio::PulseRadio *radio;
+    };
+    struct PacketEntry {
+        protocols::PacketProtocol *protocol;
+        radio::PacketRadio *radio;
+        bool ready;
+    };
+    struct Recent {
+        Message message;
+        uint32_t timeMs;
+        bool used;
+    };
+
+    void dispatch(const Message &message);
+    bool isRepeat(const Message &message);
+
+    PulseEntry pulse_[kMaxProtocols]{};
+    size_t pulseCount_{0};
+    PacketEntry packet_[kMaxProtocols]{};
+    size_t packetCount_{0};
+    Listener *listeners_[kMaxListeners]{};
+    size_t listenerCount_{0};
+    MessageCallback callback_{nullptr};
+    void *callbackContext_{nullptr};
+    uint32_t repeatFilterMs_{kDefaultRepeatFilterMs};
+    Recent recent_[8]{};
+    uint8_t recentNext_{0};
+};
+
+}  // namespace rf32
