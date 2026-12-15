@@ -20,6 +20,37 @@ namespace protocols {
 constexpr uint32_t kFrequency433_92 = 433920000;
 constexpr uint32_t kFrequency433_42 = 433420000;
 
+// Generic command <-> protocol code, one table per protocol used in both directions.
+struct CommandCode {
+    Command command;
+    uint8_t code;
+};
+
+// Code to send: from the table, or rawCommand (masked) for Command::Raw. 0 when unknown.
+template <size_t N>
+uint8_t codeForCommand(const CommandCode (&table)[N], const Message &message, uint8_t rawMask = 0xFF) {
+    if (message.command == Command::Raw) {
+        return message.rawCommand & rawMask;
+    }
+    for (size_t i = 0; i < N; ++i) {
+        if (table[i].command == message.command) {
+            return table[i].code;
+        }
+    }
+    return 0;
+}
+
+// Command for a received code: from the table, Command::Raw when unknown.
+template <size_t N>
+Command commandForCode(const CommandCode (&table)[N], uint8_t code) {
+    for (size_t i = 0; i < N; ++i) {
+        if (table[i].code == code) {
+            return table[i].command;
+        }
+    }
+    return Command::Raw;
+}
+
 class Protocol {
 public:
     virtual ~Protocol() = default;

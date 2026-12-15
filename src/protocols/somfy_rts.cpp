@@ -82,16 +82,18 @@ bool SomfyRts::parseFrame(const uint8_t frame[kFrameSize], uint8_t &button, uint
     return true;
 }
 
+namespace {
+const CommandCode kButtons[] = {
+    {Command::Up, static_cast<uint8_t>(SomfyButton::Up)},
+    {Command::Down, static_cast<uint8_t>(SomfyButton::Down)},
+    {Command::Stop, static_cast<uint8_t>(SomfyButton::My)},
+    {Command::Prog, static_cast<uint8_t>(SomfyButton::Prog)},
+    {Command::Toggle, static_cast<uint8_t>(SomfyButton::Toggle)},
+};
+}  // namespace
+
 uint8_t SomfyRts::buttonFor(const Message &message) {
-    switch (message.command) {
-        case Command::Up:   return static_cast<uint8_t>(SomfyButton::Up);
-        case Command::Down: return static_cast<uint8_t>(SomfyButton::Down);
-        case Command::Stop: return static_cast<uint8_t>(SomfyButton::My);
-        case Command::Prog: return static_cast<uint8_t>(SomfyButton::Prog);
-        case Command::Toggle: return static_cast<uint8_t>(SomfyButton::Toggle);
-        case Command::Raw:  return message.rawCommand & 0x0F;
-        default:            return 0;
-    }
+    return codeForCommand(kButtons, message, 0x0F);
 }
 
 void SomfyRts::reset() {
@@ -211,14 +213,7 @@ bool SomfyRts::finish(Message &message) {
     message.address = address;
     message.rollingCode = rollingCode;
     message.rawCommand = button;
-    switch (static_cast<SomfyButton>(button)) {
-        case SomfyButton::Up:   message.command = Command::Up; break;
-        case SomfyButton::Down: message.command = Command::Down; break;
-        case SomfyButton::My:   message.command = Command::Stop; break;
-        case SomfyButton::Prog: message.command = Command::Prog; break;
-        case SomfyButton::Toggle: message.command = Command::Toggle; break;
-        default:                message.command = Command::Raw; break;
-    }
+    message.command = commandForCode(kButtons, button);
     return true;
 }
 

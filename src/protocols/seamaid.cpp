@@ -28,13 +28,15 @@ bool isBitPeriod(uint32_t us) { return within(us, 1150, 2100); }  // high + low,
 constexpr uint16_t Seamaid::kDefaultAddress;
 constexpr uint8_t Seamaid::kDefaultRepeat;
 
+namespace {
+const CommandCode kCodes[] = {
+    {Command::On, static_cast<uint8_t>(SeamaidCode::On)},
+    {Command::Off, static_cast<uint8_t>(SeamaidCode::Off)},
+};
+}  // namespace
+
 uint8_t Seamaid::codeFor(const Message &message) {
-    switch (message.command) {
-        case Command::On:  return static_cast<uint8_t>(SeamaidCode::On);
-        case Command::Off: return static_cast<uint8_t>(SeamaidCode::Off);
-        case Command::Raw: return message.rawCommand;
-        default:           return 0;
-    }
+    return codeForCommand(kCodes, message);
 }
 
 void Seamaid::reset() {
@@ -94,13 +96,7 @@ bool Seamaid::decode(const Pulse &pulse, Message &message) {
             message.protocol = ProtocolId::Seamaid;
             message.address = (bits_ >> 8) & 0xFFFF;
             message.rawCommand = bits_ & 0xFF;
-            if (message.rawCommand == static_cast<uint8_t>(SeamaidCode::On)) {
-                message.command = Command::On;
-            } else if (message.rawCommand == static_cast<uint8_t>(SeamaidCode::Off)) {
-                message.command = Command::Off;
-            } else {
-                message.command = Command::Raw;
-            }
+            message.command = commandForCode(kCodes, message.rawCommand);
             reset();
             return true;
         }
