@@ -121,10 +121,12 @@ void runHubTests() {
     }
 
     // Somfy: rolling code increments and is saved
-    storage::MemoryRollingCodeStore store;
-    devices::SomfyRemote gate(hub, 0x1A2B3C, store, 100);
+    storage::RamFlash flash;
+    storage::FlashSettings settings(flash);
+    check(settings.load() == kSuccess, "hub somfy", "settings");
+    devices::SomfyRemote gate(hub, 0x1A2B3C, settings, 100);
     check(gate.up() == kSuccess && gate.down() == kSuccess, "hub somfy", "send");
-    check(store.load(0x1A2B3C, 0) == 102, "hub somfy", "rolling code saved");
+    check(settings.getInt32("rts_1A2B3C") == 102, "hub somfy", "rolling code saved");
     check(ook.lastFrequency == 433420000, "hub somfy", "433.42 MHz");
     collector.messages.clear();
     check(hub.poll() == 2 && collector.messages.size() == 2, "hub somfy", "two presses reported");
@@ -135,12 +137,19 @@ void runHubTests() {
               "hub somfy", "second press");
     }
 
+    // Gate: toggle
+    check(gate.toggle() == kSuccess, "hub somfy toggle", "send");
+    collector.messages.clear();
+    check(hub.poll() == 1 && !collector.messages.empty() && collector.messages[0].command == Command::Toggle &&
+              collector.messages[0].rawCommand == 0xC && collector.messages[0].rollingCode == 102,
+          "hub somfy toggle", "received as toggle");
+
     // Sauter: device sends, listener and device state follow the original remote
     devices::SauterHeater heater(hub, 0x5AB507);
-    devices::HeaterSettings settings;
-    settings.mode = HeaterMode::Comfort;
-    settings.temperature = 21.3f;
-    check(heater.setState(settings) == kSuccess, "hub sauter", "send");
+    devices::HeaterSettings heaterSettings;
+    heaterSettings.mode = HeaterMode::Comfort;
+    heaterSettings.temperature = 21.3f;
+    check(heater.setState(heaterSettings) == kSuccess, "hub sauter", "send");
     check(fsk.packets.size() == 3, "hub sauter", "3 copies");
     collector.messages.clear();
     check(hub.poll() == 1, "hub sauter", "copies filtered");

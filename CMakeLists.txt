@@ -4,7 +4,7 @@ if(ESP_PLATFORM)
     idf_component_register(
         SRCS "${srcs}"
         INCLUDE_DIRS "src"
-        REQUIRES driver esp_timer log nvs_flash
+        REQUIRES driver esp_timer log esp_partition
     )
 else()
     add_library(rf32 ${srcs})

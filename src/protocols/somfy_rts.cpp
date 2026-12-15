@@ -13,7 +13,7 @@
 //   byte 0  0xA0 | (rolling code & 0x0F)  key
 //   byte 1  button << 4 | checksum         checksum = XOR of all 14 nibbles, makes it 0
 //   byte 2-3 rolling code, big endian
-//   byte 4-6 address, little endian
+//   byte 4-6 address, big endian (as ESPSomfy-RTS and Somfy_Remote)
 // Obfuscation: byte[i] ^= byte[i - 1] for i = 1..6, in that order.
 
 namespace rf32 {
@@ -45,9 +45,9 @@ void SomfyRts::buildFrame(uint8_t button, uint16_t rollingCode, uint32_t address
     frame[1] = static_cast<uint8_t>((button & 0x0F) << 4);
     frame[2] = static_cast<uint8_t>(rollingCode >> 8);
     frame[3] = static_cast<uint8_t>(rollingCode & 0xFF);
-    frame[4] = static_cast<uint8_t>(address & 0xFF);
+    frame[4] = static_cast<uint8_t>((address >> 16) & 0xFF);
     frame[5] = static_cast<uint8_t>((address >> 8) & 0xFF);
-    frame[6] = static_cast<uint8_t>((address >> 16) & 0xFF);
+    frame[6] = static_cast<uint8_t>(address & 0xFF);
 
     uint8_t checksum = 0;
     for (uint8_t i = 0; i < kFrameSize; ++i) {
@@ -78,8 +78,7 @@ bool SomfyRts::parseFrame(const uint8_t frame[kFrameSize], uint8_t &button, uint
 
     button = clear[1] >> 4;
     rollingCode = static_cast<uint16_t>((clear[2] << 8) | clear[3]);
-    address = static_cast<uint32_t>(clear[4]) | (static_cast<uint32_t>(clear[5]) << 8) |
-              (static_cast<uint32_t>(clear[6]) << 16);
+    address = (static_cast<uint32_t>(clear[4]) << 16) | (static_cast<uint32_t>(clear[5]) << 8) | clear[6];
     return true;
 }
 
@@ -89,6 +88,7 @@ uint8_t SomfyRts::buttonFor(const Message &message) {
         case Command::Down: return static_cast<uint8_t>(SomfyButton::Down);
         case Command::Stop: return static_cast<uint8_t>(SomfyButton::My);
         case Command::Prog: return static_cast<uint8_t>(SomfyButton::Prog);
+        case Command::Toggle: return static_cast<uint8_t>(SomfyButton::Toggle);
         case Command::Raw:  return message.rawCommand & 0x0F;
         default:            return 0;
     }
@@ -216,6 +216,7 @@ bool SomfyRts::finish(Message &message) {
         case SomfyButton::Down: message.command = Command::Down; break;
         case SomfyButton::My:   message.command = Command::Stop; break;
         case SomfyButton::Prog: message.command = Command::Prog; break;
+        case SomfyButton::Toggle: message.command = Command::Toggle; break;
         default:                message.command = Command::Raw; break;
     }
     return true;

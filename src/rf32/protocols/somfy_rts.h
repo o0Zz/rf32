@@ -5,7 +5,8 @@
 namespace rf32 {
 namespace protocols {
 
-// Somfy RTS buttons (4-bit code in the frame).
+// Somfy RTS buttons (4-bit code in the frame). Values as in ESPSomfy-RTS.
+// A real remote shows its code in Message::rawCommand: check what your gate remote sends.
 enum class SomfyButton : uint8_t {
     My = 0x1,  // Stop, or go to the favourite position
     Up = 0x2,
@@ -13,9 +14,12 @@ enum class SomfyButton : uint8_t {
     Down = 0x4,
     MyDown = 0x5,
     UpDown = 0x6,
+    MyUpDown = 0x7,
     Prog = 0x8,
     SunFlag = 0x9,
     Flag = 0xA,
+    StepDown = 0xB,
+    Toggle = 0xC,  // Gates and garage doors: one command that opens, stops or closes in turn
 };
 
 // Somfy RTS, 433.42 MHz OOK, Manchester, 56-bit obfuscated frame with a 16-bit rolling code
@@ -23,8 +27,8 @@ enum class SomfyButton : uint8_t {
 //
 // Message mapping:
 //   address      remote address (24 bits)   rollingCode  must increase by one on every send
-//   command      Up / Down / Stop (My) / Prog, or Raw with rawCommand = SomfyButton
-// Sending needs a rolling code store: use devices::SomfyRemote rather than this class directly.
+//   command      Up / Down / Stop (My) / Prog / Toggle, or Raw with rawCommand = SomfyButton
+// Sending needs a persistent rolling code: use devices::SomfyRemote rather than this class directly.
 class SomfyRts : public PulseProtocol {
 public:
     static constexpr uint8_t kFrameSize = 7;

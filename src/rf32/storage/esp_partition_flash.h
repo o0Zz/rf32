@@ -1,0 +1,34 @@
+#pragma once
+
+#include "rf32/storage/settings.h"
+
+#ifdef ESP_PLATFORM
+
+#include "esp_partition.h"
+
+namespace rf32 {
+namespace storage {
+
+// FlashRegion on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
+// partitions.csv:   rf32,  data, 0x40,  ,  0x2000
+class EspPartitionFlash : public FlashRegion {
+public:
+    explicit EspPartitionFlash(const char *label = "rf32") : label_(label) {}
+
+    // Finds the partition. kDeviceNotFound when the partition table has no such label.
+    Result begin();
+
+    size_t pageSize() const override { return 4096; }
+    Result read(size_t address, void *data, size_t size) override;
+    Result write(size_t address, const void *data, size_t size) override;
+    Result erasePage(uint8_t page) override;
+
+private:
+    const char *label_;
+    const esp_partition_t *partition_{nullptr};
+};
+
+}  // namespace storage
+}  // namespace rf32
+
+#endif

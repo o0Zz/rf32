@@ -27,6 +27,7 @@ const char *commandName(Command command) {
         case Command::Down:      return "down";
         case Command::Stop:      return "stop";
         case Command::Prog:      return "prog";
+        case Command::Toggle:    return "toggle";
         case Command::Raw:       return "raw";
         case Command::SetHeater: return "set_heater";
         case Command::None:

@@ -48,7 +48,7 @@ struct Message {
     ProtocolId protocol;   // SomfyRts, ChaconDio, ...
     uint32_t address;      // remote, sender or sensor id
     uint8_t unit;          // unit, channel or button
-    Command command;       // None (sensor), On, Off, Up, Down, Stop, Prog, Raw, SetHeater
+    Command command;       // None (sensor), On, Off, Up, Down, Stop, Prog, Toggle, Raw, SetHeater
     uint8_t rawCommand;    // code as sent on air
     bool group;            // Chacon DIO group command
     uint16_t rollingCode;  // Somfy RTS
@@ -98,7 +98,8 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/nvs_rolling_code_store.h"
+#include "rf32/storage/esp_partition_flash.h"
+#include "rf32/storage/settings.h"
 #include "rf32/transport/spi_transport_esp32.h"
 
 using namespace rf32;
@@ -114,7 +115,8 @@ static protocols::Sauter sauter;
 static protocols::SomfyRts somfy;
 static protocols::ChaconDio dio;
 static Hub hub;
-static storage::NvsRollingCodeStore rollingCodes;  // nvs_flash_init() first
+static storage::EspPartitionFlash settingsFlash("rf32");  // partition in partitions.csv
+static storage::FlashSettings settings(settingsFlash);
 
 static void onMessage(const Message &message, void *) {
     char json[256];
@@ -123,7 +125,8 @@ static void onMessage(const Message &message, void *) {
 }
 
 extern "C" void app_main() {
-    nvs_flash_init();
+    settingsFlash.begin();
+    settings.load();
     transport::SpiTransportESP32::holdDeselected(1);
     transport::SpiTransportESP32::holdDeselected(0);
 
@@ -133,8 +136,8 @@ extern "C" void app_main() {
     hub.setCallback(onMessage);
     hub.begin();
 
-    devices::SomfyRemote gate(hub, 0x1A2B3C, rollingCodes);
-    gate.up();
+    devices::SomfyRemote gate(hub, 0x1A2B3C, settings);
+    gate.toggle();  // one-button gate: open / stop / close
 
     devices::ChaconDioRemote plugs(hub, 0xC33C12);
     plugs.on(0);
@@ -153,7 +156,7 @@ idf.py set-target esp32c6
 idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor
 ```
-Console commands: `somfy 1A2B3C up|down|stop|prog`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`, `settings`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
 ## Example Arduino (ESP32 core)
 
@@ -190,10 +193,22 @@ void loop() {
 
 ## Somfy RTS
 
-- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: `NvsRollingCodeStore` keeps it in flash (or implement `RollingCodeStore`, e.g. with ESPHome preferences).
+- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: `SomfyRemote` keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission.
+- Commands: `up()`, `down()`, `stop()` (My), `prog()`, and `toggle()` for one-button gates and garage doors (code `0xC`, open / stop / close in turn). Any other code: `send(SomfyButton::...)`. Codes and byte order follow ESPSomfy-RTS (address bytes 4-6 most significant first).
+- Not sure what your gate remote sends? Press it: the JSON shows `"command"` and `"raw"`. If it is not `0xC`, send that code with `send()`.
 - Pairing: hold PROG on a remote already paired with the motor until it jogs, then call `SomfyRemote::prog()` within a few seconds.
 - The real remotes are decoded too (address, button, rolling code), so their presses show up in Home Assistant.
 - The checksum is a 4-bit XOR: it cannot detect every corruption. The hub only reports frames that decode completely; one wrong button is possible in a noisy place.
+
+## Settings
+
+`storage::Settings` is a key / value store with string values, like `IConfig` in ha-climate2mqtt: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
+
+`FlashSettings` stores it on two flash pages (`EspPartitionFlash`: an 8 KB data partition):
+- Each `set()` appends a record (key, value, CRC-16) after the previous one: no erase, so little wear. Writing an unchanged value writes nothing.
+- When the page is full, the current values are copied to the other page with the new value, and that page is committed last by writing its header (higher sequence number). Then the old page is no longer used.
+- A power cut never loses data: a half-written record fails its CRC and is ignored, a half-done copy leaves the old page active. The tests cut the power after every possible byte and check that each key keeps its old or new value.
+- `RamFlash` gives the same store in RAM (tests, or boards without a spare partition). Other backends (ESPHome preferences, EEPROM) only need a `FlashRegion` or a `Settings` implementation.
 
 ## Chacon DIO
 
@@ -248,7 +263,12 @@ The protocols, the frame codecs and the hub run on a PC (no hardware):
 ```
 cmake -S test -B build-test && cmake --build build-test && ctest --test-dir build-test -C Debug --output-on-failure
 ```
-They cover the 10 Sauter captures, encode/decode loopback of every 433 MHz protocol with ±110 µs pulse distortion and noise, cross-talk between protocols, standard HomeEasy timings, the hub repeat filter and the device helpers.
+They cover:
+- Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
+- Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; validation errors.
+- Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
+- Hub: registration rules, repeat filter, Somfy rolling code saved and incremented, Sauter state following the original remote, unsupported protocols.
+- Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
 
 ## Next steps
 - ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W, climate for Sauter).

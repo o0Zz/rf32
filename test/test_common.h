@@ -87,5 +87,6 @@ inline std::vector<rf32::Pulse> withNoise(const std::vector<rf32::Pulse> &pulses
 void runSauterTests();
 void runProtocolTests();
 void runHubTests();
+void runSettingsTests();
 
 }  // namespace test

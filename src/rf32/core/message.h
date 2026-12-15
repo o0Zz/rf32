@@ -26,6 +26,7 @@ enum class Command : uint8_t {
     Down,
     Stop,       // Somfy "My"
     Prog,
+    Toggle,     // One-button devices (gates, garage doors): open / stop / close in turn
     Raw,        // Protocol specific code in Message::rawCommand
     SetHeater,  // Heater mode in Message::heaterMode, target in Message::setpoint
 };

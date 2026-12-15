@@ -155,6 +155,9 @@ void testSomfy() {
     check(button == 0x2 && code == 0x1234 && address == 0xABCDEF, "somfy codec", "fields");
     // Only the last byte: a flip in bytes 0-5 changes the same nibble of two clear bytes, and the
     // Somfy nibble checksum cannot see it.
+    // Address big endian (byte 4 = most significant, as ESPSomfy-RTS)
+    uint8_t clear4 = frame[4] ^ frame[3];
+    check(clear4 == 0xAB, "somfy codec", "address byte order");
     frame[6] ^= 0x10;
     check(!protocols::SomfyRts::parseFrame(frame, button, code, address), "somfy codec", "corruption rejected");
 
@@ -163,6 +166,9 @@ void testSomfy() {
     loopback(p, {"somfy down", somfy(0x000001, Command::Down, 0, 0xFFFF), somfy(0x000001, Command::Down, 0x4, 0xFFFF)});
     loopback(p, {"somfy my", somfy(0xFFFFFF, Command::Stop, 0, 0), somfy(0xFFFFFF, Command::Stop, 0x1, 0)});
     loopback(p, {"somfy prog raw", somfy(0x123456, Command::Raw, 0x8, 7), somfy(0x123456, Command::Prog, 0x8, 7)});
+    loopback(p, {"somfy toggle", somfy(0x0A0B0C, Command::Toggle, 0, 9), somfy(0x0A0B0C, Command::Toggle, 0xC, 9)});
+    loopback(p, {"somfy toggle raw", somfy(0x0A0B0C, Command::Raw, 0xC, 10),
+                  somfy(0x0A0B0C, Command::Toggle, 0xC, 10)});
     loopback(p, {"somfy my+up raw", somfy(0x654321, Command::Raw, 0x3, 300), somfy(0x654321, Command::Raw, 0x3, 300)});
 
     check(p.frequencyHz() == 433420000, "somfy frequency", "433.42 MHz");

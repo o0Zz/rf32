@@ -4,10 +4,11 @@
 //   (the same line could be published to MQTT).
 // - Optionally sends a Sauter comfort command on boot (menuconfig "rf32 example").
 // - Commands from the serial console, one per line:
-//     somfy <address hex> up|down|stop|prog       e.g. somfy 1A2B3C up
+//     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle (gate)
 //     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
 //     seamaid on|off|<code hex>                   e.g. seamaid 21
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
+//     settings                                    lists the stored settings (Somfy rolling codes, ...)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +21,6 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "nvs_flash.h"
 
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
@@ -31,7 +31,8 @@
 #include "rf32/protocols/sensors.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/nvs_rolling_code_store.h"
+#include "rf32/storage/esp_partition_flash.h"
+#include "rf32/storage/settings.h"
 #include "rf32/transport/spi_transport_esp32.h"
 
 using namespace rf32;
@@ -39,7 +40,9 @@ using namespace rf32;
 static const char *TAG = "rf32-example";
 
 static Hub hub;
-static storage::NvsRollingCodeStore rollingCodes;
+// Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
+static storage::EspPartitionFlash settingsFlash("rf32");
+static storage::FlashSettings settings(settingsFlash);
 
 #if CONFIG_RF32_RADIO_868
 static transport::SpiTransportESP32 spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
@@ -90,12 +93,13 @@ static void runCommand(char *line) {
     Result ret = kNotSupported;
 #if CONFIG_RF32_RADIO_433
     if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
-        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16), rollingCodes);
+        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16), settings);
         const char *cmd = argv[2];
         ret = strcmp(cmd, "up") == 0     ? remote.up()
               : strcmp(cmd, "down") == 0 ? remote.down()
               : strcmp(cmd, "stop") == 0 ? remote.stop()
               : strcmp(cmd, "prog") == 0 ? remote.prog()
+              : strcmp(cmd, "toggle") == 0 ? remote.toggle()
                                          : kInvalidParameters;
     } else if (strcmp(argv[0], "dio") == 0 && argc == 4) {
         devices::ChaconDioRemote remote(hub, strtoul(argv[1], nullptr, 16));
@@ -108,6 +112,11 @@ static void runCommand(char *line) {
                                             : light.send(static_cast<protocols::SeamaidCode>(strtoul(argv[1], nullptr, 16)));
     }
 #endif
+    if (strcmp(argv[0], "settings") == 0) {
+        settings.forEach([](const char *key, const char *value, void *) { ESP_LOGI(TAG, "  %s = %s", key, value); },
+                         nullptr);
+        return;
+    }
 #if CONFIG_RF32_RADIO_868
     if (strcmp(argv[0], "sauter") == 0 && argc >= 2 && heater) {
         devices::HeaterSettings settings;
@@ -156,12 +165,10 @@ static void readConsole() {
 }
 
 extern "C" void app_main(void) {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        nvs_flash_init();
-    }
     consoleBegin();
+    if (settingsFlash.begin() != kSuccess || settings.load() != kSuccess) {
+        ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
+    }
 
     // Both chips share MISO: keep every CSn high before talking to the first one.
 #if CONFIG_RF32_RADIO_868
@@ -197,8 +204,8 @@ extern "C" void app_main(void) {
              heater->setState(settings) == kSuccess ? "ok" : "failed");
 #endif
 
-    ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog, dio <sender> <unit> on|off, "
-                  "seamaid on|off|<code>, sauter <mode> <temp>");
+    ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "
+                  "seamaid on|off|<code>, sauter <mode> <temp>, settings");
     while (true) {
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();

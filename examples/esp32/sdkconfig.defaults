@@ -1,3 +1,6 @@
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 # ESP32-C6 SuperMini: the USB-C port is the chip's USB-Serial-JTAG (logs and console commands)
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# Settings partition "rf32" (2 x 4 KB pages)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
