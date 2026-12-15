@@ -1,4 +1,4 @@
-#include "rf32/core/platform.h"
+#include "rf32/platform/arduino/system.h"
 
 #ifdef ARDUINO
 
@@ -74,8 +74,34 @@ ArduinoPlatformBootstrap g_bootstrap;
 
 }  // namespace
 
-LoggerInterface &arduino_logger() { return g_logger; }
-TimerInterface &arduino_timer() { return g_timer; }
+namespace arduino {
+LoggerInterface &logger() { return g_logger; }
+TimerInterface &timer() { return g_timer; }
+}  // namespace arduino
+
+// Critical section: a FreeRTOS spinlock on ESP32, interrupts off on single core boards.
+#if defined(ESP32)
+namespace {
+portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
+}  // namespace
+
+void critical_enter() { taskENTER_CRITICAL(&g_lock); }
+void critical_exit() { taskEXIT_CRITICAL(&g_lock); }
+#elif defined(__AVR__)
+namespace {
+uint8_t g_sreg = 0;
+}  // namespace
+
+void critical_enter() {
+    const uint8_t sreg = SREG;
+    noInterrupts();
+    g_sreg = sreg;
+}
+void critical_exit() { SREG = g_sreg; }
+#else
+void critical_enter() { noInterrupts(); }
+void critical_exit() { interrupts(); }
+#endif
 
 }  // namespace rf32
 

@@ -38,11 +38,6 @@ void set_timer(TimerInterface *timer);
 TimerInterface *get_timer();
 TimerInterface &null_timer();
 
-#ifdef ARDUINO
-LoggerInterface &arduino_logger();
-TimerInterface &arduino_timer();
-#endif
-
 uint32_t time_now_ms();
 uint32_t time_now_us();
 uint32_t time_elapsed_ms(uint32_t start_ms);

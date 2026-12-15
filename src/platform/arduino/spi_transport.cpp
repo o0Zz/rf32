@@ -1,19 +1,19 @@
 #ifdef ARDUINO
 
-#include "rf32/transport/spi_transport_arduino.h"
+#include "rf32/platform/arduino/spi_transport.h"
 
 namespace rf32 {
-namespace transport {
+namespace arduino {
 
 namespace {
 constexpr uint32_t kChipReadyTimeoutMs = 5;
 }  // namespace
 
-SpiTransportArduino::SpiTransportArduino(SPIClass &spi, uint8_t csPin, uint8_t misoPin, uint32_t clockHz)
+SpiTransport::SpiTransport(SPIClass &spi, uint8_t csPin, uint8_t misoPin, uint32_t clockHz)
     : spi_(spi), csPin_(csPin), misoPin_(misoPin), settings_(clockHz, MSBFIRST, SPI_MODE0) {}
 
 #if defined(ESP32)
-SpiTransportArduino::SpiTransportArduino(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin,
+SpiTransport::SpiTransport(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin,
                                          uint8_t csPin, uint32_t clockHz)
     : spi_(spi),
       csPin_(csPin),
@@ -23,12 +23,12 @@ SpiTransportArduino::SpiTransportArduino(SPIClass &spi, int8_t sckPin, int8_t mo
       settings_(clockHz, MSBFIRST, SPI_MODE0) {}
 #endif
 
-void SpiTransportArduino::holdDeselected(uint8_t csPin) {
+void SpiTransport::holdDeselected(uint8_t csPin) {
     pinMode(csPin, OUTPUT);
     digitalWrite(csPin, HIGH);
 }
 
-Result SpiTransportArduino::open() {
+Result SpiTransport::open() {
     pinMode(csPin_, OUTPUT);
     digitalWrite(csPin_, HIGH);
 #if defined(ESP32)
@@ -41,12 +41,12 @@ Result SpiTransportArduino::open() {
     return kSuccess;
 }
 
-Result SpiTransportArduino::close() {
+Result SpiTransport::close() {
     digitalWrite(csPin_, HIGH);
     return kSuccess;  // The bus may be shared: leave it running
 }
 
-Result SpiTransportArduino::select() {
+Result SpiTransport::select() {
     spi_.beginTransaction(settings_);
     digitalWrite(csPin_, LOW);
 
@@ -60,12 +60,12 @@ Result SpiTransportArduino::select() {
     return kSuccess;
 }
 
-void SpiTransportArduino::deselect() {
+void SpiTransport::deselect() {
     digitalWrite(csPin_, HIGH);
     spi_.endTransaction();
 }
 
-Result SpiTransportArduino::transfer(uint8_t *buffer, size_t size) {
+Result SpiTransport::transfer(uint8_t *buffer, size_t size) {
     if (!buffer || size == 0) {
         return kInvalidParameters;
     }
@@ -75,7 +75,7 @@ Result SpiTransportArduino::transfer(uint8_t *buffer, size_t size) {
     return kSuccess;
 }
 
-}  // namespace transport
+}  // namespace arduino
 }  // namespace rf32
 
 #endif  // ARDUINO

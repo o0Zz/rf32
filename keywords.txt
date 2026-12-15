@@ -12,10 +12,8 @@ Cc1101PulseRadio	KEYWORD1
 Cc1101PacketRadio	KEYWORD1
 GpioPulseRadio	KEYWORD1
 PulseIoRadio	KEYWORD1
-PulseIoArduino	KEYWORD1
-PulseIoEsp32	KEYWORD1
-SpiTransportArduino	KEYWORD1
-SpiTransportESP32	KEYWORD1
+PulseIo	KEYWORD1
+SpiTransport	KEYWORD1
 Sauter	KEYWORD1
 SomfyRts	KEYWORD1
 ChaconDio	KEYWORD1
@@ -30,7 +28,7 @@ Settings	KEYWORD1
 FlashSettings	KEYWORD1
 FlashRegion	KEYWORD1
 RamFlash	KEYWORD1
-EspPartitionFlash	KEYWORD1
+PartitionFlash	KEYWORD1
 
 # Methods and Functions (KEYWORD2)
 add	KEYWORD2

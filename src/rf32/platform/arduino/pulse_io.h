@@ -8,14 +8,14 @@
 #include <Arduino.h>
 
 namespace rf32 {
-namespace io {
+namespace arduino {
 
 // Arduino GPIO: TX by digitalWrite, RX by attachInterrupt(CHANGE) timestamped with micros().
 // One instance only (the interrupt handler has no argument on every core). rxPin must support
 // interrupts (pins 2 or 3 on an AVR Uno).
-class PulseIoArduino : public PulseIo {
+class PulseIo : public io::PulseIo {
 public:
-    PulseIoArduino(int txPin, int rxPin, uint32_t minPulseUs = 80);
+    PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);
 
     Result begin() override;
     void setTx(bool level) override;
@@ -29,13 +29,13 @@ private:
     int txPin_;
     int rxPin_;
 #if defined(__AVR__)
-    EdgeCapture<128> capture_;
+    io::EdgeCapture<128> capture_;
 #else
-    EdgeCapture<512> capture_;
+    io::EdgeCapture<512> capture_;
 #endif
 };
 
-}  // namespace io
+}  // namespace arduino
 }  // namespace rf32
 
 #endif

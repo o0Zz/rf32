@@ -8,16 +8,16 @@
 #include <SPI.h>
 
 namespace rf32 {
-namespace transport {
+namespace arduino {
 
-class SpiTransportArduino : public SpiTransport {
+class SpiTransport : public transport::SpiTransport {
 public:
     // Default SPI pins of the board. misoPin is read after CSn goes low to detect CHIP_RDYn.
-    SpiTransportArduino(SPIClass &spi, uint8_t csPin, uint8_t misoPin = MISO, uint32_t clockHz = 1000000);
+    SpiTransport(SPIClass &spi, uint8_t csPin, uint8_t misoPin = MISO, uint32_t clockHz = 1000000);
 
 #if defined(ESP32)
     // ESP32: any pins.
-    SpiTransportArduino(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin, uint8_t csPin,
+    SpiTransport(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin, uint8_t csPin,
                         uint32_t clockHz = 1000000);
 #endif
 
@@ -39,7 +39,7 @@ private:
     SPISettings settings_;
 };
 
-}  // namespace transport
+}  // namespace arduino
 }  // namespace rf32
 
 #endif

@@ -67,7 +67,12 @@ struct Esp32PlatformBootstrap {
 
 Esp32PlatformBootstrap g_bootstrap;
 
+portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
+
 }  // namespace
+
+void critical_enter() { taskENTER_CRITICAL(&g_lock); }
+void critical_exit() { taskEXIT_CRITICAL(&g_lock); }
 
 namespace esp32 {
 LoggerInterface &logger() { return g_logger; }

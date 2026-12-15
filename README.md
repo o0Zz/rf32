@@ -33,10 +33,16 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
    GpioPulseRadio  (FS1000A / RXB6 modules)                      |
           |                                                      |
    io::PulseIo (TX pin, RX edge interrupt)                radio::Cc1101 (chip driver)
-   PulseIoEsp32 / PulseIoArduino                          transport::SpiTransport (ESP-IDF / Arduino)
+          |                                               transport::SpiTransport
+          +----------------------+---------------------------+
+                                 |
+   platform/esp32    esp32::PulseIo, esp32::SpiTransport, esp32::PartitionFlash, logger / timer
+   platform/arduino  arduino::PulseIo, arduino::SpiTransport, logger / timer
+   platform/host     tests on a PC
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
+- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing `io::PulseIo`, `transport::SpiTransport`, the logger / timer and `critical_enter()` / `critical_exit()`.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
@@ -172,9 +178,9 @@ Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`
 #include <RF32.h>
 using namespace rf32;
 
-transport::SpiTransportArduino spi433(SPI, /*sck=*/19, /*mosi=*/18, /*miso=*/20, /*cs=*/0);
+arduino::SpiTransport spi433(SPI, /*sck=*/19, /*mosi=*/18, /*miso=*/20, /*cs=*/0);
 radio::Cc1101 cc433(spi433);
-io::PulseIoArduino pins433(/*tx=*/6, /*rx=*/7);
+arduino::PulseIo pins433(/*tx=*/6, /*rx=*/7);
 radio::Cc1101PulseRadio radio433(cc433, pins433);
 protocols::ChaconDio dio;
 protocols::DigooR8h digoo;

@@ -1,4 +1,4 @@
-#include "rf32/io/pulse_io_arduino.h"
+#include "rf32/platform/arduino/pulse_io.h"
 
 #ifdef ARDUINO
 
@@ -9,16 +9,16 @@
 #endif
 
 namespace rf32 {
-namespace io {
+namespace arduino {
 
 namespace {
-PulseIoArduino *g_instance = nullptr;
+PulseIo *g_instance = nullptr;
 }  // namespace
 
-PulseIoArduino::PulseIoArduino(int txPin, int rxPin, uint32_t minPulseUs)
+PulseIo::PulseIo(int txPin, int rxPin, uint32_t minPulseUs)
     : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
-Result PulseIoArduino::begin() {
+Result PulseIo::begin() {
     if (g_instance && g_instance != this) {
         return kInvalidState;
     }
@@ -33,25 +33,25 @@ Result PulseIoArduino::begin() {
     return kSuccess;
 }
 
-void PulseIoArduino::setTx(bool level) {
+void PulseIo::setTx(bool level) {
     if (txPin_ >= 0) {
         digitalWrite(txPin_, level ? HIGH : LOW);
     }
 }
 
-void PulseIoArduino::setCapture(bool enabled) {
+void PulseIo::setCapture(bool enabled) {
     if (rxPin_ < 0) {
         return;
     }
     if (enabled) {
         capture_.start(micros());
-        attachInterrupt(digitalPinToInterrupt(rxPin_), &PulseIoArduino::onEdge, CHANGE);
+        attachInterrupt(digitalPinToInterrupt(rxPin_), &PulseIo::onEdge, CHANGE);
     } else {
         detachInterrupt(digitalPinToInterrupt(rxPin_));
     }
 }
 
-bool PulseIoArduino::readPulse(Pulse &pulse) {
+bool PulseIo::readPulse(Pulse &pulse) {
 #if defined(__AVR__)
     noInterrupts();  // 16-bit indexes are not atomic on AVR
     const bool ok = capture_.pop(pulse);
@@ -62,15 +62,15 @@ bool PulseIoArduino::readPulse(Pulse &pulse) {
 #endif
 }
 
-void RF32_ISR_ATTR PulseIoArduino::onEdge() {
-    PulseIoArduino *self = g_instance;
+void RF32_ISR_ATTR PulseIo::onEdge() {
+    PulseIo *self = g_instance;
     if (!self) {
         return;
     }
     self->capture_.edge(micros(), digitalRead(self->rxPin_) == HIGH);
 }
 
-}  // namespace io
+}  // namespace arduino
 }  // namespace rf32
 
 #endif
