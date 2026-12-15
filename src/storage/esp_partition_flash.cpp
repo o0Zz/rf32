@@ -19,7 +19,7 @@ Result EspPartitionFlash::begin() {
     return kSuccess;
 }
 
-Result EspPartitionFlash::read(size_t address, void *data, size_t size) {
+Result EspPartitionFlash::read(size_t address, void *data, size_t size) const {
     if (!partition_) {
         return kInvalidState;
     }

@@ -48,7 +48,7 @@ class FlashRegion {
 public:
     virtual ~FlashRegion() = default;
     virtual size_t pageSize() const = 0;  // Bytes per page; the region holds 2 pages
-    virtual Result read(size_t address, void *data, size_t size) = 0;
+    virtual Result read(size_t address, void *data, size_t size) const = 0;
     virtual Result write(size_t address, const void *data, size_t size) = 0;
     virtual Result erasePage(uint8_t page) = 0;
 };
@@ -86,6 +86,9 @@ private:
     Result compact(const char *key, const char *value, bool removed);
     Result format(uint8_t page, uint32_t sequence);
     bool readRecord(uint8_t page, size_t offset, Record &record) const;
+    size_t bodyAddress(uint8_t page, const Record &record) const;
+    // Copies the key and / or the value (terminated) of a record; nullptr to skip one.
+    bool readText(uint8_t page, const Record &record, char *key, char *value) const;
     bool keyEquals(uint8_t page, const Record &record, const char *key, size_t keyLength) const;
     bool isLatest(uint8_t page, const Record &record) const;
     Result writeRecord(uint8_t page, size_t offset, const char *key, const char *value, bool removed,
@@ -107,7 +110,7 @@ public:
     explicit RamFlash(size_t pageSize = 1024);
 
     size_t pageSize() const override { return pageSize_; }
-    Result read(size_t address, void *data, size_t size) override;
+    Result read(size_t address, void *data, size_t size) const override;
     Result write(size_t address, const void *data, size_t size) override;
     Result erasePage(uint8_t page) override;
 

@@ -25,9 +25,6 @@ constexpr uint8_t kRemovedFlag = 0x40;
 constexpr uint8_t kLengthMask = 0x3F;
 constexpr uint8_t kFree = 0xFF;
 
-// Page header, written in two steps: sequence first, magic last. A page whose header write was
-// cut has no valid magic and is ignored.
-
 constexpr size_t padded(size_t size) {
     return (size + 3u) & ~static_cast<size_t>(3u);
 }
@@ -50,6 +47,8 @@ bool validKey(const char *key, size_t &length) {
     return length >= 1 && length <= Settings::kMaxKeyLength;
 }
 
+// Page header, written in two steps: sequence first, magic last. A page whose header write was
+// cut has no valid magic and is ignored.
 Result writeHeader(FlashRegion &flash, uint8_t page, uint32_t sequence) {
     uint8_t seq[4];
     for (int i = 0; i < 4; ++i) {
@@ -188,22 +187,36 @@ bool FlashSettings::readRecord(uint8_t page, size_t offset, Record &record) cons
     return true;
 }
 
+size_t FlashSettings::bodyAddress(uint8_t page, const Record &record) const {
+    return page * flash_.pageSize() + record.offset + kRecordHeaderSize;
+}
+
+bool FlashSettings::readText(uint8_t page, const Record &record, char *key, char *value) const {
+    const size_t base = bodyAddress(page, record);
+    if (key) {
+        if (flash_.read(base, key, record.keyLength) != kSuccess) {
+            return false;
+        }
+        key[record.keyLength] = '\0';
+    }
+    if (value) {
+        if (flash_.read(base + record.keyLength, value, record.valueLength) != kSuccess) {
+            return false;
+        }
+        value[record.valueLength] = '\0';
+    }
+    return true;
+}
+
 bool FlashSettings::keyEquals(uint8_t page, const Record &record, const char *key, size_t keyLength) const {
-    if (record.keyLength != keyLength) {
-        return false;
-    }
-    char stored[kMaxKeyLength];
-    if (const_cast<FlashRegion &>(flash_).read(page * flash_.pageSize() + record.offset + kRecordHeaderSize, stored,
-                                               keyLength) != kSuccess) {
-        return false;
-    }
-    return memcmp(stored, key, keyLength) == 0;
+    char stored[kMaxKeyLength + 1];
+    return record.keyLength == keyLength && readText(page, record, stored, nullptr) &&
+           memcmp(stored, key, keyLength) == 0;
 }
 
 bool FlashSettings::isLatest(uint8_t page, const Record &record) const {
-    char key[kMaxKeyLength];
-    if (const_cast<FlashRegion &>(flash_).read(page * flash_.pageSize() + record.offset + kRecordHeaderSize, key,
-                                               record.keyLength) != kSuccess) {
+    char key[kMaxKeyLength + 1];
+    if (!readText(page, record, key, nullptr)) {
         return false;
     }
     Record later;
@@ -259,11 +272,9 @@ Result FlashSettings::compact(const char *key, const char *value, bool removed) 
         }
         char oldKey[kMaxKeyLength + 1];
         char oldValue[kMaxValueLength + 1];
-        const size_t base = page_ * flash_.pageSize() + record.offset + kRecordHeaderSize;
-        flash_.read(base, oldKey, record.keyLength);
-        oldKey[record.keyLength] = '\0';
-        flash_.read(base + record.keyLength, oldValue, record.valueLength);
-        oldValue[record.valueLength] = '\0';
+        if (!readText(page_, record, oldKey, oldValue)) {
+            return kReadError;
+        }
 
         size_t written = 0;
         ret = writeRecord(target, offset, oldKey, oldValue, false, written);
@@ -361,12 +372,7 @@ Result FlashSettings::get(const char *key, char *out, size_t size) const {
     if (match.valueLength + 1u > size) {
         return kInvalidParameters;
     }
-    const size_t base = page_ * flash_.pageSize() + match.offset + kRecordHeaderSize + match.keyLength;
-    if (const_cast<FlashRegion &>(flash_).read(base, out, match.valueLength) != kSuccess) {
-        return kReadError;
-    }
-    out[match.valueLength] = '\0';
-    return kSuccess;
+    return readText(page_, match, nullptr, out) ? kSuccess : kReadError;
 }
 
 Result FlashSettings::clear() {
@@ -400,12 +406,9 @@ Result FlashSettings::forEach(Visitor visitor, void *context) const {
         }
         char key[kMaxKeyLength + 1];
         char value[kMaxValueLength + 1];
-        const size_t base = page_ * flash_.pageSize() + record.offset + kRecordHeaderSize;
-        const_cast<FlashRegion &>(flash_).read(base, key, record.keyLength);
-        key[record.keyLength] = '\0';
-        const_cast<FlashRegion &>(flash_).read(base + record.keyLength, value, record.valueLength);
-        value[record.valueLength] = '\0';
-        visitor(key, value, context);
+        if (readText(page_, record, key, value)) {
+            visitor(key, value, context);
+        }
     }
     return kSuccess;
 }
@@ -416,7 +419,7 @@ RamFlash::RamFlash(size_t pageSize) : pageSize_(pageSize > kMaxPageSize ? kMaxPa
     memset(data_, kFree, sizeof(data_));
 }
 
-Result RamFlash::read(size_t address, void *data, size_t size) {
+Result RamFlash::read(size_t address, void *data, size_t size) const {
     if (address + size > 2 * pageSize_) {
         return kInvalidParameters;
     }

@@ -19,7 +19,7 @@ public:
     Result begin();
 
     size_t pageSize() const override { return 4096; }
-    Result read(size_t address, void *data, size_t size) override;
+    Result read(size_t address, void *data, size_t size) const override;
     Result write(size_t address, const void *data, size_t size) override;
     Result erasePage(uint8_t page) override;
 
