@@ -76,6 +76,22 @@ public:
         }
     }
 
+    // ,"name":value with one decimal (or none), without %f: avr-libc's printf prints "?" for floats.
+    void addNumber(const char *name, float value, bool oneDecimal) {
+        const float scaled = oneDecimal ? value * 10.0f : value;
+        long rounded = static_cast<long>(scaled < 0 ? scaled - 0.5f : scaled + 0.5f);
+        const char *sign = "";
+        if (rounded < 0) {
+            sign = "-";
+            rounded = -rounded;
+        }
+        if (oneDecimal) {
+            add(",\"%s\":%s%ld.%ld", name, sign, rounded / 10, rounded % 10);
+        } else {
+            add(",\"%s\":%s%ld", name, sign, rounded);
+        }
+    }
+
     size_t length() const { return used_; }
 
 private:
@@ -120,10 +136,10 @@ size_t toJson(const Message &m, char *out, size_t size) {
     if (m.command == Command::SetHeater) {
         w.add(",\"mode\":\"%s\"", heaterModeName(m.heaterMode));
     }
-    if (m.has(field::kSetpoint)) w.add(",\"setpoint\":%.1f", m.setpoint);
-    if (m.has(field::kTemperature)) w.add(",\"temperature\":%.1f", m.temperature);
-    if (m.has(field::kHumidity)) w.add(",\"humidity\":%.0f", m.humidity);
-    if (m.has(field::kRain)) w.add(",\"rain_mm\":%.1f", m.rainMm);
+    if (m.has(field::kSetpoint)) w.addNumber("setpoint", m.setpoint, true);
+    if (m.has(field::kTemperature)) w.addNumber("temperature", m.temperature, true);
+    if (m.has(field::kHumidity)) w.addNumber("humidity", m.humidity, false);
+    if (m.has(field::kRain)) w.addNumber("rain_mm", m.rainMm, true);
     if (m.has(field::kBattery)) w.add(",\"battery_low\":%s", m.batteryLow ? "true" : "false");
     if (m.has(field::kRssi)) w.add(",\"rssi\":%d", static_cast<int>(m.rssiDbm));
     w.add("}");

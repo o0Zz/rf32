@@ -254,6 +254,21 @@ void runProtocolTests() {
     check(n > 0 && strcmp(json, "{\"protocol\":\"somfy_rts\",\"address\":\"0x1A2B3C\",\"unit\":0,\"command\":\"up\","
                                 "\"raw\":2,\"rolling_code\":42}") == 0,
           "json", json);
+    Message sensor;
+    sensor.protocol = ProtocolId::DigooR8h;
+    sensor.address = 0x5A;
+    sensor.unit = 1;
+    sensor.setTemperature(-0.4f);
+    sensor.setHumidity(55.4f);
+    sensor.setRain(12.35f);
+    toJson(sensor, json, sizeof(json));
+    check(strcmp(json, "{\"protocol\":\"digoo_r8h\",\"address\":\"0x5A\",\"unit\":1,\"temperature\":-0.4,"
+                       "\"humidity\":55,\"rain_mm\":12.4}") == 0,
+          "json numbers", json);
+    sensor.setTemperature(-12.0f);
+    toJson(sensor, json, sizeof(json));
+    check(strstr(json, "\"temperature\":-12.0,") != nullptr, "json numbers", json);
+
     char tiny[8];
     check(toJson(somfy(1, Command::Up, 2, 1), tiny, sizeof(tiny)) == 7 && tiny[7] == '\0', "json truncated",
           "terminated");
