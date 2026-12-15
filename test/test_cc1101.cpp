@@ -40,6 +40,8 @@ public:
             }
         } else if (address == 0x3F) {
             ++txPackets;
+        } else if (address == 0x3E && !read) {
+            paTable.assign(buffer + 1, buffer + size);
         }
         return kSuccess;
     }
@@ -61,6 +63,7 @@ public:
     bool completeOnStateRead{false};  // The last byte lands right before MARCSTATE is read
     int rxFlushes{0};
     int txPackets{0};
+    std::vector<uint8_t> paTable;
 
 private:
     void strobe(uint8_t command) {
@@ -82,6 +85,9 @@ private:
         }
         if (address == 0x3B) {  // RXBYTES
             return static_cast<uint8_t>(visible);
+        }
+        if (address == 0x31) {  // VERSION
+            return 0x14;
         }
         return 0;
     }
@@ -132,11 +138,28 @@ void testSendKeepsPendingPacket() {
     check(chip.send(payload, sizeof(payload)) == kSuccess && spi.state == kRx, "cc1101 send", "back to RX");
 }
 
+void testWakeUpRestoresPaTable() {
+    FakeCc1101 spi;
+    radio::Cc1101 chip(spi);
+    check(chip.wakeUp() == kInvalidState, "cc1101 wake up", "before init");
+    chip.init(radio::kCc1101Ook433);  // Fails the register readback (fake chip), PA table already written
+    if (spi.paTable.size() != 2) {
+        check(false, "cc1101 wake up", "init wrote no PA table");
+        return;
+    }
+    check(spi.paTable.size() == 2 && spi.paTable[1] == radio::kCc1101Ook433.paTable[1], "cc1101 wake up", "init");
+    chip.powerDown();
+    spi.paTable.resize(1);  // SLEEP keeps only PATABLE[0]
+    check(chip.wakeUp() == kSuccess && spi.paTable.size() == 2 && spi.paTable[1] == radio::kCc1101Ook433.paTable[1],
+          "cc1101 wake up", "PA table restored");
+}
+
 }  // namespace
 
 void runCc1101Tests() {
     testReceive();
     testSendKeepsPendingPacket();
+    testWakeUpRestoresPaTable();
 }
 
 }  // namespace test

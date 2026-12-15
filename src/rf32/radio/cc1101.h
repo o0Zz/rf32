@@ -41,7 +41,10 @@ public:
     Result startTransmit();
     Result idle();
 
+    // SLEEP state. The chip loses PATABLE[1..7] (OOK "on" power) while asleep: call wakeUp().
     Result powerDown();
+    // Leaves SLEEP and restores the PA table written by init(). The radio is then idle.
+    Result wakeUp();
 
 private:
     Result strobe(uint8_t command);
@@ -57,6 +60,8 @@ private:
 
     transport::SpiTransport &spi_;
     bool receiving_{false};
+    uint8_t paTable_[8]{};
+    uint8_t paTableSize_{0};
 };
 
 }  // namespace radio

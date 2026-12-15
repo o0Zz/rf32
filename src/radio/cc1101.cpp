@@ -107,6 +107,8 @@ Result Cc1101::init(const Cc1101Config &config) {
     if (ret != kSuccess) {
         return ret;
     }
+    memcpy(paTable_, config.paTable, config.paTableSize);
+    paTableSize_ = config.paTableSize;
 
     // Check the configuration really landed in the chip
     for (uint8_t i = 0; i < kCc1101ConfigRegisterCount; ++i) {
@@ -295,6 +297,14 @@ Result Cc1101::powerDown() {
     receiving_ = false;
     enterIdle();
     return strobe(kSPWD);  // Wakes up on the next CSn falling edge
+}
+
+Result Cc1101::wakeUp() {
+    enterIdle();  // The strobe pulls CSn low: the chip leaves SLEEP
+    if (paTableSize_ == 0) {
+        return kInvalidState;  // init() not called
+    }
+    return writeBurst(kRegPaTable, paTable_, paTableSize_);
 }
 
 // --- Low level ---
