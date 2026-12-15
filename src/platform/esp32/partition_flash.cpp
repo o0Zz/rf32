@@ -1,13 +1,13 @@
-#include "rf32/storage/esp_partition_flash.h"
+#include "rf32/platform/esp32/partition_flash.h"
 
 #ifdef ESP_PLATFORM
 
 #include "esp_partition.h"
 
 namespace rf32 {
-namespace storage {
+namespace esp32 {
 
-Result EspPartitionFlash::begin() {
+Result PartitionFlash::begin() {
     partition_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, label_);
     if (!partition_) {
         return kDeviceNotFound;
@@ -19,28 +19,28 @@ Result EspPartitionFlash::begin() {
     return kSuccess;
 }
 
-Result EspPartitionFlash::read(size_t address, void *data, size_t size) const {
+Result PartitionFlash::read(size_t address, void *data, size_t size) const {
     if (!partition_) {
         return kInvalidState;
     }
     return esp_partition_read(partition_, address, data, size) == ESP_OK ? kSuccess : kReadError;
 }
 
-Result EspPartitionFlash::write(size_t address, const void *data, size_t size) {
+Result PartitionFlash::write(size_t address, const void *data, size_t size) {
     if (!partition_) {
         return kInvalidState;
     }
     return esp_partition_write(partition_, address, data, size) == ESP_OK ? kSuccess : kWriteError;
 }
 
-Result EspPartitionFlash::erasePage(uint8_t page) {
+Result PartitionFlash::erasePage(uint8_t page) {
     if (!partition_ || page > 1) {
         return kInvalidState;
     }
     return esp_partition_erase_range(partition_, page * pageSize(), pageSize()) == ESP_OK ? kSuccess : kWriteError;
 }
 
-}  // namespace storage
+}  // namespace esp32
 }  // namespace rf32
 
 #endif

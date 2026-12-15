@@ -43,11 +43,6 @@ LoggerInterface &arduino_logger();
 TimerInterface &arduino_timer();
 #endif
 
-#if defined(ESP_PLATFORM) && !defined(ARDUINO)
-LoggerInterface &esp32_logger();
-TimerInterface &esp32_timer();
-#endif
-
 uint32_t time_now_ms();
 uint32_t time_now_us();
 uint32_t time_elapsed_ms(uint32_t start_ms);

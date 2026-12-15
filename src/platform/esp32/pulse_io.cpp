@@ -1,4 +1,4 @@
-#include "rf32/io/pulse_io_esp32.h"
+#include "rf32/platform/esp32/pulse_io.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
@@ -7,12 +7,12 @@
 #include "esp_timer.h"
 
 namespace rf32 {
-namespace io {
+namespace esp32 {
 
-PulseIoEsp32::PulseIoEsp32(int txPin, int rxPin, uint32_t minPulseUs)
+PulseIo::PulseIo(int txPin, int rxPin, uint32_t minPulseUs)
     : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
-Result PulseIoEsp32::begin() {
+Result PulseIo::begin() {
     if (txPin_ >= 0) {
         gpio_config_t tx{};
         tx.pin_bit_mask = 1ULL << txPin_;
@@ -36,20 +36,20 @@ Result PulseIoEsp32::begin() {
             return kDeviceInitFailed;
         }
         gpio_intr_disable(static_cast<gpio_num_t>(rxPin_));
-        if (gpio_isr_handler_add(static_cast<gpio_num_t>(rxPin_), &PulseIoEsp32::onEdge, this) != ESP_OK) {
+        if (gpio_isr_handler_add(static_cast<gpio_num_t>(rxPin_), &PulseIo::onEdge, this) != ESP_OK) {
             return kDeviceInitFailed;
         }
     }
     return kSuccess;
 }
 
-void PulseIoEsp32::setTx(bool level) {
+void PulseIo::setTx(bool level) {
     if (txPin_ >= 0) {
         gpio_set_level(static_cast<gpio_num_t>(txPin_), level ? 1 : 0);
     }
 }
 
-void PulseIoEsp32::setCapture(bool enabled) {
+void PulseIo::setCapture(bool enabled) {
     if (rxPin_ < 0) {
         return;
     }
@@ -62,17 +62,17 @@ void PulseIoEsp32::setCapture(bool enabled) {
     }
 }
 
-bool PulseIoEsp32::readPulse(Pulse &pulse) {
+bool PulseIo::readPulse(Pulse &pulse) {
     return capture_.pop(pulse);
 }
 
-void IRAM_ATTR PulseIoEsp32::onEdge(void *arg) {
-    PulseIoEsp32 *self = static_cast<PulseIoEsp32 *>(arg);
+void IRAM_ATTR PulseIo::onEdge(void *arg) {
+    PulseIo *self = static_cast<PulseIo *>(arg);
     self->capture_.edge(static_cast<uint32_t>(esp_timer_get_time()),
                         gpio_get_level(static_cast<gpio_num_t>(self->rxPin_)) != 0);
 }
 
-}  // namespace io
+}  // namespace esp32
 }  // namespace rf32
 
 #endif

@@ -27,7 +27,7 @@ public:
     void deselect() override;
     Result transfer(uint8_t *buffer, size_t size) override;
 
-    // Drives a CSn pin high (see SpiTransportESP32::holdDeselected).
+    // Drives a CSn pin high (see esp32::SpiTransport::holdDeselected).
     static void holdDeselected(uint8_t csPin);
 
 private:

@@ -7,13 +7,13 @@
 #include "driver/spi_master.h"
 
 namespace rf32 {
-namespace transport {
+namespace esp32 {
 
 // ESP-IDF SPI master. Several instances (one per CC1101) can share the same host and pins:
 // the first one initialises the bus, the others join it.
-class SpiTransportESP32 : public SpiTransport {
+class SpiTransport : public transport::SpiTransport {
 public:
-    SpiTransportESP32(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin, int clockHz = 1000000);
+    SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin, int clockHz = 1000000);
 
     Result open() override;
     Result close() override;
@@ -37,7 +37,7 @@ private:
     bool selected_{false};
 };
 
-}  // namespace transport
+}  // namespace esp32
 }  // namespace rf32
 
 #endif

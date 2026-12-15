@@ -26,7 +26,9 @@
 
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
-#include "rf32/io/pulse_io_esp32.h"
+#include "rf32/platform/esp32/partition_flash.h"
+#include "rf32/platform/esp32/pulse_io.h"
+#include "rf32/platform/esp32/spi_transport.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/seamaid.h"
@@ -34,9 +36,7 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/esp_partition_flash.h"
 #include "rf32/storage/settings.h"
-#include "rf32/transport/spi_transport_esp32.h"
 
 using namespace rf32;
 
@@ -44,11 +44,11 @@ static const char *TAG = "rf32-example";
 
 static Hub hub;
 // Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
-static storage::EspPartitionFlash settingsFlash("rf32");
+static esp32::PartitionFlash settingsFlash("rf32");
 static storage::FlashSettings settings(settingsFlash);
 
 #if CONFIG_RF32_RADIO_868
-static transport::SpiTransportESP32 spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
+static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
                                            CONFIG_RF32_PIN_CS_868);
 static radio::Cc1101 cc868(spi868);
 static radio::Cc1101PacketRadio radio868(cc868);
@@ -57,10 +57,10 @@ static devices::SauterHeater heater(hub, CONFIG_RF32_SAUTER_REMOTE_ID);  // Foll
 #endif
 
 #if CONFIG_RF32_RADIO_433
-static transport::SpiTransportESP32 spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
+static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
                                            CONFIG_RF32_PIN_CS_433);
 static radio::Cc1101 cc433(spi433);
-static io::PulseIoEsp32 pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
+static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
 static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
@@ -187,10 +187,10 @@ extern "C" void app_main(void) {
 
     // Both chips share MISO: keep every CSn high before talking to the first one.
 #if CONFIG_RF32_RADIO_868
-    transport::SpiTransportESP32::holdDeselected(CONFIG_RF32_PIN_CS_868);
+    esp32::SpiTransport::holdDeselected(CONFIG_RF32_PIN_CS_868);
 #endif
 #if CONFIG_RF32_RADIO_433
-    transport::SpiTransportESP32::holdDeselected(CONFIG_RF32_PIN_CS_433);
+    esp32::SpiTransport::holdDeselected(CONFIG_RF32_PIN_CS_433);
 #endif
 
 #if CONFIG_RF32_RADIO_868

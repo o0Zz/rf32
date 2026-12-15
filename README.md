@@ -92,7 +92,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 | 3V3 / GND | 3V3 / GND | VCC / GND  | VCC / GND      |
 
 - Use a CC1101 module matched for its band: a 433 MHz module works badly at 868 MHz and the opposite.
-- Both chips share MISO: drive both CSn high before initialising the first one (`SpiTransportESP32::holdDeselected()`), the example does it.
+- Both chips share MISO: drive both CSn high before initialising the first one (`holdDeselected()`), the example does it.
 - The 433 MHz radio listens on 433.67 MHz with an 812 kHz bandwidth, which covers 433.42 MHz (Somfy) and 433.92 MHz. Each transmission retunes to the protocol frequency.
 
 ## Example ESP32 (ESP-IDF)
@@ -100,25 +100,25 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 ```cpp
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
-#include "rf32/io/pulse_io_esp32.h"
+#include "rf32/platform/esp32/partition_flash.h"
+#include "rf32/platform/esp32/pulse_io.h"
+#include "rf32/platform/esp32/spi_transport.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/esp_partition_flash.h"
 #include "rf32/storage/settings.h"
-#include "rf32/transport/spi_transport_esp32.h"
 
 using namespace rf32;
 
-static transport::SpiTransportESP32 spi868(SPI2_HOST, 19, 18, 20, /*cs=*/1);
-static transport::SpiTransportESP32 spi433(SPI2_HOST, 19, 18, 20, /*cs=*/0);
+static esp32::SpiTransport spi868(SPI2_HOST, 19, 18, 20, /*cs=*/1);
+static esp32::SpiTransport spi433(SPI2_HOST, 19, 18, 20, /*cs=*/0);
 static radio::Cc1101 cc868(spi868), cc433(spi433);
 static radio::Cc1101PacketRadio radio868(cc868);
-static io::PulseIoEsp32 pins433(/*gdo0=*/6, /*gdo2=*/7);
+static esp32::PulseIo pins433(/*gdo0=*/6, /*gdo2=*/7);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
 
-static storage::EspPartitionFlash settingsFlash("rf32");  // partition in partitions.csv
+static esp32::PartitionFlash settingsFlash("rf32");  // partition in partitions.csv
 static storage::FlashSettings settings(settingsFlash);
 
 static protocols::Sauter sauter;
@@ -135,8 +135,8 @@ static void onMessage(const Message &message, void *) {
 extern "C" void app_main() {
     settingsFlash.begin();
     settings.load();
-    transport::SpiTransportESP32::holdDeselected(1);
-    transport::SpiTransportESP32::holdDeselected(0);
+    esp32::SpiTransport::holdDeselected(1);
+    esp32::SpiTransport::holdDeselected(0);
 
     hub.add(sauter, radio868);
     hub.add(somfy, radio433);
@@ -213,7 +213,7 @@ void loop() {
 
 `storage::Settings` is a key / value store with string values: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
 
-`FlashSettings` stores it on two flash pages (`EspPartitionFlash`: an 8 KB data partition):
+`FlashSettings` stores it on two flash pages (`esp32::PartitionFlash`: an 8 KB data partition):
 - Each `set()` appends a record (key, value, CRC-16) after the previous one: no erase, so little wear. Writing an unchanged value writes nothing.
 - When the page is full, the current values are copied to the other page with the new value, and that page is committed last by writing its header (higher sequence number). Then the old page is no longer used.
 - A power cut never loses data: a half-written record fails its CRC and is ignored, a half-done copy leaves the old page active. The tests cut the power after every possible byte and check that each key keeps its old or new value.

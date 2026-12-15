@@ -6,13 +6,13 @@
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
 namespace rf32 {
-namespace io {
+namespace esp32 {
 
 // ESP-IDF GPIO: TX by gpio_set_level, RX by an any-edge interrupt timestamped with esp_timer.
 // Edges closer than minPulseUs are treated as noise and dropped.
-class PulseIoEsp32 : public PulseIo {
+class PulseIo : public io::PulseIo {
 public:
-    PulseIoEsp32(int txPin, int rxPin, uint32_t minPulseUs = 80);
+    PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);
 
     Result begin() override;
     void setTx(bool level) override;
@@ -25,10 +25,10 @@ private:
 
     int txPin_;
     int rxPin_;
-    EdgeCapture<512> capture_;
+    io::EdgeCapture<512> capture_;
 };
 
-}  // namespace io
+}  // namespace esp32
 }  // namespace rf32
 
 #endif

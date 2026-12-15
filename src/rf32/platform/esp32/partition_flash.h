@@ -7,13 +7,13 @@
 #include "esp_partition.h"
 
 namespace rf32 {
-namespace storage {
+namespace esp32 {
 
-// FlashRegion on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
+// Settings flash (storage::FlashRegion) on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
 // partitions.csv:   rf32,  data, 0x40,  ,  0x2000
-class EspPartitionFlash : public FlashRegion {
+class PartitionFlash : public storage::FlashRegion {
 public:
-    explicit EspPartitionFlash(const char *label = "rf32") : label_(label) {}
+    explicit PartitionFlash(const char *label = "rf32") : label_(label) {}
 
     // Finds the partition. kDeviceNotFound when the partition table has no such label.
     Result begin();
@@ -28,7 +28,7 @@ private:
     const esp_partition_t *partition_{nullptr};
 };
 
-}  // namespace storage
+}  // namespace esp32
 }  // namespace rf32
 
 #endif

@@ -1,4 +1,4 @@
-#include "rf32/core/platform.h"
+#include "rf32/platform/esp32/system.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
@@ -69,8 +69,10 @@ Esp32PlatformBootstrap g_bootstrap;
 
 }  // namespace
 
-LoggerInterface &esp32_logger() { return g_logger; }
-TimerInterface &esp32_timer() { return g_timer; }
+namespace esp32 {
+LoggerInterface &logger() { return g_logger; }
+TimerInterface &timer() { return g_timer; }
+}  // namespace esp32
 
 }  // namespace rf32
 

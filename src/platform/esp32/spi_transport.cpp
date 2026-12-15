@@ -1,4 +1,4 @@
-#include "rf32/transport/spi_transport_esp32.h"
+#include "rf32/platform/esp32/spi_transport.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
 
@@ -8,18 +8,18 @@
 #include "esp_timer.h"
 
 namespace rf32 {
-namespace transport {
+namespace esp32 {
 
 namespace {
 constexpr size_t kMaxChunk = 64;               // SPI FIFO size without DMA
 constexpr int64_t kChipReadyTimeoutUs = 5000;  // CHIP_RDYn normally drops in < 1 ms (crystal start-up)
 }  // namespace
 
-SpiTransportESP32::SpiTransportESP32(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin,
+SpiTransport::SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin,
                                      int clockHz)
     : host_(host), sckPin_(sckPin), mosiPin_(mosiPin), misoPin_(misoPin), csPin_(csPin), clockHz_(clockHz) {}
 
-void SpiTransportESP32::holdDeselected(int csPin) {
+void SpiTransport::holdDeselected(int csPin) {
     if (csPin < 0) {
         return;
     }
@@ -30,7 +30,7 @@ void SpiTransportESP32::holdDeselected(int csPin) {
     gpio_set_level(static_cast<gpio_num_t>(csPin), 1);
 }
 
-Result SpiTransportESP32::open() {
+Result SpiTransport::open() {
     if (device_) {
         close();
     }
@@ -78,7 +78,7 @@ Result SpiTransportESP32::open() {
     return kSuccess;
 }
 
-Result SpiTransportESP32::close() {
+Result SpiTransport::close() {
     if (selected_) {
         deselect();
     }
@@ -95,7 +95,7 @@ Result SpiTransportESP32::close() {
     return kSuccess;
 }
 
-Result SpiTransportESP32::select() {
+Result SpiTransport::select() {
     if (!device_) {
         return kInvalidState;
     }
@@ -118,7 +118,7 @@ Result SpiTransportESP32::select() {
     return kSuccess;
 }
 
-void SpiTransportESP32::deselect() {
+void SpiTransport::deselect() {
     gpio_set_level(static_cast<gpio_num_t>(csPin_), 1);
     if (selected_) {
         spi_device_release_bus(device_);
@@ -126,7 +126,7 @@ void SpiTransportESP32::deselect() {
     }
 }
 
-Result SpiTransportESP32::transfer(uint8_t *buffer, size_t size) {
+Result SpiTransport::transfer(uint8_t *buffer, size_t size) {
     if (!buffer || size == 0) {
         return kInvalidParameters;
     }
@@ -155,7 +155,7 @@ Result SpiTransportESP32::transfer(uint8_t *buffer, size_t size) {
     return kSuccess;
 }
 
-}  // namespace transport
+}  // namespace esp32
 }  // namespace rf32
 
 #endif
