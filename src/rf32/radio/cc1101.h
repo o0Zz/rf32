@@ -48,7 +48,6 @@ public:
 
 private:
     Result strobe(uint8_t command);
-    Result writeRegister(uint8_t address, uint8_t value);
     Result writeBurst(uint8_t address, const uint8_t *data, size_t size);
     Result readRegister(uint8_t address, uint8_t &value);
     Result readStatus(uint8_t address, uint8_t &value);

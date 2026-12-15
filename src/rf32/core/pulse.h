@@ -26,12 +26,6 @@ inline bool within(uint32_t value, uint32_t min, uint32_t max) {
     return value >= min && value <= max;
 }
 
-// value within nominal +/- percent
-inline bool near(uint32_t value, uint32_t nominal, uint32_t percent) {
-    const uint32_t delta = nominal * percent / 100;
-    return within(value, nominal - delta, nominal + delta);
-}
-
 // Orders memory accesses around the ring indexes (compiler and CPU). Without it the compiler may
 // move a data_ access across the volatile index update, and the interrupt could overwrite a slot
 // still being read.

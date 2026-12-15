@@ -319,17 +319,6 @@ Result Cc1101::strobe(uint8_t command) {
     return ret;
 }
 
-Result Cc1101::writeRegister(uint8_t address, uint8_t value) {
-    uint8_t buffer[2] = {address, value};
-    Result ret = spi_.select();
-    if (ret != kSuccess) {
-        return ret;
-    }
-    ret = spi_.transfer(buffer, sizeof(buffer));
-    spi_.deselect();
-    return ret;
-}
-
 Result Cc1101::writeBurst(uint8_t address, const uint8_t *data, size_t size) {
     uint8_t buffer[kCc1101FifoSize + 1];
     if (size > kCc1101FifoSize) {
