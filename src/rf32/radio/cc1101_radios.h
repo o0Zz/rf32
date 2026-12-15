@@ -7,10 +7,28 @@
 namespace rf32 {
 namespace radio {
 
+// Pulse radio whose data pins go through a PulseIo: capture with pulse merging, bit-banged TX.
+class PulseIoRadio : public PulseRadio {
+public:
+    bool readPulse(Pulse &pulse) override { return merger_.next(io_, pulse); }
+
+protected:
+    explicit PulseIoRadio(io::PulseIo &io) : io_(io) {}
+
+    // Plays the protocol's pulses on the TX pin. Capture is stopped during the transmission.
+    void play(const protocols::PulseProtocol &protocol, const Message &message);
+    void startCapture();
+
+    io::PulseIo &io_;
+
+private:
+    io::PulseMerger merger_;
+};
+
 // CC1101 as an OOK pulse radio (433 MHz remotes and sensors), asynchronous serial mode:
 // GDO0 = TX data from the MCU, GDO2 = RX data to the MCU, both through `io`.
 // Listens on one frequency; each transmission retunes to the protocol frequency, then comes back.
-class Cc1101PulseRadio : public PulseRadio {
+class Cc1101PulseRadio : public PulseIoRadio {
 public:
     static constexpr uint32_t kDefaultRxFrequencyHz = 433670000;  // Between 433.42 and 433.92 MHz
 
@@ -19,16 +37,13 @@ public:
 
     Result begin() override;
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
-    bool readPulse(Pulse &pulse) override;
 
 private:
     Result listen();
 
     Cc1101 &chip_;
-    io::PulseIo &io_;
     uint32_t rxFrequencyHz_;
     const Cc1101Config &config_;
-    io::PulseMerger merger_;
     bool ready_{false};
 };
 
@@ -48,17 +63,12 @@ private:
 
 // Plain 433 MHz modules without SPI (FS1000A transmitter, RXB6 / SRX882 receiver):
 // fixed frequency, only the data pins.
-class GpioPulseRadio : public PulseRadio {
+class GpioPulseRadio : public PulseIoRadio {
 public:
-    explicit GpioPulseRadio(io::PulseIo &io) : io_(io) {}
+    explicit GpioPulseRadio(io::PulseIo &io) : PulseIoRadio(io) {}
 
     Result begin() override;
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
-    bool readPulse(Pulse &pulse) override;
-
-private:
-    io::PulseIo &io_;
-    io::PulseMerger merger_;
 };
 
 }  // namespace radio

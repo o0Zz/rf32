@@ -6,11 +6,25 @@
 namespace rf32 {
 namespace radio {
 
+// --- PulseIoRadio ---
+
+void PulseIoRadio::play(const protocols::PulseProtocol &protocol, const Message &message) {
+    io_.setCapture(false);  // Most receivers also hear our own transmitter
+    io::BitBangSink sink(io_);
+    protocol.encode(message, sink);
+    sink.finish();
+}
+
+void PulseIoRadio::startCapture() {
+    merger_.clear();
+    io_.setCapture(true);
+}
+
 // --- Cc1101PulseRadio ---
 
 Cc1101PulseRadio::Cc1101PulseRadio(Cc1101 &chip, io::PulseIo &io, uint32_t rxFrequencyHz,
                                    const Cc1101Config &config)
-    : chip_(chip), io_(io), rxFrequencyHz_(rxFrequencyHz), config_(config) {}
+    : PulseIoRadio(io), chip_(chip), rxFrequencyHz_(rxFrequencyHz), config_(config) {}
 
 Result Cc1101PulseRadio::begin() {
     ready_ = false;
@@ -33,8 +47,7 @@ Result Cc1101PulseRadio::listen() {
     if (ret == kSuccess) {
         ret = chip_.startReceive();
     }
-    merger_.clear();
-    io_.setCapture(true);
+    startCapture();
     return ret;
 }
 
@@ -42,14 +55,10 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
     if (!ready_) {
         return kInvalidState;
     }
-    Result ret = protocol.validate(message);
-    if (ret != kSuccess) {
-        return ret;
-    }
 
     io_.setCapture(false);
     io_.setTx(false);
-    ret = chip_.idle();
+    Result ret = chip_.idle();
     if (ret == kSuccess) {
         ret = chip_.setFrequency(protocol.frequencyHz());
     }
@@ -57,9 +66,7 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
         ret = chip_.startTransmit();
     }
     if (ret == kSuccess) {
-        io::BitBangSink sink(io_);
-        protocol.encode(message, sink);
-        sink.finish();
+        play(protocol, message);
     } else {
         RF32_LOG_ERROR("%s: cannot start TX (%d)", protocol.name(), ret);
     }
@@ -67,10 +74,6 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
     chip_.idle();
     const Result listenRet = listen();
     return ret != kSuccess ? ret : listenRet;
-}
-
-bool Cc1101PulseRadio::readPulse(Pulse &pulse) {
-    return merger_.next(io_, pulse);
 }
 
 // --- Cc1101PacketRadio ---
@@ -100,32 +103,17 @@ Result Cc1101PacketRadio::receive(Packet &packet) {
 // --- GpioPulseRadio ---
 
 Result GpioPulseRadio::begin() {
-    Result ret = io_.begin();
+    const Result ret = io_.begin();
     if (ret == kSuccess) {
-        merger_.clear();
-        io_.setCapture(true);
+        startCapture();
     }
     return ret;
 }
 
 Result GpioPulseRadio::transmit(const protocols::PulseProtocol &protocol, const Message &message) {
-    Result ret = protocol.validate(message);
-    if (ret != kSuccess) {
-        return ret;
-    }
-    io_.setCapture(false);  // Most receivers also hear our own transmitter
-    {
-        io::BitBangSink sink(io_);
-        protocol.encode(message, sink);
-        sink.finish();
-    }
-    merger_.clear();
-    io_.setCapture(true);
+    play(protocol, message);
+    startCapture();
     return kSuccess;
-}
-
-bool GpioPulseRadio::readPulse(Pulse &pulse) {
-    return merger_.next(io_, pulse);
 }
 
 }  // namespace radio

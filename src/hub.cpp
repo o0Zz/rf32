@@ -164,8 +164,12 @@ Result Hub::send(const Message &message) {
         if (pulse_[i].protocol->id() != message.protocol) {
             continue;
         }
+        Result ret = pulse_[i].protocol->validate(message);
+        if (ret != kSuccess) {
+            return ret;
+        }
         radio::PulseRadio *radio = pulse_[i].radio;
-        const Result ret = radio->transmit(*pulse_[i].protocol, message);
+        ret = radio->transmit(*pulse_[i].protocol, message);
         resetDecoders(radio);  // Pulses received around the transmission are lost: drop the partial frames
         if (ret != kSuccess) {
             RF32_LOG_ERROR("%s TX failed (%d)", pulse_[i].protocol->name(), ret);

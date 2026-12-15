@@ -37,7 +37,8 @@ public:
     virtual Result begin() = 0;
 
     // Sends one message with the protocol encoder (all its repeats), then listens again.
-    // Blocks for the whole transmission (up to ~1 s for Somfy RTS).
+    // The Hub checked protocol.validate(message) before. Blocks for the whole transmission
+    // (up to ~1 s for Somfy RTS).
     virtual Result transmit(const protocols::PulseProtocol &protocol, const Message &message) = 0;
 
     // Next captured pulse (consecutive pulses with the same level are merged). False when empty.

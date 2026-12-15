@@ -24,10 +24,6 @@ public:
         return kSuccess;
     }
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override {
-        Result ret = protocol.validate(message);
-        if (ret != kSuccess) {
-            return ret;
-        }
         RecordingSink sink;
         protocol.encode(message, sink);
         lastFrequency = protocol.frequencyHz();
@@ -114,6 +110,7 @@ void runHubTests() {
     check(remote.on(3) == kSuccess, "hub dio", "send");
     check(ook.transmissions == 1 && ook.lastFrequency == 433920000, "hub dio", "one transmission at 433.92");
     check(hub.poll() == 1 && collector.messages.size() == 1, "hub dio", "repeats filtered");
+    check(remote.on(16) == kInvalidParameters && ook.transmissions == 1, "hub dio", "invalid unit not sent");
     if (!collector.messages.empty()) {
         const Message &m = collector.messages.back();
         check(m.protocol == ProtocolId::ChaconDio && m.address == 0xC33C12 && m.unit == 3 && m.command == Command::On,
