@@ -49,7 +49,7 @@ bool validKey(const char *key, size_t &length) {
 
 // Page header, written in two steps: sequence first, magic last. A page whose header write was
 // cut has no valid magic and is ignored.
-Result writeHeader(FlashRegion &flash, uint8_t page, uint32_t sequence) {
+Result writeHeader(hal::FlashRegion &flash, uint8_t page, uint32_t sequence) {
     uint8_t seq[4];
     for (int i = 0; i < 4; ++i) {
         seq[i] = static_cast<uint8_t>(sequence >> (8 * i));
@@ -63,7 +63,6 @@ Result writeHeader(FlashRegion &flash, uint8_t page, uint32_t sequence) {
 
 constexpr size_t Settings::kMaxKeyLength;
 constexpr size_t Settings::kMaxValueLength;
-constexpr size_t RamFlash::kMaxPageSize;
 
 // --- Settings helpers ---
 
@@ -410,48 +409,6 @@ Result FlashSettings::forEach(Visitor visitor, void *context) const {
             visitor(key, value, context);
         }
     }
-    return kSuccess;
-}
-
-// --- RamFlash ---
-
-RamFlash::RamFlash(size_t pageSize) : pageSize_(pageSize > kMaxPageSize ? kMaxPageSize : pageSize) {
-    memset(data_, kFree, sizeof(data_));
-}
-
-Result RamFlash::read(size_t address, void *data, size_t size) const {
-    if (address + size > 2 * pageSize_) {
-        return kInvalidParameters;
-    }
-    memcpy(data, &data_[address], size);
-    return kSuccess;
-}
-
-Result RamFlash::write(size_t address, const void *data, size_t size) {
-    if (address + size > 2 * pageSize_) {
-        return kInvalidParameters;
-    }
-    const uint8_t *bytes = static_cast<const uint8_t *>(data);
-    for (size_t i = 0; i < size; ++i) {
-        if (limited_) {
-            if (budget_ == 0) {
-                return kWriteError;
-            }
-            --budget_;
-        }
-        data_[address + i] &= bytes[i];  // NOR flash: bits only go from 1 to 0
-    }
-    return kSuccess;
-}
-
-Result RamFlash::erasePage(uint8_t page) {
-    if (page > 1) {
-        return kInvalidParameters;
-    }
-    if (limited_ && budget_ == 0) {
-        return kWriteError;
-    }
-    memset(&data_[page * pageSize_], kFree, pageSize_);
     return kSuccess;
 }
 

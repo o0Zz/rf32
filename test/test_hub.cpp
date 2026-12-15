@@ -168,7 +168,7 @@ void runHubTests() {
     check(ook.transmissions - start == 200, "hub queue", "200 messages from another thread");
 
     // Somfy: rolling code increments and is saved
-    storage::RamFlash flash;
+    hal::RamFlash flash;
     storage::FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
     devices::SomfyRemote gate(hub, 0x1A2B3C);

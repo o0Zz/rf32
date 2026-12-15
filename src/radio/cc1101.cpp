@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#include "rf32/core/platform.h"
+#include "rf32/hal/system.h"
 
 namespace rf32 {
 namespace radio {

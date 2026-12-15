@@ -9,7 +9,7 @@
 
 using namespace rf32;
 using rf32::storage::FlashSettings;
-using rf32::storage::RamFlash;
+using rf32::hal::RamFlash;
 
 namespace test {
 

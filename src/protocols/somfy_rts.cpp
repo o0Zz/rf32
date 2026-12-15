@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "rf32/core/platform.h"
+#include "rf32/hal/system.h"
 
 // Somfy RTS on air (symbol 1280 us, half symbol 640 us):
 //   wake-up         high 9415, low 89565               first frame only

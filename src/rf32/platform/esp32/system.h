@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rf32/core/platform.h"
+#include "rf32/hal/system.h"
 
 // ESP-IDF logger (esp_log, tag "rf32") and timer (esp_timer, FreeRTOS delays). Both are installed
 // automatically at start-up; set_logger() / set_timer() replace them.

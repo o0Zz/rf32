@@ -42,7 +42,8 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing `hal::PulseIo`, `hal::SpiTransport`, the logger / timer and `critical_enter()` / `critical_exit()`.
+- **HAL** (`hal/`): the hardware interfaces the library needs, and nothing else. `hal/spi.h` (`hal::SpiTransport`), `hal/pulse_io.h` (`hal::PulseIo`, TX pin + RX edges), `hal/edge_capture.h` (portable ISR ring), `hal/flash.h` (`hal::FlashRegion`, `hal::RamFlash`), `hal/system.h` (logger, timer, critical section).
+- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing the `hal/` interfaces.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
@@ -223,7 +224,7 @@ void loop() {
 - Each `set()` appends a record (key, value, CRC-16) after the previous one: no erase, so little wear. Writing an unchanged value writes nothing.
 - When the page is full, the current values are copied to the other page with the new value, and that page is committed last by writing its header (higher sequence number). Then the old page is no longer used.
 - A power cut never loses data: a half-written record fails its CRC and is ignored, a half-done copy leaves the old page active. The tests cut the power after every possible byte and check that each key keeps its old or new value.
-- `RamFlash` gives the same store in RAM (tests, or boards without a spare partition). Other backends (ESPHome preferences, EEPROM) only need a `FlashRegion` or a `Settings` implementation.
+- `hal::RamFlash` gives the same store in RAM (tests, or boards without a spare partition). Other backends (ESPHome preferences, EEPROM) only need a `hal::FlashRegion` or a `Settings` implementation.
 
 ## Chacon DIO
 

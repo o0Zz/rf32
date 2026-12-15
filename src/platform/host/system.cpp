@@ -1,4 +1,4 @@
-#include "rf32/core/platform.h"
+#include "rf32/hal/system.h"
 
 // Host build (tests): critical section on a mutex. Logger and timer: the null ones of core/platform.cpp.
 

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "rf32/core/result.h"
+#include "rf32/hal/flash.h"
 
 // Generic key / value settings (strings).
 // Used for the Somfy rolling codes, usable by the application for its own configuration.
@@ -42,18 +43,7 @@ public:
     Result setInt32(const char *key, int32_t value);
 };
 
-// Flash area made of two erase pages. NOR flash rules: erase sets every byte to 0xFF,
-// writes can only clear bits.
-class FlashRegion {
-public:
-    virtual ~FlashRegion() = default;
-    virtual size_t pageSize() const = 0;  // Bytes per page; the region holds 2 pages
-    virtual Result read(size_t address, void *data, size_t size) const = 0;
-    virtual Result write(size_t address, const void *data, size_t size) = 0;
-    virtual Result erasePage(uint8_t page) = 0;
-};
-
-// Settings stored as an append-only log on two flash pages:
+// Settings stored as an append-only log on two flash pages (hal::FlashRegion):
 //  - set() appends a record (key, value, CRC) after the last one: no erase, little wear.
 //  - When the active page is full, the current values are copied to the other page, and only
 //    then is that page marked active (header with a higher sequence number written last).
@@ -61,7 +51,7 @@ public:
 //    ignored, a half-done copy leaves the old page active.
 class FlashSettings : public Settings {
 public:
-    explicit FlashSettings(FlashRegion &flash) : flash_(flash) {}
+    explicit FlashSettings(hal::FlashRegion &flash) : flash_(flash) {}
 
     Result load() override;
     Result set(const char *key, const char *value) override;
@@ -94,35 +84,12 @@ private:
     Result writeRecord(uint8_t page, size_t offset, const char *key, const char *value, bool removed,
                        size_t &written);
 
-    FlashRegion &flash_;
+    hal::FlashRegion &flash_;
     bool loaded_{false};
     uint8_t page_{0};
     uint32_t sequence_{0};
     size_t end_{0};      // First free byte in the active page
     bool dirty_{false};  // Unreadable bytes after the last record: compact before writing
-};
-
-// RAM flash, for tests and boards without spare flash. Can simulate a power cut.
-class RamFlash : public FlashRegion {
-public:
-    static constexpr size_t kMaxPageSize = 4096;
-
-    explicit RamFlash(size_t pageSize = 1024);
-
-    size_t pageSize() const override { return pageSize_; }
-    Result read(size_t address, void *data, size_t size) const override;
-    Result write(size_t address, const void *data, size_t size) override;
-    Result erasePage(uint8_t page) override;
-
-    // The next `bytes` written bytes succeed, then writes and erases fail (power cut).
-    void cutPowerAfter(size_t bytes) { budget_ = bytes; limited_ = true; }
-    void restorePower() { limited_ = false; }
-
-private:
-    size_t pageSize_;
-    uint8_t data_[2 * kMaxPageSize];
-    size_t budget_{0};
-    bool limited_{false};
 };
 
 }  // namespace storage

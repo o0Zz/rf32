@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rf32/storage/settings.h"
+#include "rf32/hal/flash.h"
 
 #ifdef ESP_PLATFORM
 
@@ -9,9 +9,9 @@
 namespace rf32 {
 namespace esp32 {
 
-// Settings flash (storage::FlashRegion) on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
+// Settings flash (hal::FlashRegion) on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
 // partitions.csv:   rf32,  data, 0x40,  ,  0x2000
-class PartitionFlash : public storage::FlashRegion {
+class PartitionFlash : public hal::FlashRegion {
 public:
     explicit PartitionFlash(const char *label = "rf32") : label_(label) {}
 

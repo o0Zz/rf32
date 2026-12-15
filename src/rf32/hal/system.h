@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// System services used by the library: logger, timer, critical section. Implemented per target in
+// platform/<target>/system.cpp; this file only holds the interfaces and the null defaults.
+
 namespace rf32 {
 
 enum class LogLevel {

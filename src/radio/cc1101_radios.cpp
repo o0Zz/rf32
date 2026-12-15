@@ -1,6 +1,6 @@
 #include "rf32/radio/cc1101_radios.h"
 
-#include "rf32/core/platform.h"
+#include "rf32/hal/system.h"
 #include "rf32/protocols/protocol.h"
 
 namespace rf32 {
