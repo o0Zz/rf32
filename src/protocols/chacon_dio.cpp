@@ -110,7 +110,7 @@ bool ChaconDio::finish(Message &message) {
     message = Message();
     message.protocol = ProtocolId::ChaconDio;
     message.address = value >> 6;
-    message.group = (value >> 5) & 1u;
+    message.setGroup((value >> 5) & 1u);
     const bool on = (value >> 4) & 1u;
     message.command = on ? Command::On : Command::Off;
     message.rawCommand = on ? 1 : 0;

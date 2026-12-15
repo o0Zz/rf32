@@ -53,7 +53,7 @@ Message dio(uint32_t sender, uint8_t unit, bool on, bool group) {
     m.protocol = ProtocolId::ChaconDio;
     m.address = sender;
     m.unit = unit;
-    m.group = group;
+    m.setGroup(group);
     m.command = on ? Command::On : Command::Off;
     m.rawCommand = on ? 1 : 0;
     return m;
@@ -65,7 +65,7 @@ Message somfy(uint32_t address, Command command, uint8_t raw, uint16_t rollingCo
     m.address = address;
     m.command = command;
     m.rawCommand = raw;
-    m.rollingCode = rollingCode;
+    m.setRollingCode(rollingCode);
     return m;
 }
 

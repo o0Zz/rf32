@@ -103,7 +103,7 @@ private:
 }  // namespace
 
 bool sameContent(const Message &a, const Message &b) {
-    const uint8_t values = static_cast<uint8_t>(~field::kRssi);
+    const uint32_t values = ~field::kRssi;
     if (a.protocol != b.protocol || a.address != b.address || a.unit != b.unit || a.command != b.command ||
         a.rawCommand != b.rawCommand || a.group != b.group || a.rollingCode != b.rollingCode ||
         a.heaterMode != b.heaterMode || (a.fields & values) != (b.fields & values)) {
@@ -127,10 +127,10 @@ size_t toJson(const Message &m, char *out, size_t size) {
     if (m.command != Command::None) {
         w.add(",\"command\":\"%s\",\"raw\":%u", commandName(m.command), static_cast<unsigned>(m.rawCommand));
     }
-    if (m.protocol == ProtocolId::ChaconDio) {
+    if (m.has(field::kGroup)) {
         w.add(",\"group\":%s", m.group ? "true" : "false");
     }
-    if (m.protocol == ProtocolId::SomfyRts) {
+    if (m.has(field::kRollingCode)) {
         w.add(",\"rolling_code\":%u", static_cast<unsigned>(m.rollingCode));
     }
     if (m.command == Command::SetHeater) {

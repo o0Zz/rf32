@@ -214,7 +214,7 @@ bool SomfyRts::finish(Message &message) {
     message = Message();
     message.protocol = ProtocolId::SomfyRts;
     message.address = address;
-    message.rollingCode = rollingCode;
+    message.setRollingCode(rollingCode);
     message.rawCommand = button;
     message.command = commandForCode(kButtons, button);
     return true;

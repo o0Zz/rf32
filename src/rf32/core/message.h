@@ -39,14 +39,16 @@ enum class HeaterMode : uint8_t {
     Count
 };
 
-// Bits of Message::fields: which optional values are valid.
+// Bits of Message::fields: which optional values are valid (reported in the JSON).
 namespace field {
-constexpr uint8_t kTemperature = 1 << 0;  // Message::temperature (sensor or room temperature, Celsius)
-constexpr uint8_t kHumidity = 1 << 1;     // Message::humidity (%)
-constexpr uint8_t kRain = 1 << 2;         // Message::rainMm
-constexpr uint8_t kBattery = 1 << 3;      // Message::batteryLow
-constexpr uint8_t kSetpoint = 1 << 4;     // Message::setpoint (Celsius)
-constexpr uint8_t kRssi = 1 << 5;         // Message::rssiDbm
+constexpr uint32_t kTemperature = 1ul << 0;  // Message::temperature (sensor or room temperature, Celsius)
+constexpr uint32_t kHumidity = 1ul << 1;     // Message::humidity (%)
+constexpr uint32_t kRain = 1ul << 2;         // Message::rainMm
+constexpr uint32_t kBattery = 1ul << 3;      // Message::batteryLow
+constexpr uint32_t kSetpoint = 1ul << 4;     // Message::setpoint (Celsius)
+constexpr uint32_t kRssi = 1ul << 5;         // Message::rssiDbm
+constexpr uint32_t kGroup = 1ul << 6;        // Message::group
+constexpr uint32_t kRollingCode = 1ul << 7;  // Message::rollingCode
 }  // namespace field
 
 struct Message {
@@ -56,10 +58,10 @@ struct Message {
     Command command{Command::None};
     uint8_t rawCommand{0};    // Command code as sent on air
     bool group{false};        // Group command (Chacon DIO)
-    uint16_t rollingCode{0};  // Somfy RTS
+    uint16_t rollingCode{0};  // Somfy RTS (0 when sending: next code)
     HeaterMode heaterMode{HeaterMode::Off};
 
-    uint8_t fields{0};
+    uint32_t fields{0};
     float temperature{0.0f};
     float humidity{0.0f};
     float rainMm{0.0f};
@@ -69,13 +71,15 @@ struct Message {
 
     uint8_t repeat{0};  // Transmit only: number of frames, 0 = protocol default
 
-    bool has(uint8_t mask) const { return (fields & mask) == mask; }
+    bool has(uint32_t mask) const { return (fields & mask) == mask; }
     void setTemperature(float value) { temperature = value; fields |= field::kTemperature; }
     void setHumidity(float value) { humidity = value; fields |= field::kHumidity; }
     void setRain(float value) { rainMm = value; fields |= field::kRain; }
     void setBatteryLow(bool value) { batteryLow = value; fields |= field::kBattery; }
     void setSetpoint(float value) { setpoint = value; fields |= field::kSetpoint; }
     void setRssi(int16_t value) { rssiDbm = value; fields |= field::kRssi; }
+    void setGroup(bool value) { group = value; fields |= field::kGroup; }
+    void setRollingCode(uint16_t value) { rollingCode = value; fields |= field::kRollingCode; }
 };
 
 const char *protocolName(ProtocolId id);  // "somfy_rts", ...
