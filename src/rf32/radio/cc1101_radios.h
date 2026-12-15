@@ -1,29 +1,10 @@
 #pragma once
 
-#include "rf32/io/pulse_io.h"
 #include "rf32/radio/cc1101.h"
-#include "rf32/radio/radio.h"
+#include "rf32/radio/pulse_io_radio.h"
 
 namespace rf32 {
 namespace radio {
-
-// Pulse radio whose data pins go through a PulseIo: capture with pulse merging, bit-banged TX.
-class PulseIoRadio : public PulseRadio {
-public:
-    bool readPulse(Pulse &pulse) override { return merger_.next(io_, pulse); }
-
-protected:
-    explicit PulseIoRadio(io::PulseIo &io) : io_(io) {}
-
-    // Plays the protocol's pulses on the TX pin. Capture is stopped during the transmission.
-    void play(const protocols::PulseProtocol &protocol, const Message &message);
-    void startCapture();
-
-    io::PulseIo &io_;
-
-private:
-    io::PulseMerger merger_;
-};
 
 // CC1101 as an OOK pulse radio (433 MHz remotes and sensors), asynchronous serial mode:
 // GDO0 = TX data from the MCU, GDO2 = RX data to the MCU, both through `io`.
@@ -59,16 +40,6 @@ public:
 private:
     Cc1101 &chip_;
     bool ready_{false};
-};
-
-// Plain 433 MHz modules without SPI (FS1000A transmitter, RXB6 / SRX882 receiver):
-// fixed frequency, only the data pins.
-class GpioPulseRadio : public PulseIoRadio {
-public:
-    explicit GpioPulseRadio(io::PulseIo &io) : PulseIoRadio(io) {}
-
-    Result begin() override;
-    Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
 };
 
 }  // namespace radio

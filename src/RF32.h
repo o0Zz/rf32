@@ -17,6 +17,7 @@
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101.h"
 #include "rf32/radio/cc1101_radios.h"
+#include "rf32/radio/pulse_io_radio.h"
 #include "rf32/storage/esp_partition_flash.h"
 #include "rf32/storage/settings.h"
 #include "rf32/transport/spi_transport_arduino.h"

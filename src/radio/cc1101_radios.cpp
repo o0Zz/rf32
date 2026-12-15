@@ -6,20 +6,6 @@
 namespace rf32 {
 namespace radio {
 
-// --- PulseIoRadio ---
-
-void PulseIoRadio::play(const protocols::PulseProtocol &protocol, const Message &message) {
-    io_.setCapture(false);  // Most receivers also hear our own transmitter
-    io::BitBangSink sink(io_);
-    protocol.encode(message, sink);
-    sink.finish();
-}
-
-void PulseIoRadio::startCapture() {
-    merger_.clear();
-    io_.setCapture(true);
-}
-
 // --- Cc1101PulseRadio ---
 
 Cc1101PulseRadio::Cc1101PulseRadio(Cc1101 &chip, io::PulseIo &io, uint32_t rxFrequencyHz,
@@ -98,22 +84,6 @@ Result Cc1101PacketRadio::send(const uint8_t *data, size_t size) {
 
 Result Cc1101PacketRadio::receive(Packet &packet) {
     return ready_ ? chip_.receive(packet) : kInvalidState;
-}
-
-// --- GpioPulseRadio ---
-
-Result GpioPulseRadio::begin() {
-    const Result ret = io_.begin();
-    if (ret == kSuccess) {
-        startCapture();
-    }
-    return ret;
-}
-
-Result GpioPulseRadio::transmit(const protocols::PulseProtocol &protocol, const Message &message) {
-    play(protocol, message);
-    startCapture();
-    return kSuccess;
 }
 
 }  // namespace radio
