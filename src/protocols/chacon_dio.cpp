@@ -86,7 +86,7 @@ bool ChaconDio::decode(const Pulse &pulse, Message &message) {
             }
             if (count_ < kPhysicalBits) {
                 if (bit) {
-                    bits_[count_ / 32] |= 1u << (31 - (count_ % 32));
+                    bits_[count_ / 32] |= UINT32_C(1) << (31 - (count_ % 32));
                 }
                 ++count_;
                 state_ = State::High;
@@ -126,7 +126,7 @@ bool ChaconDio::finish(Message &message) {
 }
 
 Result ChaconDio::validate(const Message &message) const {
-    if (message.address >= (1u << 26) || message.unit > 15) {
+    if (message.address >= (UINT32_C(1) << 26) || message.unit > 15) {
         return kInvalidParameters;
     }
     if (message.command != Command::On && message.command != Command::Off) {
