@@ -54,6 +54,18 @@ uint32_t time_elapsed_ms(uint32_t start_ms);
 void time_delay_ms(uint32_t ms);
 void time_delay_us(uint32_t us);
 
+// Short critical section (a few memory copies): safe between tasks on every platform.
+void critical_enter();
+void critical_exit();
+
+class CriticalSection {
+public:
+    CriticalSection() { critical_enter(); }
+    ~CriticalSection() { critical_exit(); }
+    CriticalSection(const CriticalSection &) = delete;
+    CriticalSection &operator=(const CriticalSection &) = delete;
+};
+
 void log_buffer(const uint8_t *buffer, size_t size);
 void log_write(LogLevel level, const char *format, ...);
 

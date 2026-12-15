@@ -13,6 +13,7 @@ constexpr size_t Hub::kMaxProtocols;
 constexpr size_t Hub::kMaxListeners;
 constexpr uint32_t Hub::kDefaultRepeatFilterMs;
 constexpr size_t Hub::kRecentMessages;
+constexpr size_t Hub::kTxQueueSize;
 
 Result Hub::add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio) {
     if (supports(protocol.id())) {
@@ -132,7 +133,38 @@ Result Hub::begin() {
     return first;
 }
 
+Result Hub::queue(const Message &message) {
+    if (!supports(message.protocol)) {
+        return kNotSupported;
+    }
+    CriticalSection lock;
+    if (txCount_ >= kTxQueueSize) {
+        return kFull;
+    }
+    txQueue_[(txHead_ + txCount_) % kTxQueueSize] = message;
+    ++txCount_;
+    return kSuccess;
+}
+
 size_t Hub::poll() {
+    // Queued transmissions first
+    while (true) {
+        Message pending;
+        {
+            CriticalSection lock;
+            if (txCount_ == 0) {
+                break;
+            }
+            pending = txQueue_[txHead_];
+            txHead_ = static_cast<uint8_t>((txHead_ + 1) % kTxQueueSize);
+            --txCount_;
+        }
+        const Result ret = send(pending);
+        if (ret != kSuccess) {
+            RF32_LOG_ERROR("Queued %s message not sent (%d)", protocolName(pending.protocol), ret);
+        }
+    }
+
     size_t reported = 0;
     Message message;
 

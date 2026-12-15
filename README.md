@@ -38,7 +38,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
-- **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit.
+- **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
 
 ### Message
@@ -67,7 +67,7 @@ struct Message {
 {"protocol":"digoo_r8h","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
 ```
 
-`fromJson(text, message)` reads the same keys back, so a command received on MQTT goes straight to `hub.send()`:
+`fromJson(text, message)` reads the same keys back, so a command received on MQTT goes straight to `hub.queue()` (MQTT callbacks run in their own task):
 ```json
 {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 {"protocol":"chacon_dio","address":"0xC33C12","unit":3,"command":"on"}

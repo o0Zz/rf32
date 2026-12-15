@@ -19,17 +19,24 @@ public:
 
 using MessageCallback = void (*)(const Message &message, void *context);
 
+#ifndef RF32_TX_QUEUE_SIZE
+#define RF32_TX_QUEUE_SIZE 4
+#endif
+
 // Central object, like an RFXCOM box: protocols are registered on radios, then
 //  - poll() decodes what the radios hear and reports Message objects to the listeners,
 //  - send() encodes a Message with its protocol and transmits it on the right radio.
 //
 // No dynamic allocation, no task: call poll() from the application loop (every 10-20 ms).
+// Threads: everything runs in the thread that calls poll(), except queue(), which any task may call
+// (e.g. an MQTT callback).
 class Hub {
 public:
     static constexpr size_t kMaxProtocols = 16;
     static constexpr size_t kMaxListeners = 8;
     static constexpr uint32_t kDefaultRepeatFilterMs = 600;
     static constexpr size_t kRecentMessages = 8;  // Messages remembered by the repeat filter
+    static constexpr size_t kTxQueueSize = RF32_TX_QUEUE_SIZE;
 
     // Registers a protocol on a radio. One protocol per id.
     Result add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio);
@@ -51,8 +58,12 @@ public:
     size_t poll();
 
     // Encodes and transmits. kNotSupported when no registered protocol has this id.
-    // Blocks for the transmission time (up to ~1 s for Somfy RTS).
+    // Blocks for the transmission time (up to ~1 s for Somfy RTS). Same thread as poll().
     Result send(const Message &message);
+
+    // Thread-safe: stores the message, the next poll() sends it. kFull when kTxQueueSize messages
+    // are already waiting, kNotSupported for an unregistered protocol. Send errors are logged.
+    Result queue(const Message &message);
 
     bool supports(ProtocolId id) const;
 
@@ -89,6 +100,9 @@ private:
     uint32_t repeatFilterMs_{kDefaultRepeatFilterMs};
     Recent recent_[kRecentMessages]{};
     uint8_t recentNext_{0};
+    Message txQueue_[kTxQueueSize]{};
+    uint8_t txHead_{0};   // Next message to send
+    uint8_t txCount_{0};  // Messages waiting
 };
 
 }  // namespace rf32

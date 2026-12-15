@@ -1,6 +1,7 @@
 // Hub: registration, send -> radio, radio -> listeners, repeat filter, devices.
 
 #include <deque>
+#include <thread>
 
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
@@ -118,12 +119,61 @@ void runHubTests() {
               "hub dio", "content");
     }
 
+    // Queue: sent by the next poll()
+    Message queued;
+    queued.protocol = ProtocolId::ChaconDio;
+    queued.address = 0x111111;
+    queued.unit = 1;
+    queued.command = Command::Off;
+    const int before = ook.transmissions;
+    check(hub.queue(queued) == kSuccess && ook.transmissions == before, "hub queue", "not sent yet");
+    for (size_t i = 1; i < Hub::kTxQueueSize; ++i) {
+        queued.unit = static_cast<uint8_t>(i + 1);
+        hub.queue(queued);
+    }
+    check(hub.queue(queued) == kFull, "hub queue", "full");
+    Message unsupported;
+    unsupported.protocol = ProtocolId::Seamaid;
+    check(hub.queue(unsupported) == kNotSupported, "hub queue", "unregistered protocol");
+    collector.messages.clear();
+    check(hub.poll() == Hub::kTxQueueSize && ook.transmissions == before + static_cast<int>(Hub::kTxQueueSize),
+          "hub queue", "sent in order by poll");
+    check(collector.messages.size() == Hub::kTxQueueSize && collector.messages[0].unit == 1 &&
+              collector.messages.back().unit == Hub::kTxQueueSize,
+          "hub queue", "order");
+    check(hub.queue(queued) == kSuccess, "hub queue", "room again");
+    hub.poll();
+
+    // Another task queues while the loop polls
+    const int start = ook.transmissions;
+    std::thread producer([&hub]() {
+        Message m;
+        m.protocol = ProtocolId::ChaconDio;
+        m.address = 0x222222;
+        m.command = Command::On;
+        for (int i = 0; i < 200; ++i) {
+            m.unit = static_cast<uint8_t>(i % 16);
+            while (hub.queue(m) == kFull) {
+                std::this_thread::yield();
+            }
+        }
+    });
+    while (ook.transmissions - start < 200) {
+        hub.poll();
+    }
+    producer.join();
+    while (!ook.queue.empty()) {
+        hub.poll();  // Drain the pulses heard back
+    }
+    check(ook.transmissions - start == 200, "hub queue", "200 messages from another thread");
+
     // Somfy: rolling code increments and is saved
     storage::RamFlash flash;
     storage::FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
     devices::SomfyRemote gate(hub, 0x1A2B3C);
-    check(gate.up() == kInvalidState && ook.transmissions == 1, "hub somfy", "no settings: not sent");
+    const int sentBefore = ook.transmissions;
+    check(gate.up() == kInvalidState && ook.transmissions == sentBefore, "hub somfy", "no settings: not sent");
     somfy.setSettings(settings);
     check(somfy.setNextRollingCode(0x1A2B3C, 100) == kSuccess, "hub somfy", "take over a remote");
     check(gate.up() == kSuccess && gate.down() == kSuccess, "hub somfy", "send");
