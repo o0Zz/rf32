@@ -18,13 +18,7 @@ Result SauterHeater::setState(const HeaterSettings &settings) {
     if (settings.mode >= HeaterMode::Count) {
         return kInvalidParameters;
     }
-    float target = settings.temperature;
-    if (target < protocols::Sauter::kMinTemperature) {
-        target = protocols::Sauter::kMinTemperature;
-    } else if (target > protocols::Sauter::kMaxTemperature) {
-        target = protocols::Sauter::kMaxTemperature;
-    }
-    target = static_cast<float>(static_cast<int>(target * 2.0f + 0.5f)) / 2.0f;  // 0.5 C steps
+    const float target = protocols::Sauter::quantize(settings.temperature);
 
     Message message;
     message.protocol = ProtocolId::Sauter;

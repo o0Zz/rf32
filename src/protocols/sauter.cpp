@@ -132,15 +132,19 @@ bool byteToMode(uint8_t value, HeaterMode &mode) {
 }
 
 uint8_t temperatureToByte(float temperature) {
-    if (temperature < Sauter::kMinTemperature) {
-        temperature = Sauter::kMinTemperature;
-    } else if (temperature > Sauter::kMaxTemperature) {
-        temperature = Sauter::kMaxTemperature;
-    }
-    return static_cast<uint8_t>((temperature - kTemperatureOffset) * 2.0f + 0.5f);  // 0.5 C steps
+    return static_cast<uint8_t>((Sauter::quantize(temperature) - kTemperatureOffset) * 2.0f + 0.5f);
 }
 
 }  // namespace
+
+float Sauter::quantize(float temperature) {
+    if (temperature < kMinTemperature) {
+        temperature = kMinTemperature;
+    } else if (temperature > kMaxTemperature) {
+        temperature = kMaxTemperature;
+    }
+    return static_cast<float>(static_cast<int>(temperature * 2.0f + 0.5f)) / 2.0f;
+}
 
 constexpr size_t Sauter::kFrameSize;
 constexpr float Sauter::kMinTemperature;

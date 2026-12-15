@@ -35,6 +35,8 @@ public:
     uint32_t repeatGapMs() const override { return 50; }
 
     // Raw frame codec
+    // Target temperature as the heater stores it: clamped to 12..30 C, 0.5 C steps.
+    static float quantize(float temperature);
     static uint8_t checksum(const uint8_t *data, size_t size);
     static void encodeFrame(const Frame &frame, uint8_t out[kFrameSize]);
     static Result decodeFrame(const uint8_t *data, size_t size, Frame &frame);
