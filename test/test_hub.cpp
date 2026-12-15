@@ -6,7 +6,8 @@
 #include "rf32/hub.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
-#include "rf32/protocols/sensors.h"
+#include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "test_common.h"
 

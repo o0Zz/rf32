@@ -19,5 +19,10 @@ inline void sendPulseDistance(PulseSink &sink, uint64_t value, uint8_t bits, uin
     }
 }
 
+// Temperature in tenths of a degree, rounded half away from zero.
+inline int16_t roundTenths(float value) {
+    return static_cast<int16_t>(value >= 0 ? value * 10.0f + 0.5f : value * 10.0f - 0.5f);
+}
+
 }  // namespace protocols
 }  // namespace rf32
