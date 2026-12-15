@@ -37,7 +37,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           +----------------------+---------------------------+
                                  |
    platform/esp32    esp32::PulseIo, esp32::SpiTransport, esp32::PartitionFlash, logger / timer
-   platform/arduino  arduino::PulseIo, arduino::SpiTransport, logger / timer
+   platform/arduino  arduino::PulseIo, arduino::SpiTransport, arduino::EepromFlash, logger / timer
    platform/host     tests on a PC
 ```
 
@@ -220,11 +220,33 @@ void loop() {
 
 `storage::Settings` is a key / value store with string values: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
 
-`FlashSettings` stores it on two flash pages (`esp32::PartitionFlash`: an 8 KB data partition):
+`FlashSettings` stores it on two flash pages, any `hal::FlashRegion`:
+
+| Backend | Where | Size |
+|---|---|---|
+| `esp32::PartitionFlash` | ESP32 data partition, ESP-IDF **and Arduino on ESP32** (the Arduino core is built on ESP-IDF; put a `partitions.csv` next to the sketch) | 2 x 4 KB |
+| `arduino::EepromFlash` | EEPROM library of the core: AVR, megaAVR, ESP8266, ESP32, RP2040 (arduino-pico), STM32, Renesas | 2 x 512 bytes by default (whole Uno EEPROM) |
+| `hal::RamFlash` | RAM, lost on reset (tests) | up to 2 x 4 KB |
+
+`platform/esp32/` is the chip, `platform/arduino/` the framework: Arduino on ESP32 can use both.
+
+```cpp
+arduino::EepromFlash eeprom;               // EEPROM bytes 0..1023
+storage::FlashSettings settings(eeprom);
+protocols::SomfyRts somfy(&settings);
+
+void setup() {
+    eeprom.begin();                        // EEPROM.begin(size) on ESP8266 / ESP32 / RP2040
+    settings.load();
+}
+```
+
+How it works:
 - Each `set()` appends a record (key, value, CRC-16) after the previous one: no erase, so little wear. Writing an unchanged value writes nothing.
 - When the page is full, the current values are copied to the other page with the new value, and that page is committed last by writing its header (higher sequence number). Then the old page is no longer used.
 - A power cut never loses data: a half-written record fails its CRC and is ignored, a half-done copy leaves the old page active. The tests cut the power after every possible byte and check that each key keeps its old or new value.
-- `hal::RamFlash` gives the same store in RAM (tests, or boards without a spare partition). Other backends (ESPHome preferences, EEPROM) only need a `hal::FlashRegion` or a `Settings` implementation.
+- On EEPROM, `hal::ByteMemoryFlash` applies the flash rules (erase = 0xFF, a write only clears bits) so the power-cut safety is the same, and only writes the bytes that change. A Uno EEPROM (100 000 writes per byte) holds about twenty rolling codes; with the log spread over 1 KB, that is far more presses than a remote ever gets.
+- Other backends (ESPHome preferences, another EEPROM) only need a `hal::FlashRegion`, a `hal::ByteMemoryFlash` (byte read / write) or a `Settings` implementation.
 
 ## Chacon DIO
 

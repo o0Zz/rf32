@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <string>
+#include <vector>
 
 #include "rf32/storage/settings.h"
 #include "test_common.h"
@@ -129,12 +130,67 @@ void testPowerCuts() {
     }
 }
 
+// EEPROM-like memory: any byte value can be written, every byte write is counted (wear).
+class FakeEeprom : public hal::ByteMemoryFlash {
+public:
+    explicit FakeEeprom(size_t pageSize) : ByteMemoryFlash(pageSize), bytes(2 * pageSize, 0x00) {}
+
+    std::vector<uint8_t> bytes;  // A new EEPROM is not 0xFF everywhere
+    size_t byteWrites{0};
+    size_t commits{0};
+
+protected:
+    uint8_t readByte(size_t address) const override { return bytes[address]; }
+    void writeByte(size_t address, uint8_t value) override {
+        bytes[address] = value;
+        ++byteWrites;
+    }
+    Result commit() override {
+        ++commits;
+        return kSuccess;
+    }
+};
+
+void testByteMemoryFlash() {
+    FakeEeprom eeprom(128);
+    uint8_t data[2] = {0x0F, 0xF0};
+    check(eeprom.erasePage(0) == kSuccess && eeprom.bytes[0] == 0xFF && eeprom.bytes[127] == 0xFF &&
+              eeprom.bytes[128] == 0x00,
+          "eeprom flash", "erase one page");
+    eeprom.write(0, data, 2);
+    uint8_t second = 0x3C;
+    eeprom.write(0, &second, 1);
+    check(eeprom.bytes[0] == (0x0F & 0x3C) && eeprom.bytes[1] == 0xF0, "eeprom flash", "writes only clear bits");
+    const size_t before = eeprom.byteWrites;
+    uint8_t same = 0xFF;
+    eeprom.write(1, &same, 1);
+    eeprom.erasePage(1);
+    eeprom.erasePage(1);
+    check(eeprom.byteWrites == before + 128, "eeprom flash", "unchanged bytes not written");
+    check(eeprom.write(250, data, 8) == kInvalidParameters && eeprom.erasePage(2) == kInvalidParameters,
+          "eeprom flash", "bounds");
+
+    // FlashSettings on it: values, reload, many updates
+    FakeEeprom memory(256);
+    FlashSettings settings(memory);
+    check(settings.load() == kSuccess && settings.set("name", "pool") == kSuccess, "eeprom settings", "set");
+    for (int i = 0; i < 300; ++i) {
+        settings.setInt32("rts_1A2B3C", i);
+    }
+    FlashSettings reloaded(memory);
+    reloaded.load();
+    check(reloaded.getInt32("rts_1A2B3C") == 299 && value(reloaded, "name") == "pool", "eeprom settings",
+          "values after reload");
+    check(memory.commits > 0, "eeprom settings", "commit called");
+}
+
 }  // namespace
 
 void runSettingsTests() {
     testBasics();
     testCompaction();
     testPowerCuts();
+    testByteMemoryFlash();
 }
 
 }  // namespace test
