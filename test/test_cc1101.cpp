@@ -3,7 +3,9 @@
 #include <vector>
 
 #include "rf32/radio/cc1101.h"
+#include "rf32/protocols/sauter.h"
 #include "rf32/radio/cc1101_config.h"
+#include "rf32/radio/cc1101_radios.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -43,6 +45,15 @@ public:
             ++txPackets;
         } else if (address == 0x3E && !read) {
             paTable.assign(buffer + 1, buffer + size);
+        } else if (address < sizeof(registers)) {
+            for (size_t i = 1; i < size && address + i - 1 < sizeof(registers); ++i) {
+                uint8_t &reg = registers[address + i - 1];
+                if (read) {
+                    buffer[i] = reg;
+                } else {
+                    reg = buffer[i];
+                }
+            }
         }
         return kSuccess;
     }
@@ -65,6 +76,7 @@ public:
     int rxFlushes{0};
     int txPackets{0};
     std::vector<uint8_t> paTable;
+    uint8_t registers[radio::kCc1101ConfigRegisterCount]{};
 
 private:
     void strobe(uint8_t command) {
@@ -165,8 +177,30 @@ void testConfigs() {
     check(radio::cc1101ConfigFor(ProtocolId::SomfyRts) == nullptr, "cc1101 configs", "no packet config for OOK");
 }
 
+// The packet radio tunes to protocol.frequencyHz(), not to the FREQ registers of the set.
+void testPacketRadioFrequency() {
+    FakeCc1101 spi;
+    radio::Cc1101 chip(spi);
+    radio::Cc1101PacketRadio packetRadio(chip);
+    protocols::Sauter sauter;
+    check(packetRadio.begin(sauter) == kSuccess && spi.state == kRx, "cc1101 packet radio", "listening");
+    bool same = true;
+    for (size_t i = 0; i < radio::kCc1101ConfigRegisterCount; ++i) {
+        same = same && spi.registers[i] == radio::kCc1101Sauter868.registers[i];
+    }
+    check(same, "cc1101 packet radio", "sauter: same registers as the original remote");
+
+    class Sauter869 : public protocols::Sauter {
+        uint32_t frequencyHz() const override { return 869000000; }
+    } other;
+    check(packetRadio.begin(other) == kSuccess && spi.registers[0x0D] == 0x21 && spi.registers[0x0E] == 0x6C &&
+              spi.registers[0x0F] == 0x4E,
+          "cc1101 packet radio", "frequency from the protocol");
+}
+
 void runCc1101Tests() {
     testConfigs();
+    testPacketRadioFrequency();
     testReceive();
     testSendKeepsPendingPacket();
     testWakeUpRestoresPaTable();

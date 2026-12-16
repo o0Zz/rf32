@@ -72,6 +72,9 @@ Result Cc1101PacketRadio::begin(const protocols::PacketProtocol &protocol) {
     }
     Result ret = chip_.init(*config);
     if (ret == kSuccess) {
+        ret = chip_.setFrequency(protocol.frequencyHz());
+    }
+    if (ret == kSuccess) {
         ret = chip_.startReceive();
     }
     ready_ = ret == kSuccess;

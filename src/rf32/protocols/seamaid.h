@@ -35,6 +35,7 @@ public:
     static Message message(SeamaidCode code, uint16_t address = kDefaultAddress);
 
     ProtocolId id() const override { return ProtocolId::Seamaid; }
+    uint32_t frequencyHz() const override { return kFrequency433_92; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;
     Result validate(const Message &message) const override;

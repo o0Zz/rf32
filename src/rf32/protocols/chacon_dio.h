@@ -21,6 +21,7 @@ public:
     static Message groupMessage(uint32_t senderId, bool on);  // All units of the sender
 
     ProtocolId id() const override { return ProtocolId::ChaconDio; }
+    uint32_t frequencyHz() const override { return kFrequency433_92; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;
     Result validate(const Message &message) const override;

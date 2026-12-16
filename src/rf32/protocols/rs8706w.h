@@ -16,6 +16,7 @@ public:
 
     Rs8706w();
     ProtocolId id() const override { return ProtocolId::Rs8706w; }
+    uint32_t frequencyHz() const override { return kFrequency433_92; }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;  // Sensor emulation, for tests
 

@@ -18,6 +18,7 @@ namespace protocols {
 
 constexpr uint32_t kFrequency433_92 = 433920000;
 constexpr uint32_t kFrequency433_42 = 433420000;
+constexpr uint32_t kFrequency868_25 = 868252259;  // Exact CC1101 setting of the original Sauter remote
 
 // Generic command <-> protocol code, one table per protocol used in both directions.
 struct CommandCode {
@@ -56,6 +57,9 @@ public:
     virtual ProtocolId id() const = 0;
     const char *name() const { return protocolName(id()); }
 
+    // Carrier frequency: the radio tunes to it. Every protocol states its own.
+    virtual uint32_t frequencyHz() const = 0;
+
     // Called by Hub::send() after validation, just before encoding: fills what the protocol keeps
     // between transmissions (Somfy rolling code). An error cancels the transmission.
     virtual Result prepare(Message &message) {
@@ -71,9 +75,6 @@ public:
 // OOK / ASK protocol (433 MHz remotes and sensors).
 class PulseProtocol : public Protocol {
 public:
-    // Transmit frequency.
-    virtual uint32_t frequencyHz() const { return kFrequency433_92; }
-
     // --- Receive ---
     // Each captured pulse is given to every registered protocol, in order. Returns true when
     // `message` holds a complete decoded message.

@@ -17,6 +17,7 @@ public:
 
     DigooR8h();
     ProtocolId id() const override { return ProtocolId::DigooR8h; }
+    uint32_t frequencyHz() const override { return kFrequency433_92; }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;  // Sensor emulation, for tests
 

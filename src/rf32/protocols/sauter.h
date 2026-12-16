@@ -32,6 +32,7 @@ public:
     static Message message(uint32_t remoteId, HeaterMode mode, float temperature = 19.0f);
 
     ProtocolId id() const override { return ProtocolId::Sauter; }
+    uint32_t frequencyHz() const override { return kFrequency868_25; }
     Result decode(const uint8_t *data, size_t size, Message &message) const override;
     Result encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const override;
     uint8_t defaultRepeat() const override { return 3; }
