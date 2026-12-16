@@ -169,7 +169,7 @@ void runHubTests() {
 
     // Somfy: rolling code increments and is saved
     hal::RamFlash flash;
-    storage::FlashSettings settings(flash);
+    FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
     devices::SomfyRemote gate(hub, 0x1A2B3C);
     const int sentBefore = ook.transmissions;

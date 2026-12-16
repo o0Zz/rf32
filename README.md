@@ -114,7 +114,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/settings.h"
+#include "rf32/core/settings.h"
 
 using namespace rf32;
 
@@ -126,7 +126,7 @@ static esp32::PulseIo pins433(/*gdo0=*/6, /*gdo2=*/7);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
 
 static esp32::PartitionFlash settingsFlash("rf32");  // partition in partitions.csv
-static storage::FlashSettings settings(settingsFlash);
+static FlashSettings settings(settingsFlash);
 
 static protocols::Sauter sauter;
 static protocols::SomfyRts somfy(&settings);  // rolling codes kept in the settings
@@ -218,7 +218,7 @@ void loop() {
 
 ## Settings
 
-`storage::Settings` is a key / value store with string values: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
+`Settings` is a key / value store with string values: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
 
 `FlashSettings` stores it on two flash pages, any `hal::FlashRegion`:
 
@@ -232,7 +232,7 @@ void loop() {
 
 ```cpp
 arduino::EepromFlash eeprom;               // EEPROM bytes 0..1023
-storage::FlashSettings settings(eeprom);
+FlashSettings settings(eeprom);
 protocols::SomfyRts somfy(&settings);
 
 void setup() {

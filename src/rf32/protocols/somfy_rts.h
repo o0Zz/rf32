@@ -1,7 +1,7 @@
 #pragma once
 
 #include "rf32/protocols/protocol.h"
-#include "rf32/storage/settings.h"
+#include "rf32/core/settings.h"
 
 namespace rf32 {
 namespace protocols {
@@ -36,8 +36,8 @@ enum class SomfyButton : uint8_t {
 // and the counter moves past it.
 class SomfyRts : public PulseProtocol {
 public:
-    explicit SomfyRts(storage::Settings *settings = nullptr) : settings_(settings) {}
-    void setSettings(storage::Settings &settings) { settings_ = &settings; }
+    explicit SomfyRts(Settings *settings = nullptr) : settings_(settings) {}
+    void setSettings(Settings &settings) { settings_ = &settings; }
 
     // Next code sent for this address (1 for a new remote). Set it to take over an existing remote.
     uint16_t nextRollingCode(uint32_t address) const;
@@ -68,7 +68,7 @@ private:
     void addHalf(bool level);
     bool finish(Message &message);
 
-    storage::Settings *settings_;
+    Settings *settings_;
     State state_{State::WaitSync};
     uint8_t syncCount_{0};
     bool skipLow_{false};      // The low half after the software sync is not data

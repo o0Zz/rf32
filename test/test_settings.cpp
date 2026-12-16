@@ -5,11 +5,11 @@
 #include <string>
 #include <vector>
 
-#include "rf32/storage/settings.h"
+#include "rf32/core/settings.h"
 #include "test_common.h"
 
 using namespace rf32;
-using rf32::storage::FlashSettings;
+using rf32::FlashSettings;
 using rf32::hal::RamFlash;
 
 namespace test {
@@ -17,7 +17,7 @@ namespace test {
 namespace {
 
 std::string value(const FlashSettings &settings, const char *key) {
-    char out[storage::Settings::kMaxValueLength + 1];
+    char out[Settings::kMaxValueLength + 1];
     return settings.get(key, out, sizeof(out)) == kSuccess ? std::string(out) : std::string("<none>");
 }
 

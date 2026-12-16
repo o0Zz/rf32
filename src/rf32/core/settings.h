@@ -10,7 +10,6 @@
 // Used for the Somfy rolling codes, usable by the application for its own configuration.
 
 namespace rf32 {
-namespace storage {
 
 class Settings {
 public:
@@ -92,5 +91,4 @@ private:
     bool dirty_{false};  // Unreadable bytes after the last record: compact before writing
 };
 
-}  // namespace storage
 }  // namespace rf32

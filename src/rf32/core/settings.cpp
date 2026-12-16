@@ -1,4 +1,4 @@
-#include "rf32/storage/settings.h"
+#include "rf32/core/settings.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,7 +14,6 @@
 // The active page is the one with a valid header and the highest sequence number.
 
 namespace rf32 {
-namespace storage {
 
 namespace {
 
@@ -412,5 +411,4 @@ Result FlashSettings::forEach(Visitor visitor, void *context) const {
     return kSuccess;
 }
 
-}  // namespace storage
 }  // namespace rf32

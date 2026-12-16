@@ -24,6 +24,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "rf32/core/settings.h"
 #include "rf32/devices/devices.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
@@ -36,7 +37,6 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/storage/settings.h"
 
 using namespace rf32;
 
@@ -45,7 +45,7 @@ static const char *TAG = "rf32-example";
 static Hub hub;
 // Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
 static esp32::PartitionFlash settingsFlash("rf32");
-static storage::FlashSettings settings(settingsFlash);
+static FlashSettings settings(settingsFlash);
 
 #if CONFIG_RF32_RADIO_868
 static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
