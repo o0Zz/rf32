@@ -32,33 +32,32 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
    Cc1101PulseRadio (CC1101 async OOK)                    Cc1101PacketRadio
    GpioPulseRadio  (FS1000A / RXB6 modules)                      |
           |                                                      |
-   hal::PulseIo (TX pin, RX edge interrupt)                radio::Cc1101 (chip driver)
-          |                                               hal::SpiTransport
-          +----------------------+---------------------------+
-                                 |
-   platform/esp32    esp32::PulseIo, esp32::SpiTransport, esp32::PartitionFlash, logger / timer
-   platform/arduino  arduino::PulseIo, arduino::SpiTransport, arduino::EepromFlash, logger / timer
-   platform/host     tests on a PC
+   PulseIo (TX pin, RX edge interrupt)                    radio::Cc1101 (chip driver)
+          |                                                      |
+          |                                               SpiTransport
+          +--------------------------+---------------------------+
+                                     |
+                                 platform/
+   esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::PartitionFlash
+   arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::EepromFlash
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **HAL** (`hal/`): the hardware interfaces the library needs, and nothing else. `hal/spi.h` (`hal::SpiTransport`), `hal/pulse_io.h` (`hal::PulseIo`, TX pin + RX edges), `hal/edge_capture.h` (portable ISR ring), `hal/flash.h` (`hal::FlashRegion`, `hal::RamFlash`), `hal/system.h` (logger, timer, critical section).
-- **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing the `hal/` interfaces.
+- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section). Each sub-folder implements them: `esp32/` (ESP-IDF) and `arduino/`. A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Sending**: each protocol builds its own messages, e.g. `hub.send(SomfyRts::message(address, SomfyButton::Up))`. A `Message` filled by hand or by `fromJson()` (MQTT) does the same.
 
 ### Source layout
 
-Each `.cpp` sits next to its header. Includes keep the `rf32/` prefix (`"rf32/hal/spi.h"`), so they never clash with system headers such as Arduino's `SPI.h`.
+Each `.cpp` sits next to its header. Includes keep the `rf32/` prefix (`"rf32/platform/spi.h"`), so they never clash with system headers such as Arduino's `SPI.h`.
 ```
 src/RF32.h              Arduino entry point: includes everything
 src/rf32/hub.*          registers protocols on radios, send / poll / queue
 src/rf32/core/          Message, JSON, Settings, Pulse, Result
 src/rf32/protocols/     one file pair per protocol
 src/rf32/radio/         CC1101 driver, pulse and packet radios
-src/rf32/hal/           hardware interfaces
-src/rf32/platform/      their implementations: esp32/, arduino/, host/
+src/rf32/platform/      hardware interfaces, implemented in esp32/ and arduino/
 ```
 
 ### Message
@@ -231,13 +230,12 @@ void loop() {
 
 `Settings` is a key / value store with string values: `set(key, value)`, `get(key, buffer, size)`, `getInt32()`, `setInt32()`, `remove()`, `clear()`, `forEach()`. Keys up to 31 characters, values up to 127. The library uses it for the Somfy rolling codes; the application can store its own configuration in it (MQTT broker, device names, ...).
 
-`FlashSettings` stores it on two flash pages, any `hal::FlashRegion`:
+`FlashSettings` stores it on two flash pages, any `FlashRegion`:
 
 | Backend | Where | Size |
 |---|---|---|
 | `esp32::PartitionFlash` | ESP32 data partition, ESP-IDF **and Arduino on ESP32** (the Arduino core is built on ESP-IDF; put a `partitions.csv` next to the sketch) | 2 x 4 KB |
 | `arduino::EepromFlash` | EEPROM library of the core: AVR, megaAVR, ESP8266, ESP32, RP2040 (arduino-pico), STM32, Renesas | 2 x 512 bytes by default (whole Uno EEPROM) |
-| `hal::RamFlash` | RAM, lost on reset (tests) | up to 2 x 4 KB |
 
 `platform/esp32/` is the chip, `platform/arduino/` the framework: Arduino on ESP32 can use both.
 
@@ -256,8 +254,8 @@ How it works:
 - Each `set()` appends a record (key, value, CRC-16) after the previous one: no erase, so little wear. Writing an unchanged value writes nothing.
 - When the page is full, the current values are copied to the other page with the new value, and that page is committed last by writing its header (higher sequence number). Then the old page is no longer used.
 - A power cut never loses data: a half-written record fails its CRC and is ignored, a half-done copy leaves the old page active. The tests cut the power after every possible byte and check that each key keeps its old or new value.
-- On EEPROM, `hal::ByteMemoryFlash` applies the flash rules (erase = 0xFF, a write only clears bits) so the power-cut safety is the same, and only writes the bytes that change. A Uno EEPROM (100 000 writes per byte) holds about twenty rolling codes; with the log spread over 1 KB, that is far more presses than a remote ever gets.
-- Other backends (ESPHome preferences, another EEPROM) only need a `hal::FlashRegion`, a `hal::ByteMemoryFlash` (byte read / write) or a `Settings` implementation.
+- On EEPROM, `ByteMemoryFlash` applies the flash rules (erase = 0xFF, a write only clears bits) so the power-cut safety is the same, and only writes the bytes that change. A Uno EEPROM (100 000 writes per byte) holds about twenty rolling codes; with the log spread over 1 KB, that is far more presses than a remote ever gets.
+- Other backends (ESPHome preferences, another EEPROM) only need a `FlashRegion`, a `ByteMemoryFlash` (byte read / write) or a `Settings` implementation.
 
 ## Chacon DIO
 
@@ -316,10 +314,10 @@ They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; validation errors.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
-- Hub: registration rules, repeat filter, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
+- Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
-- Edge capture: glitch filter, timer wrap-around, overflow.
+- Edge capture: glitch filter, timer wrap-around, overflow. GPIO radio: TX timing, own frame decoded, split pulses merged.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
 
 The library also compiles without warnings for an Arduino Uno (avr-gcc, `-Wall -Wextra`) and in the ESP-IDF example.

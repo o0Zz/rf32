@@ -1,83 +1,46 @@
-#include "rf32/platform/arduino/system.h"
+#include "rf32/platform/system.h"
 
 #ifdef ARDUINO
 
 #include <Arduino.h>
 
 namespace rf32 {
-namespace {
 
-const char *levelPrefix(LogLevel level) {
-    switch (level) {
-        case LogLevel::kDebug:   return "D";
-        case LogLevel::kInfo:    return "I";
-        case LogLevel::kWarning: return "W";
-        case LogLevel::kError:   return "E";
-        default:                 return "?";
+uint32_t time_now_ms() { return millis(); }
+uint32_t time_now_us() { return micros(); }
+void time_delay_ms(uint32_t ms) { delay(ms); }
+void time_delay_us(uint32_t us) { delayMicroseconds(us); }
+
+// Logs on Serial: "[rf32][E] ..."
+void log_write(LogLevel level, const char *format, ...) {
+    if (!Serial) {
+        return;
     }
+    char line[160];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    Serial.print("[rf32][");
+    Serial.print(level == LogLevel::kError     ? 'E'
+                 : level == LogLevel::kWarning ? 'W'
+                 : level == LogLevel::kInfo    ? 'I'
+                                               : 'D');
+    Serial.print("] ");
+    Serial.println(line);
 }
 
-class ArduinoTimer final : public TimerInterface {
-public:
-    uint32_t now_ms() override { return static_cast<uint32_t>(millis()); }
-    uint32_t now_us() override { return static_cast<uint32_t>(micros()); }
-    void delay_ms(uint32_t ms) override { delay(ms); }
-    void delay_us(uint32_t us) override { delayMicroseconds(us); }
-};
-
-class ArduinoLogger final : public LoggerInterface {
-public:
-    void log(LogLevel level, const char *format, va_list args) override {
-        if (!Serial || !format) {
-            return;
-        }
-        char buffer[160];
-        const int written = vsnprintf(buffer, sizeof(buffer), format, args);
-        if (written <= 0) {
-            return;
-        }
-        Serial.print("[rf32][");
-        Serial.print(levelPrefix(level));
-        Serial.print("] ");
-        Serial.println(buffer);
+void log_buffer(const uint8_t *buffer, size_t size) {
+    if (!Serial || size == 0) {
+        return;
     }
-
-    void log_buffer(const uint8_t *buffer, size_t size) override {
-        if (!Serial || !buffer || size == 0) {
-            return;
-        }
-        Serial.print("[rf32][B] ");
-        for (size_t i = 0; i < size; ++i) {
-            if (buffer[i] < 0x10) {
-                Serial.print('0');
-            }
-            Serial.print(buffer[i], HEX);
-            if (i + 1 < size) {
-                Serial.print(' ');
-            }
-        }
-        Serial.println();
+    Serial.print("[rf32][B]");
+    for (size_t i = 0; i < size; ++i) {
+        Serial.print(buffer[i] < 0x10 ? " 0" : " ");
+        Serial.print(buffer[i], HEX);
     }
-};
-
-ArduinoTimer g_timer;
-ArduinoLogger g_logger;
-
-struct ArduinoPlatformBootstrap {
-    ArduinoPlatformBootstrap() {
-        set_timer(&g_timer);
-        set_logger(&g_logger);
-    }
-};
-
-ArduinoPlatformBootstrap g_bootstrap;
-
-}  // namespace
-
-namespace arduino {
-LoggerInterface &logger() { return g_logger; }
-TimerInterface &timer() { return g_timer; }
-}  // namespace arduino
+    Serial.println();
+}
 
 // Critical section: a FreeRTOS spinlock on ESP32, interrupts off on single core boards.
 #if defined(ESP32)

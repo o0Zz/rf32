@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "rf32/core/settings.h"
+#include "ram_flash.h"
 #include "test_common.h"
 
 using namespace rf32;
 using rf32::FlashSettings;
-using rf32::hal::RamFlash;
 
 namespace test {
 
@@ -131,7 +131,7 @@ void testPowerCuts() {
 }
 
 // EEPROM-like memory: any byte value can be written, every byte write is counted (wear).
-class FakeEeprom : public hal::ByteMemoryFlash {
+class FakeEeprom : public ByteMemoryFlash {
 public:
     explicit FakeEeprom(size_t pageSize) : ByteMemoryFlash(pageSize), bytes(2 * pageSize, 0x00) {}
 

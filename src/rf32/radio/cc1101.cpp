@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#include "rf32/hal/system.h"
+#include "rf32/platform/system.h"
 
 namespace rf32 {
 namespace radio {
@@ -59,7 +59,7 @@ int16_t rssiToDbm(uint8_t raw) {
 
 }  // namespace
 
-Cc1101::Cc1101(hal::SpiTransport &spi) : spi_(spi) {}
+Cc1101::Cc1101(SpiTransport &spi) : spi_(spi) {}
 
 Result Cc1101::init(const Cc1101Config &config) {
     receiving_ = false;

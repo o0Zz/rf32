@@ -1,6 +1,6 @@
 #include "rf32/hub.h"
 
-#include "rf32/hal/system.h"
+#include "rf32/platform/system.h"
 
 namespace rf32 {
 

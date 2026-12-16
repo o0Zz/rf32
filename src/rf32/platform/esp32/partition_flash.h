@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rf32/hal/flash.h"
+#include "rf32/platform/flash.h"
 
 #ifdef ESP_PLATFORM
 
@@ -9,11 +9,11 @@
 namespace rf32 {
 namespace esp32 {
 
-// Settings flash (hal::FlashRegion) on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
+// Settings flash (FlashRegion) on an ESP32 data partition of at least two 4 KB sectors (the first two are used).
 // Works with ESP-IDF and with Arduino on ESP32 (the Arduino core is built on ESP-IDF): put a
 // partitions.csv with this line next to the sketch.
 // partitions.csv:   rf32,  data, 0x40,  ,  0x2000
-class PartitionFlash : public hal::FlashRegion {
+class PartitionFlash : public rf32::FlashRegion {
 public:
     explicit PartitionFlash(const char *label = "rf32") : label_(label) {}
 

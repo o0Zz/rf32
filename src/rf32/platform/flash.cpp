@@ -1,7 +1,6 @@
-#include "rf32/hal/flash.h"
+#include "rf32/platform/flash.h"
 
 namespace rf32 {
-namespace hal {
 
 Result ByteMemoryFlash::read(size_t address, void *data, size_t size) const {
     if (!data || address + size > 2 * pageSize_) {
@@ -42,5 +41,4 @@ Result ByteMemoryFlash::erasePage(uint8_t page) {
     return commit();
 }
 
-}  // namespace hal
 }  // namespace rf32

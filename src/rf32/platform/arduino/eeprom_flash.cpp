@@ -1,4 +1,4 @@
-#include "rf32/platform/arduino/flash.h"
+#include "rf32/platform/arduino/eeprom_flash.h"
 
 #ifdef RF32_HAS_EEPROM
 

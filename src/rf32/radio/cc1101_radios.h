@@ -13,7 +13,7 @@ class Cc1101PulseRadio : public PulseIoRadio {
 public:
     static constexpr uint32_t kDefaultRxFrequencyHz = 433670000;  // Between 433.42 and 433.92 MHz
 
-    Cc1101PulseRadio(Cc1101 &chip, hal::PulseIo &io, uint32_t rxFrequencyHz = kDefaultRxFrequencyHz,
+    Cc1101PulseRadio(Cc1101 &chip, PulseIo &io, uint32_t rxFrequencyHz = kDefaultRxFrequencyHz,
                      const Cc1101Config &config = kCc1101Ook433);
 
     Result begin() override;

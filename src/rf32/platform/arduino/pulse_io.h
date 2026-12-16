@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rf32/hal/edge_capture.h"
-#include "rf32/hal/pulse_io.h"
+#include "rf32/platform/edge_capture.h"
+#include "rf32/platform/pulse_io.h"
 
 #ifdef ARDUINO
 
@@ -13,7 +13,7 @@ namespace arduino {
 // Arduino GPIO: TX by digitalWrite, RX by attachInterrupt(CHANGE) timestamped with micros().
 // One instance only (the interrupt handler has no argument on every core). rxPin must support
 // interrupts (pins 2 or 3 on an AVR Uno).
-class PulseIo : public hal::PulseIo {
+class PulseIo : public rf32::PulseIo {
 public:
     PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);
 
@@ -29,9 +29,9 @@ private:
     int txPin_;
     int rxPin_;
 #if defined(__AVR__)
-    hal::EdgeCapture<128> capture_;
+    EdgeCapture<128> capture_;
 #else
-    hal::EdgeCapture<512> capture_;
+    EdgeCapture<512> capture_;
 #endif
 };
 

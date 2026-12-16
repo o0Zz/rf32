@@ -4,11 +4,13 @@
 #include <thread>
 
 #include "rf32/hub.h"
+#include "rf32/platform/system.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/digoo_r8h.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "ram_flash.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -118,6 +120,13 @@ void runHubTests() {
               "hub dio", "content");
     }
 
+    // Same message again: filtered within the window, reported after it
+    hub.send(ChaconDio::message(0xC33C12, 3, true));
+    check(hub.poll() == 0, "hub dio", "same press within 600 ms filtered");
+    time_delay_ms(Hub::kDefaultRepeatFilterMs + 1);
+    hub.send(ChaconDio::message(0xC33C12, 3, true));
+    check(hub.poll() == 1, "hub dio", "same press later reported");
+
     collector.messages.clear();
     check(hub.send(ChaconDio::groupMessage(0xC33C12, false)) == kSuccess && hub.poll() == 1 &&
               collector.messages[0].group && collector.messages[0].command == Command::Off,
@@ -172,7 +181,7 @@ void runHubTests() {
     check(ook.transmissions - start == 200, "hub queue", "200 messages from another thread");
 
     // Somfy: rolling code increments and is saved
-    hal::RamFlash flash;
+    RamFlash flash;
     FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
     using protocols::SomfyButton;

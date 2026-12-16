@@ -4,7 +4,7 @@ project(rf32_test CXX)
 set(CMAKE_CXX_STANDARD 17)
 add_subdirectory(.. rf32)
 
-add_executable(test_rf32 test_main.cpp test_sauter.cpp test_protocols.cpp test_hub.cpp test_settings.cpp test_cc1101.cpp test_io.cpp test_json.cpp)
+add_executable(test_rf32 test_main.cpp host_system.cpp test_sauter.cpp test_protocols.cpp test_hub.cpp test_settings.cpp test_cc1101.cpp test_io.cpp test_json.cpp)
 target_link_libraries(test_rf32 rf32)
 
 enable_testing()

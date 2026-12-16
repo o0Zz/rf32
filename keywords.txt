@@ -23,7 +23,6 @@ Rs8706w	KEYWORD1
 Settings	KEYWORD1
 FlashSettings	KEYWORD1
 FlashRegion	KEYWORD1
-RamFlash	KEYWORD1
 ByteMemoryFlash	KEYWORD1
 EepromFlash	KEYWORD1
 PartitionFlash	KEYWORD1

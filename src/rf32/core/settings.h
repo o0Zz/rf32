@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "rf32/core/result.h"
-#include "rf32/hal/flash.h"
+#include "rf32/platform/flash.h"
 
 // Generic key / value settings (strings).
 // Used for the Somfy rolling codes, usable by the application for its own configuration.
@@ -42,7 +42,7 @@ public:
     Result setInt32(const char *key, int32_t value);
 };
 
-// Settings stored as an append-only log on two flash pages (hal::FlashRegion):
+// Settings stored as an append-only log on two flash pages (FlashRegion):
 //  - set() appends a record (key, value, CRC) after the last one: no erase, little wear.
 //  - When the active page is full, the current values are copied to the other page, and only
 //    then is that page marked active (header with a higher sequence number written last).
@@ -50,7 +50,7 @@ public:
 //    ignored, a half-done copy leaves the old page active.
 class FlashSettings : public Settings {
 public:
-    explicit FlashSettings(hal::FlashRegion &flash) : flash_(flash) {}
+    explicit FlashSettings(FlashRegion &flash) : flash_(flash) {}
 
     Result load() override;
     Result set(const char *key, const char *value) override;
@@ -83,7 +83,7 @@ private:
     Result writeRecord(uint8_t page, size_t offset, const char *key, const char *value, bool removed,
                        size_t &written);
 
-    hal::FlashRegion &flash_;
+    FlashRegion &flash_;
     bool loaded_{false};
     uint8_t page_{0};
     uint32_t sequence_{0};

@@ -48,7 +48,7 @@ bool validKey(const char *key, size_t &length) {
 
 // Page header, written in two steps: sequence first, magic last. A page whose header write was
 // cut has no valid magic and is ignored.
-Result writeHeader(hal::FlashRegion &flash, uint8_t page, uint32_t sequence) {
+Result writeHeader(FlashRegion &flash, uint8_t page, uint32_t sequence) {
     uint8_t seq[4];
     for (int i = 0; i < 4; ++i) {
         seq[i] = static_cast<uint8_t>(sequence >> (8 * i));

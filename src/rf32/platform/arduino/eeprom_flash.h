@@ -1,8 +1,8 @@
 #pragma once
 
-#include "rf32/hal/flash.h"
+#include "rf32/platform/flash.h"
 
-// Settings storage (hal::FlashRegion) in the EEPROM of the board, with the standard EEPROM library
+// Settings storage (FlashRegion) in the EEPROM of the board, with the standard EEPROM library
 // of the core: AVR (Uno: 1 KB, Mega: 4 KB), megaAVR, ESP8266, ESP32, RP2040 (arduino-pico), STM32
 // (emulated), Renesas (Uno R4). Other cores: not built. Define RF32_NO_EEPROM to leave it out.
 // On ESP32, esp32::PartitionFlash also works under Arduino.
@@ -20,7 +20,7 @@ namespace arduino {
 
 // Uses the EEPROM bytes [offset, offset + 2 * pageSize). Uno: EepromFlash(512) takes the whole 1 KB,
 // about twenty Somfy rolling codes.
-class EepromFlash : public hal::ByteMemoryFlash {
+class EepromFlash : public rf32::ByteMemoryFlash {
 public:
     explicit EepromFlash(size_t pageSize = 512, size_t offset = 0);
 

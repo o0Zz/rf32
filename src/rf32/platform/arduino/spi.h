@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rf32/hal/spi.h"
+#include "rf32/platform/spi.h"
 
 #ifdef ARDUINO
 
@@ -10,7 +10,7 @@
 namespace rf32 {
 namespace arduino {
 
-class SpiTransport : public hal::SpiTransport {
+class SpiTransport : public rf32::SpiTransport {
 public:
     // Default SPI pins of the board. misoPin is read after CSn goes low to detect CHIP_RDYn.
     SpiTransport(SPIClass &spi, uint8_t csPin, uint8_t misoPin = MISO, uint32_t clockHz = 1000000);
