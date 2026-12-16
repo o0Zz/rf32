@@ -20,10 +20,6 @@ ChaconDio	KEYWORD1
 Seamaid	KEYWORD1
 DigooR8h	KEYWORD1
 Rs8706w	KEYWORD1
-SauterHeater	KEYWORD1
-SomfyRemote	KEYWORD1
-ChaconDioRemote	KEYWORD1
-SeamaidLight	KEYWORD1
 Settings	KEYWORD1
 FlashSettings	KEYWORD1
 FlashRegion	KEYWORD1

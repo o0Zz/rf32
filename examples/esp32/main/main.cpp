@@ -25,7 +25,6 @@
 #include "freertos/task.h"
 
 #include "rf32/core/settings.h"
-#include "rf32/devices/devices.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pulse_io.h"
@@ -49,16 +48,15 @@ static FlashSettings settings(settingsFlash);
 
 #if CONFIG_RF32_RADIO_868
 static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
-                                           CONFIG_RF32_PIN_CS_868);
+                                   CONFIG_RF32_PIN_CS_868);
 static radio::Cc1101 cc868(spi868);
 static radio::Cc1101PacketRadio radio868(cc868);
 static protocols::Sauter sauter;
-static devices::SauterHeater heater(hub, CONFIG_RF32_SAUTER_REMOTE_ID);  // Follows the original remote too
 #endif
 
 #if CONFIG_RF32_RADIO_433
 static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
-                                           CONFIG_RF32_PIN_CS_433);
+                                   CONFIG_RF32_PIN_CS_433);
 static radio::Cc1101 cc433(spi433);
 static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
@@ -74,13 +72,6 @@ static void onMessage(const Message &message, void *context) {
     char json[256];
     toJson(message, json, sizeof(json));
     ESP_LOGI(TAG, "RX %s", json);
-}
-
-static HeaterMode parseMode(const char *text) {
-    if (strcmp(text, "comfort") == 0) return HeaterMode::Comfort;
-    if (strcmp(text, "eco") == 0) return HeaterMode::Eco;
-    if (strcmp(text, "boost") == 0) return HeaterMode::Boost;
-    return HeaterMode::Off;
 }
 
 static void runCommand(char *line) {
@@ -106,25 +97,22 @@ static void runCommand(char *line) {
     Result ret = kNotSupported;
 #if CONFIG_RF32_RADIO_433
     if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
-        devices::SomfyRemote remote(hub, strtoul(argv[1], nullptr, 16));
-        const char *cmd = argv[2];
-        ret = strcmp(cmd, "up") == 0     ? remote.up()
-              : strcmp(cmd, "down") == 0 ? remote.down()
-              : strcmp(cmd, "stop") == 0 ? remote.stop()
-              : strcmp(cmd, "prog") == 0 ? remote.prog()
-              : strcmp(cmd, "toggle") == 0 ? remote.toggle()
-                                         : kInvalidParameters;
+        Message message;
+        message.protocol = ProtocolId::SomfyRts;
+        message.address = strtoul(argv[1], nullptr, 16);
+        ret = parseCommand(argv[2], message.command) ? hub.send(message) : kInvalidParameters;
     } else if (strcmp(argv[0], "dio") == 0 && argc == 4) {
-        devices::ChaconDioRemote remote(hub, strtoul(argv[1], nullptr, 16));
-        const uint8_t unit = static_cast<uint8_t>(atoi(argv[2]));
-        ret = strcmp(argv[3], "on") == 0    ? remote.on(unit)
-              : strcmp(argv[3], "off") == 0 ? remote.off(unit)
-                                            : kInvalidParameters;
+        const bool on = strcmp(argv[3], "on") == 0;
+        ret = on || strcmp(argv[3], "off") == 0
+                  ? hub.send(protocols::ChaconDio::message(strtoul(argv[1], nullptr, 16),
+                                                           static_cast<uint8_t>(atoi(argv[2])), on))
+                  : kInvalidParameters;
     } else if (strcmp(argv[0], "seamaid") == 0 && argc == 2) {
-        devices::SeamaidLight light(hub);
-        ret = strcmp(argv[1], "on") == 0    ? light.on()
-              : strcmp(argv[1], "off") == 0 ? light.off()
-                                            : light.send(static_cast<protocols::SeamaidCode>(strtoul(argv[1], nullptr, 16)));
+        using protocols::SeamaidCode;
+        const SeamaidCode code = strcmp(argv[1], "on") == 0    ? SeamaidCode::On
+                                 : strcmp(argv[1], "off") == 0 ? SeamaidCode::Off
+                                                               : static_cast<SeamaidCode>(strtoul(argv[1], nullptr, 16));
+        ret = hub.send(protocols::Seamaid::message(code));
     }
 #endif
     if (strcmp(argv[0], "settings") == 0) {
@@ -134,10 +122,11 @@ static void runCommand(char *line) {
     }
 #if CONFIG_RF32_RADIO_868
     if (strcmp(argv[0], "sauter") == 0 && argc >= 2) {
-        devices::HeaterSettings state;
-        state.mode = parseMode(argv[1]);
-        state.temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
-        ret = heater.setState(state);
+        const float temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
+        HeaterMode mode;
+        ret = parseHeaterMode(argv[1], mode)
+                  ? hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, mode, temperature))
+                  : kInvalidParameters;
     }
 #endif
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
@@ -210,11 +199,9 @@ extern "C" void app_main(void) {
     }
 
 #if CONFIG_RF32_SAUTER_SEND_ON_BOOT
-    devices::HeaterSettings state;
-    state.mode = HeaterMode::Comfort;
-    state.temperature = CONFIG_RF32_SAUTER_BOOT_TEMPERATURE;
-    ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE,
-             heater.setState(state) == kSuccess ? "ok" : "failed");
+    const Result sent = hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, HeaterMode::Comfort,
+                                                            CONFIG_RF32_SAUTER_BOOT_TEMPERATURE));
+    ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE, sent == kSuccess ? "ok" : "failed");
 #endif
 
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "

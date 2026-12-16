@@ -37,6 +37,21 @@ void sendBit(PulseSink &sink, bool bit) {
 
 constexpr uint8_t ChaconDio::kDefaultRepeat;
 
+Message ChaconDio::message(uint32_t senderId, uint8_t unit, bool on) {
+    Message message;
+    message.protocol = ProtocolId::ChaconDio;
+    message.address = senderId;
+    message.unit = unit;
+    message.command = on ? Command::On : Command::Off;
+    return message;
+}
+
+Message ChaconDio::groupMessage(uint32_t senderId, bool on) {
+    Message message = ChaconDio::message(senderId, 0, on);
+    message.setGroup(true);
+    return message;
+}
+
 void ChaconDio::reset() {
     state_ = State::WaitLatch;
     count_ = 0;

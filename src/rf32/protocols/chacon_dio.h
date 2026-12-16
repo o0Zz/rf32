@@ -17,6 +17,9 @@ public:
     static constexpr uint8_t kDefaultRepeat = 4;
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
+    static Message message(uint32_t senderId, uint8_t unit, bool on);
+    static Message groupMessage(uint32_t senderId, bool on);  // All units of the sender
+
     ProtocolId id() const override { return ProtocolId::ChaconDio; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;

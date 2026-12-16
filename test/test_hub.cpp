@@ -1,9 +1,8 @@
-// Hub: registration, send -> radio, radio -> listeners, repeat filter, devices.
+// Hub: registration, send -> radio, radio -> listeners, repeat filter, message helpers.
 
 #include <deque>
 #include <thread>
 
-#include "rf32/devices/devices.h"
 #include "rf32/hub.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
@@ -108,16 +107,21 @@ void runHubTests() {
     check(hub.begin() == kSuccess && ook.begun, "hub begin", "radios started");
 
     // DIO: 4 copies on air, one message reported
-    devices::ChaconDioRemote remote(hub, 0xC33C12);
-    check(remote.on(3) == kSuccess, "hub dio", "send");
+    using protocols::ChaconDio;
+    check(hub.send(ChaconDio::message(0xC33C12, 3, true)) == kSuccess, "hub dio", "send");
     check(ook.transmissions == 1 && ook.lastFrequency == 433920000, "hub dio", "one transmission at 433.92");
     check(hub.poll() == 1 && collector.messages.size() == 1, "hub dio", "repeats filtered");
-    check(remote.on(16) == kInvalidParameters && ook.transmissions == 1, "hub dio", "invalid unit not sent");
+    check(hub.send(ChaconDio::message(0xC33C12, 16, true)) == kInvalidParameters && ook.transmissions == 1, "hub dio", "invalid unit not sent");
     if (!collector.messages.empty()) {
         const Message &m = collector.messages.back();
         check(m.protocol == ProtocolId::ChaconDio && m.address == 0xC33C12 && m.unit == 3 && m.command == Command::On,
               "hub dio", "content");
     }
+
+    collector.messages.clear();
+    check(hub.send(ChaconDio::groupMessage(0xC33C12, false)) == kSuccess && hub.poll() == 1 &&
+              collector.messages[0].group && collector.messages[0].command == Command::Off,
+          "hub dio", "group off");
 
     // Queue: sent by the next poll()
     Message queued;
@@ -171,12 +175,13 @@ void runHubTests() {
     hal::RamFlash flash;
     FlashSettings settings(flash);
     check(settings.load() == kSuccess, "hub somfy", "settings");
-    devices::SomfyRemote gate(hub, 0x1A2B3C);
+    using protocols::SomfyButton;
+    const auto press = [&hub](SomfyButton button) { return hub.send(protocols::SomfyRts::message(0x1A2B3C, button)); };
     const int sentBefore = ook.transmissions;
-    check(gate.up() == kInvalidState && ook.transmissions == sentBefore, "hub somfy", "no settings: not sent");
+    check(press(SomfyButton::Up) == kInvalidState && ook.transmissions == sentBefore, "hub somfy", "no settings: not sent");
     somfy.setSettings(settings);
     check(somfy.setNextRollingCode(0x1A2B3C, 100) == kSuccess, "hub somfy", "take over a remote");
-    check(gate.up() == kSuccess && gate.down() == kSuccess, "hub somfy", "send");
+    check(press(SomfyButton::Up) == kSuccess && press(SomfyButton::Down) == kSuccess, "hub somfy", "send");
     check(settings.getInt32("rts_1A2B3C") == 102 && somfy.nextRollingCode(0x1A2B3C) == 102, "hub somfy",
           "rolling code saved");
     check(ook.lastFrequency == 433420000, "hub somfy", "433.42 MHz");
@@ -190,13 +195,13 @@ void runHubTests() {
     }
 
     // Gate: toggle
-    check(gate.toggle() == kSuccess, "hub somfy toggle", "send");
+    check(press(SomfyButton::Toggle) == kSuccess, "hub somfy toggle", "send");
     collector.messages.clear();
     check(hub.poll() == 1 && !collector.messages.empty() && collector.messages[0].command == Command::Toggle &&
               collector.messages[0].rawCommand == 0xC && collector.messages[0].rollingCode == 102,
           "hub somfy toggle", "received as toggle");
 
-    // Raw message (MQTT, console): same rolling code sequence as the remote helper
+    // Raw message (MQTT, console): same rolling code sequence as SomfyRts::message()
     Message raw;
     raw.protocol = ProtocolId::SomfyRts;
     raw.address = 0x1A2B3C;
@@ -211,38 +216,30 @@ void runHubTests() {
               collector.messages[0].rollingCode == 500 && somfy.nextRollingCode(0x1A2B3C) == 501,
           "hub somfy raw", "explicit code sent as is, counter moves past it");
 
-    // Sauter: device sends, listener and device state follow the original remote
-    devices::SauterHeater heater(hub, 0x5AB507);
-    devices::HeaterSettings heaterSettings;
-    heaterSettings.mode = HeaterMode::Comfort;
-    heaterSettings.temperature = 21.3f;
-    check(heater.setState(heaterSettings) == kSuccess, "hub sauter", "send");
+    // Sauter: target rounded, frames of the original remote reported with the room temperature
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Comfort, 21.3f)) == kSuccess, "hub sauter", "send");
     check(fsk.packets.size() == 3, "hub sauter", "3 copies");
     collector.messages.clear();
-    check(hub.poll() == 1, "hub sauter", "copies filtered");
-    devices::HeaterSettings state;
-    heater.getState(state);
-    check(state.mode == HeaterMode::Comfort && state.temperature == 21.5f, "hub sauter", "state rounded to 0.5");
-
-    Message fromRemote;
-    fromRemote.protocol = ProtocolId::Sauter;
-    fromRemote.address = 0x5AB507;
-    fromRemote.command = Command::SetHeater;
-    fromRemote.heaterMode = HeaterMode::Eco;
-    fromRemote.setSetpoint(17.5f);
-    fromRemote.setTemperature(20.25f);
-    check(hub.send(fromRemote) == kSuccess, "hub sauter", "remote frame");
-    hub.poll();
-    heater.getState(state);
-    float room = 0.0f;
-    check(state.mode == HeaterMode::Eco && state.temperature == 17.5f, "hub sauter", "state from remote");
-    check(heater.getRoomTemperature(room) == kSuccess && room == 20.25f, "hub sauter", "room temperature");
-
-    // A destroyed device stops listening (no dangling pointer in the hub)
-    {
-        devices::SauterHeater second(hub, 0x123456);
-        check(second.listening(), "hub listeners", "registered");
+    check(hub.poll() == 1 && collector.messages.size() == 1, "hub sauter", "copies filtered");
+    if (!collector.messages.empty()) {
+        const Message &m = collector.messages.back();
+        check(m.address == 0x5AB507 && m.heaterMode == HeaterMode::Comfort && m.setpoint == 21.5f, "hub sauter",
+              "target rounded to 0.5");
     }
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Off)) == kSuccess && hub.poll() == 1 &&
+              collector.messages.back().heaterMode == HeaterMode::Off &&
+              !collector.messages.back().has(field::kSetpoint),
+          "hub sauter", "off has no target");
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Count)) == kInvalidParameters, "hub sauter",
+          "invalid mode not sent");
+
+    Message fromRemote = protocols::Sauter::message(0x5AB507, HeaterMode::Eco, 17.5f);
+    fromRemote.setTemperature(20.25f);
+    check(hub.send(fromRemote) == kSuccess && hub.poll() == 1, "hub sauter", "remote frame");
+    check(collector.messages.back().setpoint == 17.5f && collector.messages.back().temperature == 20.25f, "hub sauter",
+          "target and room temperature");
+
+    // A removed listener is not called any more
     Collector removed;
     check(hub.addListener(removed) == kSuccess, "hub listeners", "add");
     hub.removeListener(removed);

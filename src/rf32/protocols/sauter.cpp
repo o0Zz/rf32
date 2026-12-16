@@ -101,6 +101,18 @@ constexpr float Sauter::kMaxTemperature;
 constexpr uint32_t Sauter::kDefaultRemoteId;
 constexpr uint16_t Sauter::kDefaultRoomTemperatureRaw;
 
+Message Sauter::message(uint32_t remoteId, HeaterMode mode, float temperature) {
+    Message message;
+    message.protocol = ProtocolId::Sauter;
+    message.address = remoteId;
+    message.command = Command::SetHeater;
+    message.heaterMode = mode;
+    if (mode != HeaterMode::Off) {
+        message.setSetpoint(quantize(temperature));
+    }
+    return message;
+}
+
 uint8_t Sauter::checksum(const uint8_t *data, size_t size) {
     uint8_t crc = 0;
     for (size_t i = 0; i < size; ++i) {

@@ -6,7 +6,6 @@
 #include "rf32/core/message.h"
 #include "rf32/hal/system.h"
 #include "rf32/core/result.h"
-#include "rf32/devices/devices.h"
 #include "rf32/hub.h"
 #include "rf32/platform/arduino/flash.h"
 #include "rf32/platform/arduino/pulse_io.h"

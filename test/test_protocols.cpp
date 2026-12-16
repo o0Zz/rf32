@@ -179,6 +179,9 @@ void testSomfy() {
 
 void testSeamaid() {
     protocols::Seamaid p;
+    const Message blue = protocols::Seamaid::message(protocols::SeamaidCode::Blue);
+    check(p.validate(blue) == kSuccess && protocols::Seamaid::codeFor(blue) == 0x21 && blue.address == 0x800E, "seamaid",
+          "message()");
     loopback(p, {"seamaid on", seamaid(0x800E, Command::On, 0), seamaid(0x800E, Command::On, 0x80)});
     loopback(p, {"seamaid off", seamaid(0x800E, Command::Off, 0), seamaid(0x800E, Command::Off, 0x8F)});
     loopback(p, {"seamaid blue", seamaid(0x800E, Command::Raw, 0x21), seamaid(0x800E, Command::Raw, 0x21)});

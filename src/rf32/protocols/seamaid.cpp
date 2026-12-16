@@ -39,6 +39,15 @@ uint8_t Seamaid::codeFor(const Message &message) {
     return codeForCommand(kCodes, message);
 }
 
+Message Seamaid::message(SeamaidCode code, uint16_t address) {
+    Message message;
+    message.protocol = ProtocolId::Seamaid;
+    message.address = address;
+    message.command = Command::Raw;
+    message.rawCommand = static_cast<uint8_t>(code);
+    return message;
+}
+
 void Seamaid::reset() {
     state_ = State::WaitHeader;
     count_ = 0;

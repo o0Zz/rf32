@@ -32,12 +32,16 @@ enum class SomfyButton : uint8_t {
 //
 // Rolling code: with settings, a message sent with rollingCode = 0 gets the next code of its
 // address, saved under "rts_<address>" (e.g. "rts_1A2B3C") before the transmission. Any sender
-// (SomfyRemote, MQTT, console) then keeps the motor in sync. A non-zero rollingCode is sent as is,
+// (application, MQTT, console) then keeps the motor in sync. A non-zero rollingCode is sent as is,
 // and the counter moves past it.
 class SomfyRts : public PulseProtocol {
 public:
     explicit SomfyRts(Settings *settings = nullptr) : settings_(settings) {}
     void setSettings(Settings &settings) { settings_ = &settings; }
+
+    // One press of a virtual remote (24-bit address of your choice): hub.send(SomfyRts::message(...)).
+    // Pairing: hold PROG on a remote already paired with the motor until it jogs, then send Prog.
+    static Message message(uint32_t address, SomfyButton button);
 
     // Next code sent for this address (1 for a new remote). Set it to take over an existing remote.
     uint16_t nextRollingCode(uint32_t address) const;

@@ -46,7 +46,20 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - **Platform** code (GPIO, interrupts, SPI, flash, logs, timers) is only under `platform/<target>/`, in the `rf32::esp32` / `rf32::arduino` namespaces. Everything else is portable C++. A new target is a new folder implementing the `hal/` interfaces.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
-- **Devices** (`SauterHeater`, `SomfyRemote`, `ChaconDioRemote`, `SeamaidLight`) are typed helpers on top of `Hub::send()`. A raw `Message` (from MQTT for example) does the same.
+- **Sending**: each protocol builds its own messages, e.g. `hub.send(SomfyRts::message(address, SomfyButton::Up))`. A `Message` filled by hand or by `fromJson()` (MQTT) does the same.
+
+### Source layout
+
+Each `.cpp` sits next to its header. Includes keep the `rf32/` prefix (`"rf32/hal/spi.h"`), so they never clash with system headers such as Arduino's `SPI.h`.
+```
+src/RF32.h              Arduino entry point: includes everything
+src/rf32/hub.*          registers protocols on radios, send / poll / queue
+src/rf32/core/          Message, JSON, Settings, Pulse, Result
+src/rf32/protocols/     one file pair per protocol
+src/rf32/radio/         CC1101 driver, pulse and packet radios
+src/rf32/hal/           hardware interfaces
+src/rf32/platform/      their implementations: esp32/, arduino/, host/
+```
 
 ### Message
 
@@ -105,7 +118,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 ## Example ESP32 (ESP-IDF)
 
 ```cpp
-#include "rf32/devices/devices.h"
+#include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pulse_io.h"
@@ -114,7 +127,6 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rf32/core/settings.h"
 
 using namespace rf32;
 
@@ -151,11 +163,10 @@ extern "C" void app_main() {
     hub.setCallback(onMessage);
     hub.begin();
 
-    devices::SomfyRemote gate(hub, 0x1A2B3C);
-    gate.toggle();  // one-button gate: open / stop / close
-
-    devices::ChaconDioRemote plugs(hub, 0xC33C12);
-    plugs.on(0);
+    // One-button gate: open / stop / close
+    hub.send(protocols::SomfyRts::message(0x1A2B3C, protocols::SomfyButton::Toggle));
+    // Plug 0 on
+    hub.send(protocols::ChaconDio::message(0xC33C12, 0, true));
 
     while (true) {
         hub.poll();  // every 10-20 ms
@@ -208,11 +219,11 @@ void loop() {
 
 ## Somfy RTS
 
-- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: the `SomfyRts` protocol keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission. Every sender gets it: `SomfyRemote`, or a raw `Message` with `rollingCode = 0` from MQTT. A non-zero `rollingCode` is sent as is and the counter moves past it.
+- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: the `SomfyRts` protocol keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission. Every message with `rollingCode = 0` gets it: `SomfyRts::message()`, JSON from MQTT. A non-zero `rollingCode` is sent as is and the counter moves past it.
 - Taking over the address of an existing remote: `somfy.setNextRollingCode(address, code)` with a code above the remote's last one.
-- Commands: `up()`, `down()`, `stop()` (My), `prog()`, and `toggle()` for one-button gates and garage doors (code `0xC`, open / stop / close in turn). Any other code: `send(SomfyButton::...)`. Codes and byte order follow ESPSomfy-RTS (address bytes 4-6 most significant first).
-- Not sure what your gate remote sends? Press it: the JSON shows `"command"` and `"raw"`. If it is not `0xC`, send that code with `send()`.
-- Pairing: hold PROG on a remote already paired with the motor until it jogs, then call `SomfyRemote::prog()` within a few seconds.
+- Send a press with `hub.send(SomfyRts::message(address, button))`. `SomfyButton`: `Up`, `Down`, `My` (stop), `Prog`, `Toggle` for one-button gates and garage doors (code `0xC`, open / stop / close in turn), and the other codes. Codes and byte order follow ESPSomfy-RTS (address bytes 4-6 most significant first).
+- Not sure what your gate remote sends? Press it: the JSON shows `"command"` and `"raw"`. If it is not `0xC`, send that code: `static_cast<SomfyButton>(code)`.
+- Pairing: hold PROG on a remote already paired with the motor until it jogs, then send `SomfyButton::Prog` within a few seconds.
 - The real remotes are decoded too (address, button, rolling code), so their presses show up in Home Assistant.
 - The checksum is a 4-bit XOR: it cannot detect every corruption. The hub only reports frames that decode completely; one wrong button is possible in a noisy place.
 
@@ -250,7 +261,7 @@ How it works:
 
 ## Chacon DIO
 
-`ChaconDioRemote(hub, senderId)` sends as a remote with that 26-bit id. Pairing: hold the plug button until it blinks, then `pair(unit)`. Use the id of your existing remote (read it from the JSON output) to control plugs already paired with it.
+`ChaconDio::message(senderId, unit, on)` is a press of a remote with that 26-bit id, `groupMessage(senderId, on)` switches all its units. Pairing: hold the plug button until it blinks, then send "on" for the unit. Use the id of your existing remote (read it from the JSON output) to control plugs already paired with it.
 
 ## Sauter protocol
 
@@ -278,10 +289,10 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 | 23 | checksum | XOR of bytes 1 to 22 |
 | 24 | `77` | End of frame |
 
-`SauterHeater(hub, remoteId)` follows the original remote: its frames update `getState()` and `getRoomTemperature()`.
+`Sauter::message(remoteId, mode, temperature)` sends as the original remote. The library keeps no heater state: the frames of the original remote arrive in the hub callback (mode, setpoint, room temperature), the application updates its state from them.
 
 ### Open questions
-- **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `SauterHeater::setRoomTemperature()` with a real sensor value, or keep the original remote active. Until a value is known, the library sends 21.5 °C.
+- **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `message.setTemperature()` with a real sensor value before sending, or keep the original remote active. Without a value, the library sends 21.5 °C.
 - **Boost duration.** The 15 min and 30 min boost frames look the same. The duration is probably set on the heater.
 - **Keep-alive.** The original remote may resend its state periodically. If the heater falls back to its own program after a while, resend the state from the application (for example every 10 minutes).
 - **Remote id.** The heater may only accept its paired remote. The example prints the id of every remote it hears.
@@ -305,7 +316,7 @@ They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; validation errors.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
-- Hub: registration rules, repeat filter, validation before transmit, Somfy rolling code from the protocol (remote helper and raw messages), Sauter state following the original remote, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
+- Hub: registration rules, repeat filter, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
 - Edge capture: glitch filter, timer wrap-around, overflow.

@@ -32,6 +32,8 @@ public:
     static constexpr uint8_t kDefaultRepeat = 4;
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
+    static Message message(SeamaidCode code, uint16_t address = kDefaultAddress);
+
     ProtocolId id() const override { return ProtocolId::Seamaid; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;

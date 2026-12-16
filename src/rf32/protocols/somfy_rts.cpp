@@ -224,6 +224,15 @@ void SomfyRts::settingsKey(uint32_t address, char (&key)[12]) {
     snprintf(key, sizeof(key), "rts_%06lX", static_cast<unsigned long>(address & 0xFFFFFF));
 }
 
+Message SomfyRts::message(uint32_t address, SomfyButton button) {
+    Message message;
+    message.protocol = ProtocolId::SomfyRts;
+    message.address = address & 0xFFFFFF;
+    message.command = Command::Raw;
+    message.rawCommand = static_cast<uint8_t>(button);
+    return message;  // rollingCode 0: prepare() takes the next one
+}
+
 uint16_t SomfyRts::nextRollingCode(uint32_t address) const {
     if (!settings_) {
         return 1;
