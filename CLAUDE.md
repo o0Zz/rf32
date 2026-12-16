@@ -2,3 +2,8 @@
 
 ## Workflow
 - After each change the user asks for, commit it and push it, without asking first. One commit per request, with a message that describes the change.
+
+## Architecture
+- One protocol = one file (`src/rf32/protocols/<name>.h` + `.cpp`) that holds 100% of the protocol: frequency, on-air format (`PacketFormat`: modulation, baud rate, deviation, sync word...), frame layout, timings, checksum, message builders. Nothing specific to a protocol goes in `radio/`, `hub` or `platform/`.
+- The only lines outside that file are the registration: the `ProtocolId` entry and its name (`core/message`), and the include in `RF32.h`.
+- The code outside protocols stays generic: a protocol describes itself in physical units, the radio driver computes its chip registers from that. No chip register in a protocol, no protocol name in a driver.

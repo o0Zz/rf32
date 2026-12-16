@@ -86,6 +86,22 @@ uint8_t temperatureToByte(float temperature) {
 
 }  // namespace
 
+// Read from the CC1101 registers of the original remote (SPI capture, see test/test_cc1101.cpp).
+PacketFormat Sauter::format() const {
+    PacketFormat format;
+    format.modulation = Modulation::Fsk2;
+    format.baudRate = 9600;
+    format.deviationHz = 28500;
+    format.rxBandwidthHz = 200000;
+    format.preambleBytes = 24;
+    format.syncWord = 0x5056;
+    format.manchester = true;
+    format.whitening = false;
+    format.crc = false;  // XOR checksum in the payload instead
+    format.maxLength = 40;
+    return format;
+}
+
 float Sauter::quantize(float temperature) {
     if (temperature < kMinTemperature) {
         temperature = kMinTemperature;

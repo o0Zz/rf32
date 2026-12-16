@@ -10,15 +10,14 @@
 // Protocol abstractions. A protocol converts between on-air data and Message, nothing else:
 // no hardware access, no timing, so it is testable on a PC.
 //
+// A protocol file holds everything about its protocol: frequency, on-air format, frame, timings.
 // To add a protocol: derive from PulseProtocol (OOK pulses) or PacketProtocol (FSK packets),
 // add its id to ProtocolId, register an instance in the Hub.
 
 namespace rf32 {
 namespace protocols {
 
-constexpr uint32_t kFrequency433_92 = 433920000;
-constexpr uint32_t kFrequency433_42 = 433420000;
-constexpr uint32_t kFrequency868_25 = 868252259;  // Exact CC1101 setting of the original Sauter remote
+constexpr uint32_t kFrequency433_92 = 433920000;  // Shared by most 433 MHz remotes and sensors
 
 // Generic command <-> protocol code, one table per protocol used in both directions.
 struct CommandCode {
@@ -95,9 +94,29 @@ public:
     }
 };
 
+enum class Modulation : uint8_t { Fsk2, Gfsk };
+
+// On-air format of a packet protocol, in physical units: the radio driver turns it into its own
+// registers, so a protocol works on any chip. Packets are: preamble, 16-bit sync word, length byte,
+// payload, optional CRC.
+struct PacketFormat {
+    Modulation modulation;
+    uint32_t baudRate;       // Symbols per second on air (Manchester: two symbols per bit)
+    uint32_t deviationHz;
+    uint32_t rxBandwidthHz;  // Minimum receiver bandwidth: signal width + crystal error of both sides
+    uint8_t preambleBytes;
+    uint16_t syncWord;
+    bool manchester;
+    bool whitening;          // PN9 whitening done by the radio
+    bool crc;                // CRC-16 added and checked by the radio: bad packets are dropped
+    uint8_t maxLength;       // Longest payload accepted, length byte not counted
+};
+
 // Packet protocol: the radio handles preamble, sync word and framing (868 MHz FSK heaters).
 class PacketProtocol : public Protocol {
 public:
+    virtual PacketFormat format() const = 0;
+
     virtual Result decode(const uint8_t *data, size_t size, Message &message) const = 0;
 
     // Writes the packet payload into `out` (capacity bytes). kNotSupported for receive-only protocols.

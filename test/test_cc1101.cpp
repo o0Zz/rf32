@@ -169,38 +169,126 @@ void testWakeUpRestoresPaTable() {
 
 }  // namespace
 
-void testConfigs() {
-    const radio::Cc1101Config *sauter = radio::cc1101ConfigFor(ProtocolId::Sauter);
-    check(sauter && sauter->registers[0x0D] == 0x21 && sauter->registers[0x0E] == 0x64 &&
-              sauter->registers[0x0F] == 0xF2,
-          "cc1101 configs", "sauter 868.25 MHz");
-    check(radio::cc1101ConfigFor(ProtocolId::SomfyRts) == nullptr, "cc1101 configs", "no packet config for OOK");
+// Sauter heaters: CC1101 registers 0x00..0x28 captured on the SPI bus of the original remote.
+// 868.25 MHz, 2-FSK, 28.5 kHz deviation, 9.6 kBaud, Manchester, sync word 0x5056,
+// variable packet length, no hardware CRC, 24 bytes preamble.
+const radio::Cc1101Config kSauterCapture = {
+    {
+        0x29,  // 0x00 IOCFG2
+        0x2E,  // 0x01 IOCFG1   high-Z while CSn is high (shared MISO)
+        0x06,  // 0x02 IOCFG0   GDO0 asserts on sync word, de-asserts at end of packet
+        0x0F,  // 0x03 FIFOTHR
+        0x50,  // 0x04 SYNC1
+        0x56,  // 0x05 SYNC0
+        0x28,  // 0x06 PKTLEN   max 40 bytes
+        0x40,  // 0x07 PKTCTRL1 PQT=2, no status append, no address check
+        0x01,  // 0x08 PKTCTRL0 variable length, CRC off, whitening off
+        0x00,  // 0x09 ADDR
+        0x00,  // 0x0A CHANNR
+        0x06,  // 0x0B FSCTRL1
+        0x00,  // 0x0C FSCTRL0
+        0x21,  // 0x0D FREQ2
+        0x64,  // 0x0E FREQ1
+        0xF2,  // 0x0F FREQ0    868.25 MHz
+        0x88,  // 0x10 MDMCFG4
+        0x83,  // 0x11 MDMCFG3  9.6 kBaud
+        0x09,  // 0x12 MDMCFG2  2-FSK, Manchester, 15/16 sync bits
+        0x72,  // 0x13 MDMCFG1  24 bytes preamble
+        0xF8,  // 0x14 MDMCFG0
+        0x41,  // 0x15 DEVIATN  28.5 kHz
+        0x07,  // 0x16 MCSM2
+        0x00,  // 0x17 MCSM1    IDLE after RX and TX
+        0x18,  // 0x18 MCSM0    auto calibrate IDLE -> RX/TX
+        0x36,  // 0x19 FOCCFG
+        0x6C,  // 0x1A BSCFG
+        0x03,  // 0x1B AGCCTRL2
+        0x40,  // 0x1C AGCCTRL1
+        0x91,  // 0x1D AGCCTRL0
+        0x00,  // 0x1E WOREVT1
+        0x00,  // 0x1F WOREVT0
+        0x00,  // 0x20 WORCTRL
+        0x56,  // 0x21 FREND1
+        0x10,  // 0x22 FREND0
+        0xE9,  // 0x23 FSCAL3
+        0x2A,  // 0x24 FSCAL2
+        0x00,  // 0x25 FSCAL1
+        0x1F,  // 0x26 FSCAL0
+        0x00,  // 0x27 RCCTRL1
+        0x00,  // 0x28 RCCTRL0
+    },
+    {0x26},  // PATABLE[0], same output power as the original remote
+    1,
+};
+
+bool computed(const protocols::PacketFormat &format, uint32_t frequencyHz, radio::Cc1101Config &config) {
+    return radio::cc1101PacketConfig(format, frequencyHz, 0x26, config) == kSuccess;
 }
 
-// The packet radio tunes to protocol.frequencyHz(), not to the FREQ registers of the set.
-void testPacketRadioFrequency() {
+// Registers computed from the protocol description == registers captured on the original remote
+void testSauterRegisters() {
     FakeCc1101 spi;
     radio::Cc1101 chip(spi);
     radio::Cc1101PacketRadio packetRadio(chip);
     protocols::Sauter sauter;
     check(packetRadio.begin(sauter) == kSuccess && spi.state == kRx, "cc1101 packet radio", "listening");
-    bool same = true;
     for (size_t i = 0; i < radio::kCc1101ConfigRegisterCount; ++i) {
-        same = same && spi.registers[i] == radio::kCc1101Sauter868.registers[i];
+        if (spi.registers[i] != kSauterCapture.registers[i]) {
+            printf("     register 0x%02X: 0x%02X, captured 0x%02X\n", static_cast<unsigned>(i), spi.registers[i],
+                   kSauterCapture.registers[i]);
+            check(false, "cc1101 packet radio", "sauter: same registers as the original remote");
+        }
     }
-    check(same, "cc1101 packet radio", "sauter: same registers as the original remote");
+    check(spi.paTable.size() == 1 && spi.paTable[0] == kSauterCapture.paTable[0], "cc1101 packet radio",
+          "sauter: same power as the original remote");
+}
 
-    class Sauter869 : public protocols::Sauter {
-        uint32_t frequencyHz() const override { return 869000000; }
-    } other;
-    check(packetRadio.begin(other) == kSuccess && spi.registers[0x0D] == 0x21 && spi.registers[0x0E] == 0x6C &&
-              spi.registers[0x0F] == 0x4E,
-          "cc1101 packet radio", "frequency from the protocol");
+// Other formats. Expected values: TI SmartRF Studio presets and datasheet formulas, 26 MHz crystal.
+void testPacketFormats() {
+    protocols::PacketFormat format = protocols::Sauter().format();
+    radio::Cc1101Config config;
+
+    format.modulation = protocols::Modulation::Gfsk;
+    format.baudRate = 38400;
+    format.deviationHz = 20600;
+    format.rxBandwidthHz = 100000;
+    format.preambleBytes = 4;
+    format.syncWord = 0xD391;
+    format.manchester = false;
+    format.whitening = true;
+    format.crc = true;
+    format.maxLength = 61;
+    check(computed(format, 868300000, config), "cc1101 format", "38.4 kBaud GFSK");
+    const uint8_t *r = config.registers;
+    check(r[0x10] == 0xCA && r[0x11] == 0x83, "cc1101 format", "38.4 kBaud, 101 kHz");
+    check(r[0x15] == 0x35, "cc1101 format", "20.6 kHz deviation");
+    check(r[0x04] == 0xD3 && r[0x05] == 0x91 && r[0x06] == 61, "cc1101 format", "sync word, length");
+    check(r[0x07] == 0x48 && r[0x08] == 0x45, "cc1101 format", "CRC and whitening");
+    check(r[0x12] == 0x11 && r[0x13] == 0x22, "cc1101 format", "GFSK, no Manchester, 4 bytes preamble");
+    check(r[0x0D] == 0x21 && r[0x0E] == 0x65 && r[0x0F] == 0x6A, "cc1101 format", "868.3 MHz");
+
+    format.baudRate = 10;
+    check(!computed(format, 868300000, config), "cc1101 format", "baud rate too low");
+    format.baudRate = 5000000;
+    check(!computed(format, 868300000, config), "cc1101 format", "baud rate too high");
+    format.baudRate = 38400;
+    format.deviationHz = 1000000;
+    check(!computed(format, 868300000, config), "cc1101 format", "deviation too high");
+    format.deviationHz = 20600;
+    format.rxBandwidthHz = 900000;
+    check(!computed(format, 868300000, config), "cc1101 format", "bandwidth too wide");
+    format.rxBandwidthHz = 100000;
+    format.preambleBytes = 5;
+    check(!computed(format, 868300000, config), "cc1101 format", "preamble length not available");
+    format.preambleBytes = 4;
+    format.maxLength = 64;
+    check(!computed(format, 868300000, config), "cc1101 format", "longer than the FIFO");
+    format.maxLength = 61;
+    check(!computed(format, 2400000000u, config), "cc1101 format", "frequency out of range");
 }
 
 void runCc1101Tests() {
-    testConfigs();
-    testPacketRadioFrequency();
+    testSauterRegisters();
+    testPacketFormats();
     testReceive();
     testSendKeepsPendingPacket();
     testWakeUpRestoresPaTable();

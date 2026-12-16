@@ -66,13 +66,10 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
 
 Result Cc1101PacketRadio::begin(const protocols::PacketProtocol &protocol) {
     ready_ = false;
-    const Cc1101Config *config = config_ ? config_ : cc1101ConfigFor(protocol.id());
-    if (!config) {
-        return kNotSupported;
-    }
-    Result ret = chip_.init(*config);
+    Cc1101Config config;
+    Result ret = cc1101PacketConfig(protocol.format(), protocol.frequencyHz(), paValue_, config);
     if (ret == kSuccess) {
-        ret = chip_.setFrequency(protocol.frequencyHz());
+        ret = chip_.init(config);
     }
     if (ret == kSuccess) {
         ret = chip_.startReceive();

@@ -3,7 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "rf32/core/message.h"
+#include "rf32/core/result.h"
+#include "rf32/protocols/protocol.h"
 
 namespace rf32 {
 namespace radio {
@@ -22,11 +23,19 @@ struct Cc1101Config {
 // 433.42 MHz (Somfy RTS) and 433.92 MHz remotes. +10 dBm.
 extern const Cc1101Config kCc1101Ook433;
 
-// Sauter heaters, 868.25 MHz 2-FSK packets.
-extern const Cc1101Config kCc1101Sauter868;
+// Registers of a packet protocol (variable length packets). `paValue`: PATABLE byte, output power.
+// kInvalidParameters when the CC1101 cannot do this format or frequency.
+Result cc1101PacketConfig(const protocols::PacketFormat &format, uint32_t frequencyHz, uint8_t paValue,
+                          Cc1101Config &config);
 
-// Packet configuration of a protocol on the CC1101 (Cc1101PacketRadio), nullptr when unknown.
-const Cc1101Config *cc1101ConfigFor(ProtocolId id);
+constexpr bool cc1101FrequencyValid(uint32_t frequencyHz) {
+    return frequencyHz >= 300000000u && frequencyHz <= 928000000u;
+}
+
+// FREQ2..FREQ0 register value.
+constexpr uint32_t cc1101FrequencyWord(uint32_t frequencyHz) {
+    return static_cast<uint32_t>((static_cast<uint64_t>(frequencyHz) << 16) / kCc1101CrystalHz);
+}
 
 }  // namespace radio
 }  // namespace rf32

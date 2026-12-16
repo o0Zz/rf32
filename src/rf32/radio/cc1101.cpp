@@ -130,10 +130,10 @@ Result Cc1101::init(const Cc1101Config &config) {
 }
 
 Result Cc1101::setFrequency(uint32_t frequencyHz) {
-    if (frequencyHz < 300000000u || frequencyHz > 928000000u) {
+    if (!cc1101FrequencyValid(frequencyHz)) {
         return kInvalidParameters;
     }
-    const uint32_t word = static_cast<uint32_t>((static_cast<uint64_t>(frequencyHz) << 16) / kCc1101CrystalHz);
+    const uint32_t word = cc1101FrequencyWord(frequencyHz);
     const uint8_t regs[3] = {
         static_cast<uint8_t>((word >> 16) & 0xFF),
         static_cast<uint8_t>((word >> 8) & 0xFF),

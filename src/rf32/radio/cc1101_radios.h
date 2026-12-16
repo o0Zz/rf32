@@ -28,12 +28,14 @@ private:
     bool ready_{false};
 };
 
-// CC1101 as a packet radio (868 MHz FSK heaters). The register set comes from
-// cc1101ConfigFor(protocol id), or from `config` for a protocol of your own. The frequency comes
-// from protocol.frequencyHz(), whatever the FREQ registers of the set hold.
+// CC1101 as a packet radio (868 MHz FSK heaters). The registers are computed from the protocol:
+// format() and frequencyHz().
 class Cc1101PacketRadio : public PacketRadio {
 public:
-    explicit Cc1101PacketRadio(Cc1101 &chip, const Cc1101Config *config = nullptr) : chip_(chip), config_(config) {}
+    static constexpr uint8_t kDefaultPaValue = 0x26;  // Same output power as the original Sauter remote
+
+    // paValue: PATABLE byte, depends on the band (PATABLE settings in the CC1101 datasheet).
+    explicit Cc1101PacketRadio(Cc1101 &chip, uint8_t paValue = kDefaultPaValue) : chip_(chip), paValue_(paValue) {}
 
     Result begin(const protocols::PacketProtocol &protocol) override;
     Result send(const uint8_t *data, size_t size) override;
@@ -41,7 +43,7 @@ public:
 
 private:
     Cc1101 &chip_;
-    const Cc1101Config *config_;
+    uint8_t paValue_;
     bool ready_{false};
 };
 

@@ -53,7 +53,7 @@ public:
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }
 
     ProtocolId id() const override { return ProtocolId::SomfyRts; }
-    uint32_t frequencyHz() const override { return kFrequency433_42; }
+    uint32_t frequencyHz() const override { return 433420000; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;
     Result validate(const Message &message) const override;

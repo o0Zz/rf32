@@ -298,7 +298,7 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 ## Adding a protocol
 
 1. Add an id to `ProtocolId` (`src/rf32/core/message.h`) and its name to `protocolName()`.
-2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`) or `protocols::PacketProtocol` (FSK: `decode(bytes)`, `encode(bytes)`). Both must define `id()` and `frequencyHz()`: the radio tunes to it. The other chip registers of a packet protocol live with the radio: add them to `cc1101ConfigFor()` (`radio/cc1101_config.cpp`), or pass them to `Cc1101PacketRadio`.
+2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`) or `protocols::PacketProtocol` (FSK: `decode(bytes)`, `encode(bytes)`). Both must define `id()` and `frequencyHz()`: the radio tunes to it. A packet protocol also describes its on-air format in `format()` (modulation, baud rate, deviation, sync word, preamble, CRC...) in physical units: the radio computes the chip registers. The protocol file therefore holds the whole protocol, and no chip register.
 3. Add a loopback case in `test/test_protocols.cpp`: encode, distort, add noise, decode.
 4. Register it: `hub.add(myProtocol, radio433)`.
 
