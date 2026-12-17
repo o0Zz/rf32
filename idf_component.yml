@@ -1,4 +1,4 @@
 version: "0.2.0"
-description: "Multi-protocol sub-GHz RF gateway (CC1101): Somfy RTS, Chacon DIO, Sauter, Seamaid, Digoo R8H, RS8706W"
+description: "Multi-protocol sub-GHz RF gateway (CC1101): Somfy RTS, Chacon DIO, Sauter, Seamaid, PT2262 / EV1527, ARC, Oregon Scientific, Digoo R8H, RS8706W"
 dependencies:
   idf: ">=5.0"

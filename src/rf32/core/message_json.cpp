@@ -214,6 +214,9 @@ Result fromJson(const char *json, Message &message) {
             } else if (strcmp(key, "battery_low") == 0) {
                 ok = value.type == Value::Type::Bool;
                 message.setBatteryLow(value.flag);
+            } else if (strcmp(key, "pulse_us") == 0) {
+                ok = toUnsigned(value, 0xFFFF, u);
+                message.setPulse(static_cast<uint16_t>(u));
             } else if (strcmp(key, "repeat") == 0) {
                 ok = toUnsigned(value, 0xFF, u);
                 message.repeat = static_cast<uint8_t>(u);

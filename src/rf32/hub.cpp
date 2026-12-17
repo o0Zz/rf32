@@ -175,9 +175,12 @@ size_t Hub::poll() {
         radio::PulseRadio *radio = pulse_[i].radio;
         Pulse pulse;
         for (size_t n = 0; n < kMaxPulsesPerPoll && radio->readPulse(pulse); ++n) {
+            bool decoded = false;
             for (size_t j = i; j < pulseCount_; ++j) {
-                if (pulse_[j].radio == radio && pulse_[j].protocol->decode(pulse, message) && report(message)) {
-                    ++reported;
+                // Every decoder gets the pulse, the first one that completes a frame reports it
+                if (pulse_[j].radio == radio && pulse_[j].protocol->decode(pulse, message) && !decoded) {
+                    decoded = true;
+                    reported += report(message) ? 1 : 0;
                 }
             }
         }

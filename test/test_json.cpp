@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "rf32/core/message.h"
+#include "rf32/protocols/pt2262.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -89,6 +90,12 @@ void runJsonTests() {
     sensor.setHumidity(55.0f);
     sensor.setBatteryLow(true);
     roundTrip("json round trip digoo", sensor);
+
+    const Message code = protocols::Pt2262::message(0xABCDE2, 420);
+    roundTrip("json round trip pt2262", code);
+    char json[256];
+    toJson(code, json, sizeof(json));
+    check(fromJson(json, m) == kSuccess && m.has(field::kPulse) && m.pulseUs == 420, "json pt2262", json);
 }
 
 }  // namespace test

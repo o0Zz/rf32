@@ -18,6 +18,9 @@ enum class ProtocolId : uint8_t {
     Seamaid,    // 433.92 MHz Seamaid pool light
     DigooR8h,   // 433.92 MHz Digoo R8H temperature / humidity sensor (Nexus format)
     Rs8706w,    // 433.92 MHz RS8706W weather station sensor (temperature, rain)
+    Pt2262,     // 433.92 MHz PT2262 / EV1527 fixed code remotes, door and motion sensors
+    Arc,        // 433.92 MHz plugs with code wheels (older KlikAanKlikUit, Chacon / DI.O)
+    Oregon,     // 433.92 MHz Oregon Scientific weather sensors
 };
 
 enum class Command : uint8_t {
@@ -51,6 +54,8 @@ constexpr uint32_t kSetpoint = 1ul << 4;     // Message::setpoint (Celsius)
 constexpr uint32_t kRssi = 1ul << 5;         // Message::rssiDbm
 constexpr uint32_t kGroup = 1ul << 6;        // Message::group
 constexpr uint32_t kRollingCode = 1ul << 7;  // Message::rollingCode
+constexpr uint32_t kWind = 1ul << 8;         // Message::windSpeed, windGust (m/s), windDirection (degrees)
+constexpr uint32_t kPulse = 1ul << 9;        // Message::pulseUs
 }  // namespace field
 
 struct Message {
@@ -68,6 +73,10 @@ struct Message {
     float humidity{0.0f};
     float rainMm{0.0f};
     float setpoint{0.0f};
+    float windSpeed{0.0f};    // Average
+    float windGust{0.0f};
+    uint16_t windDirection{0};
+    uint16_t pulseUs{0};      // Short pulse length of the remote (PT2262)
     bool batteryLow{false};
     int16_t rssiDbm{0};
 
@@ -82,6 +91,13 @@ struct Message {
     void setRssi(int16_t value) { rssiDbm = value; fields |= field::kRssi; }
     void setGroup(bool value) { group = value; fields |= field::kGroup; }
     void setRollingCode(uint16_t value) { rollingCode = value; fields |= field::kRollingCode; }
+    void setPulse(uint16_t value) { pulseUs = value; fields |= field::kPulse; }
+    void setWind(float speed, float gust, uint16_t direction) {
+        windSpeed = speed;
+        windGust = gust;
+        windDirection = direction;
+        fields |= field::kWind;
+    }
 };
 
 const char *protocolName(ProtocolId id);  // "somfy_rts", ...
@@ -93,7 +109,7 @@ bool parseProtocol(const char *name, ProtocolId &id);
 bool parseCommand(const char *name, Command &command);
 bool parseHeaterMode(const char *name, HeaterMode &mode);
 
-// Same device and same content (RSSI and repeat ignored). Used to drop the repeats of one transmission.
+// Same device and same content (RSSI, pulse length and repeat ignored). Used to drop the repeats of one transmission.
 bool sameContent(const Message &a, const Message &b);
 
 // One-line JSON, ready for MQTT. Returns the length written (truncated to size - 1).
@@ -105,7 +121,7 @@ size_t toJson(const Message &message, char *out, size_t size);
 //   {"protocol":"chacon_dio","address":"0xC33C12","unit":3,"command":"on"}
 //   {"protocol":"sauter","address":"0x5AB507","mode":"comfort","setpoint":21}
 // "protocol" is required. "address" is a number or a string ("0x..." for hex). Unknown keys are
-// ignored. Also accepts "repeat". Without "command": Raw when "raw" is given, SetHeater when "mode"
+// ignored (wind too: it is only received). Also accepts "repeat". Without "command": Raw when "raw" is given, SetHeater when "mode"
 // is given. kInvalidData when the JSON or a value is not valid.
 Result fromJson(const char *json, Message &message);
 

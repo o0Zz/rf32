@@ -38,7 +38,8 @@ public:
     static constexpr size_t kRecentMessages = 8;  // Messages remembered by the repeat filter
     static constexpr size_t kTxQueueSize = RF32_TX_QUEUE_SIZE;
 
-    // Registers a protocol on a radio. One protocol per id.
+    // Registers a protocol on a radio. One protocol per id. When several protocols decode the same
+    // frame, the first one added reports it: add the specific ones first (Arc before Pt2262).
     Result add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio);
     // Packet radios hold one configuration: one packet protocol per radio.
     Result add(protocols::PacketProtocol &protocol, radio::PacketRadio &radio);

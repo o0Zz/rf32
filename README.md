@@ -12,6 +12,9 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 | `Seamaid` | 433.92 MHz OOK | Seamaid pool light | yes | yes | Ported from ozHardware `drv_light_seamaid` |
 | `DigooR8h` | 433.92 MHz OOK | Digoo R8H temperature / humidity (Nexus format) | yes | (tests) | Ported from ozHardware `drv_digoo_r8h` |
 | `Rs8706w` | 433.92 MHz OOK | RS8706W weather station sensor | yes | (tests) | Ported from ozHardware `drv_rs8706w_weatherlink` |
+| `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
+| `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
+| `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
 
 The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
 
@@ -26,6 +29,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           |                                                      |
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
    SomfyRts ChaconDio Seamaid DigooR8h Rs8706w            Sauter
+   Pt2262 Arc Oregon
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio
@@ -74,6 +78,9 @@ struct Message {
     HeaterMode heaterMode; // Sauter
     uint32_t fields;       // which values are set: field::kTemperature, kHumidity, kGroup, kRollingCode, ...
     float temperature, humidity, rainMm, setpoint;
+    float windSpeed, windGust;  // m/s
+    uint16_t windDirection;     // degrees
+    uint16_t pulseUs;      // PT2262 short pulse length
     bool batteryLow;
     int16_t rssiDbm;
     uint8_t repeat;        // TX: number of frames, 0 = protocol default
@@ -84,6 +91,8 @@ struct Message {
 ```json
 {"protocol":"somfy_rts","address":"0x1A2B3C","unit":0,"command":"up","raw":2,"rolling_code":42}
 {"protocol":"digoo_r8h","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
+{"protocol":"pt2262","address":"0xABCDE","unit":0,"command":"raw","raw":2,"pulse_us":350}
+{"protocol":"arc","address":"0x2","unit":3,"command":"on","raw":1}
 ```
 
 `fromJson(text, message)` reads the same keys back, so a command received on MQTT goes straight to `hub.queue()` (MQTT callbacks run in their own task):
@@ -181,7 +190,7 @@ idf.py set-target esp32c6
 idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor
 ```
-Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
 ## Example Arduino (ESP32 core)
 
@@ -261,6 +270,18 @@ How it works:
 
 `ChaconDio::message(senderId, unit, on)` is a press of a remote with that 26-bit id, `groupMessage(senderId, on)` switches all its units. Pairing: hold the plug button until it blinks, then send "on" for the unit. Use the id of your existing remote (read it from the JSON output) to control plugs already paired with it.
 
+## PT2262 / EV1527 and ARC
+
+- `Pt2262` reports any 24-bit fixed code: `address` is the first 20 bits, `raw` the last 4, `pulse_us` the pulse length of that remote. To copy a remote, press it, then send the same JSON back, or `Pt2262::message(0xABCDE2, pulseUs)`. Some receivers only accept a pulse length close to the one of their remote.
+- `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
+- ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
+
+## Oregon Scientific
+
+- Receive only. `address` is the sensor type then the rolling code (`0x1D2085`: type `1D20`, code `85`). The code changes with the battery. `unit` is the channel as sent: sensors with a 3-position switch send 1, 2, 4.
+- The known types are in the table at the top of `oregon.cpp`. A new model with the same data format is one more line.
+- `rain_mm` is the running total counted by the sensor. Pressure, UV, rain rate and version 1.0 sensors are not supported.
+
 ## Sauter protocol
 
 Reverse engineered from the original remote: SPI sniffing between its MCU and its CC1101 (radio configuration), then radio captures (frames).
@@ -300,7 +321,7 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 1. Add an id to `ProtocolId` (`src/rf32/core/message.h`) and its name to `protocolName()`.
 2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`) or `protocols::PacketProtocol` (FSK: `decode(bytes)`, `encode(bytes)`). Both must define `id()` and `frequencyHz()`: the radio tunes to it. A packet protocol also describes its on-air format in `format()` (modulation, baud rate, deviation, sync word, preamble, CRC...) in physical units: the radio computes the chip registers. The protocol file therefore holds the whole protocol, and no chip register.
 3. Add a loopback case in `test/test_protocols.cpp`: encode, distort, add noise, decode.
-4. Register it: `hub.add(myProtocol, radio433)`.
+4. Register it: `hub.add(myProtocol, radio433)`. When two protocols decode the same frame, the first one added reports it.
 
 Decoders receive every pulse the radio hears, noise included, and must reset themselves on anything unexpected. Several decoders see the same pulses in parallel.
 
@@ -312,7 +333,8 @@ cmake -S test -B build-test && cmake --build build-test && ctest --test-dir buil
 ```
 They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
-- Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; validation errors.
+- Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; PT2262 pulse lengths from 250 to 500 us; validation errors.
+- Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
@@ -323,5 +345,5 @@ They cover:
 The library also compiles without warnings for an Arduino Uno (avr-gcc, `-Wall -Wextra`) and in the ESP-IDF example.
 
 ## Next steps
-- ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W, climate for Sauter).
+- ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W / Oregon, climate for Sauter).
 - Or an MQTT gateway publishing `toJson()` and sending what `fromJson()` reads from a command topic.

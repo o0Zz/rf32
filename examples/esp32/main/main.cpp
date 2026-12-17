@@ -7,6 +7,8 @@
 //     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle (gate)
 //     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
 //     seamaid on|off|<code hex>                   e.g. seamaid 21
+//     arc <house A-P> <unit 1-16> on|off          e.g. arc C 3 on
+//     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
@@ -29,10 +31,13 @@
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pulse_io.h"
 #include "rf32/platform/esp32/spi.h"
+#include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/seamaid.h"
 #include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/oregon.h"
+#include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
@@ -65,6 +70,9 @@ static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
 static protocols::DigooR8h digoo;
 static protocols::Rs8706w rs8706w;
+static protocols::Oregon oregon;
+static protocols::Arc arc;
+static protocols::Pt2262 pt2262;
 #endif
 
 static void onMessage(const Message &message, void *context) {
@@ -113,6 +121,13 @@ static void runCommand(char *line) {
                                  : strcmp(argv[1], "off") == 0 ? SeamaidCode::Off
                                                                : static_cast<SeamaidCode>(strtoul(argv[1], nullptr, 16));
         ret = hub.send(protocols::Seamaid::message(code));
+    } else if (strcmp(argv[0], "arc") == 0 && argc == 4) {
+        const bool on = strcmp(argv[3], "on") == 0;
+        ret = on || strcmp(argv[3], "off") == 0
+                  ? hub.send(protocols::Arc::message(argv[1][0], static_cast<uint8_t>(atoi(argv[2])), on))
+                  : kInvalidParameters;
+    } else if (strcmp(argv[0], "pt2262") == 0 && argc == 2) {
+        ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
     }
 #endif
     if (strcmp(argv[0], "settings") == 0) {
@@ -191,6 +206,9 @@ extern "C" void app_main(void) {
     hub.add(seamaid, radio433);
     hub.add(digoo, radio433);
     hub.add(rs8706w, radio433);
+    hub.add(oregon, radio433);
+    hub.add(arc, radio433);  // Before pt2262, which decodes the same frames
+    hub.add(pt2262, radio433);
 #endif
     hub.setCallback(onMessage);
 
@@ -205,7 +223,7 @@ extern "C" void app_main(void) {
 #endif
 
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "
-                  "seamaid on|off|<code>, sauter <mode> <temp>, settings");
+                  "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <mode> <temp>, settings");
     while (true) {
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();

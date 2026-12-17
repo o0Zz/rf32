@@ -15,6 +15,9 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::Seamaid:   return "seamaid";
         case ProtocolId::DigooR8h:  return "digoo_r8h";
         case ProtocolId::Rs8706w:   return "rs8706w";
+        case ProtocolId::Pt2262:    return "pt2262";
+        case ProtocolId::Arc:       return "arc";
+        case ProtocolId::Oregon:    return "oregon";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }
@@ -136,7 +139,7 @@ private:
 }  // namespace
 
 bool sameContent(const Message &a, const Message &b) {
-    const uint32_t values = ~field::kRssi;
+    const uint32_t values = ~(field::kRssi | field::kPulse);  // Measured: differ between two copies
     if (a.protocol != b.protocol || a.address != b.address || a.unit != b.unit || a.command != b.command ||
         a.rawCommand != b.rawCommand || a.group != b.group || a.rollingCode != b.rollingCode ||
         a.heaterMode != b.heaterMode || (a.fields & values) != (b.fields & values)) {
@@ -146,6 +149,10 @@ bool sameContent(const Message &a, const Message &b) {
     if (a.has(field::kHumidity) && !sameFloat(a.humidity, b.humidity)) return false;
     if (a.has(field::kRain) && !sameFloat(a.rainMm, b.rainMm)) return false;
     if (a.has(field::kSetpoint) && !sameFloat(a.setpoint, b.setpoint)) return false;
+    if (a.has(field::kWind) && (!sameFloat(a.windSpeed, b.windSpeed) || !sameFloat(a.windGust, b.windGust) ||
+                                a.windDirection != b.windDirection)) {
+        return false;
+    }
     if (a.has(field::kBattery) && a.batteryLow != b.batteryLow) return false;
     return true;
 }
@@ -173,6 +180,12 @@ size_t toJson(const Message &m, char *out, size_t size) {
     if (m.has(field::kTemperature)) w.addNumber("temperature", m.temperature, true);
     if (m.has(field::kHumidity)) w.addNumber("humidity", m.humidity, false);
     if (m.has(field::kRain)) w.addNumber("rain_mm", m.rainMm, true);
+    if (m.has(field::kWind)) {
+        w.addNumber("wind_speed", m.windSpeed, true);
+        w.addNumber("wind_gust", m.windGust, true);
+        w.add(",\"wind_direction\":%u", static_cast<unsigned>(m.windDirection));
+    }
+    if (m.has(field::kPulse)) w.add(",\"pulse_us\":%u", static_cast<unsigned>(m.pulseUs));
     if (m.has(field::kBattery)) w.add(",\"battery_low\":%s", m.batteryLow ? "true" : "false");
     if (m.has(field::kRssi)) w.add(",\"rssi\":%d", static_cast<int>(m.rssiDbm));
     w.add("}");

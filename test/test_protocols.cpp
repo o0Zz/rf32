@@ -3,9 +3,14 @@
 
 #include <string.h>
 
+#include <string>
+
+#include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/seamaid.h"
 #include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/oregon.h"
+#include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "test_common.h"
@@ -212,6 +217,186 @@ void testRs8706w() {
     loopback(p, {"rs8706w negative", rs(0x01, -4.5f, 0), rs(0x01, -4.5f, 0)});
 }
 
+void testPt2262() {
+    using protocols::Pt2262;
+    Pt2262 p;
+    for (uint32_t code : {0xABCDE2u, 0x000001u, 0xFFFFFEu, 0x155554u}) {
+        for (uint16_t pulseUs : {250, 350, 500}) {
+            const Message sent = Pt2262::message(code, pulseUs);
+            loopback(p, {"pt2262", sent, sent});
+            p.reset();
+            const std::vector<Message> got = decodeAll(p, withNoise(distort(encode(p, sent), 110)));
+            check(!got.empty() && got[0].pulseUs == pulseUs && Pt2262::codeFor(got[0]) == code, "pt2262",
+                  "code and pulse length measured");
+        }
+    }
+
+    // One row is not enough (no checksum), two different rows neither
+    Message once = Pt2262::message(0xABCDE2);
+    once.repeat = 1;
+    Message other = Pt2262::message(0xABCDE4);
+    other.repeat = 1;
+    std::vector<Pulse> v;
+    push(v, false, 20000);
+    for (const Message &m : {once, other, once}) {
+        const std::vector<Pulse> row = encode(p, m);
+        v.insert(v.end(), row.begin(), row.end());
+    }
+    p.reset();
+    check(decodeAll(p, v).empty(), "pt2262 single rows", "not reported");
+
+    Message bad = Pt2262::message(0xABCDE2, 50);
+    check(p.validate(bad) == kInvalidParameters, "pt2262 validate", "pulse too short");
+    bad = Pt2262::message(0xABCDE2);
+    bad.address = 0x100000;
+    check(p.validate(bad) == kInvalidParameters, "pt2262 validate", "address");
+}
+
+Message arc(char house, uint8_t unit, bool on) {
+    Message m = protocols::Arc::message(house, unit, on);
+    m.rawCommand = on ? 1 : 0;
+    return m;
+}
+
+void testArc() {
+    protocols::Arc p;
+    loopback(p, {"arc A1 on", protocols::Arc::message('A', 1, true), arc('A', 1, true)});
+    loopback(p, {"arc P16 off", protocols::Arc::message('P', 16, false), arc('P', 16, false)});
+    loopback(p, {"arc C6 on", protocols::Arc::message('C', 6, true), arc('C', 6, true)});
+
+    // Remote captured in the RFXCOM user guide (RFX User Guide 1.17, RAW data)
+    const uint16_t capture[] = {264, 1138, 306, 1127, 308, 1127, 1044, 443,  304, 1140, 305, 1128, 305,
+                                1134, 305, 1133, 305, 1136, 307,  1136, 301,  1131, 307, 1132, 304, 1138,
+                                306, 1134, 305, 1129, 306, 1130,  307,  1133, 312, 1132, 304, 1130, 1044,
+                                441, 305,  1137, 1047, 439, 307, 1130, 307, 1135, 302, 11000};
+    std::vector<Pulse> v;
+    push(v, false, 11000);
+    for (int row = 0; row < 2; ++row) {
+        for (size_t i = 0; i < sizeof(capture) / sizeof(capture[0]); ++i) {
+            push(v, i % 2 == 0, capture[i]);
+        }
+    }
+    p.reset();
+    std::vector<Message> got = decodeAll(p, v);
+    check(got.size() == 1 && sameContent(got[0], arc('C', 1, false)), "arc capture", "C1 off");
+    protocols::Pt2262 generic;
+    got = decodeAll(generic, v);
+    check(got.size() == 1 && protocols::Pt2262::codeFor(got[0]) == 0x100014 && within(got[0].pulseUs, 355, 365),
+          "arc capture", "as a PT2262 code");
+
+    // Any other PT2262 code is not ARC
+    p.reset();
+    check(decodeAll(p, withNoise(encode(generic, protocols::Pt2262::message(0xABCDE2)))).empty(), "arc",
+          "other code ignored");
+    check(p.validate(arc('Q', 1, true)) == kInvalidParameters && p.validate(arc('A', 0, true)) == kInvalidParameters &&
+              p.validate(arc('A', 17, true)) == kInvalidParameters,
+          "arc validate", "house and unit range");
+}
+
+// Oregon transmitter written from the protocol description: `message` is the list of nibbles in the
+// order they are sent, checksum included (or not: added by withChecksum).
+std::vector<Pulse> oregon(int version, const std::string &message) {
+    const bool v2 = version == 2;
+    std::vector<bool> bits(v2 ? 16 : 24, true);
+    for (char c : "A" + message + "00") {  // Sync, message, two unknown nibbles
+        const int nibble = c <= '9' ? c - '0' : c - 'A' + 10;
+        for (int i = 0; i < 4; ++i) {
+            bits.push_back((nibble >> i) & 1);
+        }
+    }
+    RecordingSink sink;
+    for (int copy = 0; copy < (v2 ? 2 : 1); ++copy) {
+        for (bool bit : bits) {
+            if (v2) {
+                sink.pulse(!bit, 488);
+                sink.pulse(bit, 488);
+            }
+            sink.pulse(bit, 488);
+            sink.pulse(!bit, 488);
+        }
+        sink.pulse(false, 10000);
+    }
+    return distort(sink.pulses, v2 ? -93 : -138);  // The sensors cut the end of the pulses
+}
+
+std::string withChecksum(const std::string &message) {
+    int sum = 0;
+    for (char c : message) {
+        sum += c <= '9' ? c - '0' : c - 'A' + 10;
+    }
+    const char *digits = "0123456789ABCDEF";
+    return message + digits[sum & 0xF] + digits[(sum >> 4) & 0xF];
+}
+
+Message oregonReading(uint32_t address, uint8_t channel, bool batteryLow) {
+    Message m;
+    m.protocol = ProtocolId::Oregon;
+    m.address = address;
+    m.unit = channel;
+    m.setBatteryLow(batteryLow);
+    return m;
+}
+
+void testOregon() {
+    protocols::Oregon p;
+    const auto expect = [&p](const char *label, int version, const std::string &message, const Message &expected) {
+        for (int skew : {0, 110, -110}) {
+            p.reset();
+            const std::vector<Message> got = decodeAll(p, withNoise(distort(oregon(version, message), skew)));
+            check(got.size() == (version == 2 ? 2u : 1u), label, "every copy decoded");
+            for (const Message &m : got) {
+                check(sameContent(m, expected), label, "content");
+            }
+        }
+    };
+
+    // Received from real sensors: the THGR122NX examples of the protocol description, and the WGR800
+    // message of the rtl_433 source
+    Message m = oregonReading(0x1D2085, 4, true);
+    m.setTemperature(-8.4f);
+    m.setHumidity(28);
+    expect("oregon THGR122NX -8.4", 2, "1D20485C480882835", m);
+    m = oregonReading(0x1D206B, 1, false);
+    m.setTemperature(19.0f);
+    m.setHumidity(37);
+    expect("oregon THGR122NX 19.0", 2, "1D2016B1091073A14", m);
+    m = oregonReading(0x19840E, 0, false);
+    m.setWind(0, 0, 0);
+    expect("oregon WGR800 no wind", 3, "198400E000C00000003", m);
+
+    // One of each data format
+    m = oregonReading(0xF0241A, 2, false);
+    m.setTemperature(21.7f);
+    m.setHumidity(54);
+    expect("oregon THGR810", 3, withChecksum("F82421A07120450"), m);
+    m = oregonReading(0xEC4073, 2, true);
+    m.setTemperature(-12.3f);
+    expect("oregon THN132N", 2, withChecksum("EC4027343218"), m);
+    m = oregonReading(0xEC4173, 1, false);
+    m.setTemperature(123.4f);
+    expect("oregon AWR129", 2, withChecksum("EC4117304321"), m);
+    m = oregonReading(0x198424, 1, false);
+    m.setWind(4.5f, 12.3f, 270);
+    expect("oregon WGR800", 3, withChecksum("19841240C00321540"), m);
+    m = oregonReading(0x3D0024, 1, false);
+    m.setWind(4.5f, 12.3f, 305);
+    expect("oregon WGR968", 2, withChecksum("3D001240503321540"), m);
+    m = oregonReading(0x291424, 0, false);
+    m.setRain(123456 * 0.0254f);  // 123.456 inches
+    expect("oregon PCR800", 3, withChecksum("291402401000654321"), m);
+    m = oregonReading(0x2D1024, 0, false);
+    m.setRain(1234.5f);
+    expect("oregon RGR968", 2, withChecksum("2D10024000054321"), m);
+
+    // Rejected: wrong checksum, not a BCD digit, unknown sensor
+    for (const std::string &message :
+         {std::string("1D2016B1091073A24"), withChecksum("1D2016B1A91073A"), withChecksum("123416B1091073A")}) {
+        p.reset();
+        check(decodeAll(p, withNoise(oregon(2, message))).empty(), "oregon bad message", message.c_str());
+    }
+    check(p.validate(m) == kNotSupported, "oregon validate", "receive only");
+}
+
 // A frame of one protocol must not decode as another.
 void testCrossTalk() {
     protocols::ChaconDio dioP;
@@ -219,17 +404,22 @@ void testCrossTalk() {
     protocols::Seamaid seamaidP;
     protocols::DigooR8h digooP;
     protocols::Rs8706w rsP;
-    PulseProtocol *all[] = {&dioP, &somfyP, &seamaidP, &digooP, &rsP};
-    const Message messages[] = {
-        dio(0xC33C12, 2, true, false),
-        somfy(0x1A2B3C, Command::Up, 0, 42),
-        seamaid(0x800E, Command::On, 0),
-        digoo(0x5A, 1, 21.5f, 48, false),
-        rs(0x42, 12.3f, 7),
+    protocols::Pt2262 pt2262P;
+    protocols::Oregon oregonP;
+    PulseProtocol *all[] = {&dioP, &somfyP, &seamaidP, &digooP, &rsP, &pt2262P, &oregonP};
+    constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
+    const std::vector<Pulse> frames[kCount] = {
+        encode(dioP, dio(0xC33C12, 2, true, false)),
+        encode(somfyP, somfy(0x1A2B3C, Command::Up, 0, 42)),
+        encode(seamaidP, seamaid(0x800E, Command::On, 0)),
+        encode(digooP, digoo(0x5A, 1, 21.5f, 48, false)),
+        encode(rsP, rs(0x42, 12.3f, 7)),
+        encode(pt2262P, protocols::Pt2262::message(0xABCDE2)),
+        oregon(2, "1D20485C480882835"),
     };
-    for (size_t i = 0; i < 5; ++i) {
-        const std::vector<Pulse> pulses = withNoise(encode(*all[i], messages[i]));
-        for (size_t j = 0; j < 5; ++j) {
+    for (size_t i = 0; i < kCount; ++i) {
+        const std::vector<Pulse> pulses = withNoise(frames[i]);
+        for (size_t j = 0; j < kCount; ++j) {
             all[j]->reset();
             const size_t count = decodeAll(*all[j], pulses).size();
             if (i == j) {
@@ -251,6 +441,9 @@ void runProtocolTests() {
     testSeamaid();
     testDigoo();
     testRs8706w();
+    testPt2262();
+    testArc();
+    testOregon();
     testCrossTalk();
 
     char json[256];
@@ -272,6 +465,15 @@ void runProtocolTests() {
     sensor.setTemperature(-12.0f);
     toJson(sensor, json, sizeof(json));
     check(strstr(json, "\"temperature\":-12.0,") != nullptr, "json numbers", json);
+
+    Message wind;
+    wind.protocol = ProtocolId::Oregon;
+    wind.address = 0x198442;
+    wind.setWind(4.5f, 12.3f, 270);
+    toJson(wind, json, sizeof(json));
+    check(strcmp(json, "{\"protocol\":\"oregon\",\"address\":\"0x198442\",\"unit\":0,\"wind_speed\":4.5,"
+                       "\"wind_gust\":12.3,\"wind_direction\":270}") == 0,
+          "json wind", json);
 
     char tiny[8];
     check(toJson(somfy(1, Command::Up, 2, 1), tiny, sizeof(tiny)) == 7 && tiny[7] == '\0', "json truncated",

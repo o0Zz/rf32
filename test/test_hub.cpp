@@ -5,9 +5,11 @@
 
 #include "rf32/hub.h"
 #include "rf32/platform/system.h"
+#include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "ram_flash.h"
@@ -261,6 +263,22 @@ void runHubTests() {
     seamaid.protocol = ProtocolId::Seamaid;
     seamaid.command = Command::On;
     check(hub.send(seamaid) == kNotSupported, "hub send", "unregistered protocol");
+
+    // Arc and Pt2262 decode the same frames: the first one added reports them
+    protocols::Arc arc;
+    protocols::Pt2262 pt2262;
+    Hub codes;
+    codes.add(arc, ook);
+    codes.add(pt2262, ook);
+    Collector codeCollector;
+    codes.addListener(codeCollector);
+    check(codes.begin() == kSuccess, "hub arc", "begin");
+    check(codes.send(protocols::Arc::message('C', 3, true)) == kSuccess && codes.poll() == 1 &&
+              codeCollector.messages.back().protocol == ProtocolId::Arc,
+          "hub arc", "reported once, as arc");
+    check(codes.send(protocols::Pt2262::message(0xABCDE2)) == kSuccess && codes.poll() == 1 &&
+              codeCollector.messages.back().protocol == ProtocolId::Pt2262,
+          "hub arc", "other codes as pt2262");
 
     // Receive-only protocol
     Message sensor;
