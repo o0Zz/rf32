@@ -16,7 +16,7 @@ Sources: photos of the user's board with notes in `C:\dev\rfxcom` (`readme.md`, 
 | USB | FTDI FT230XQ USB-to-UART bridge (marking read), 38400 baud 8N1. Not native USB. JP2 (`+5`, `GND`, `T`, `R`) gives the same UART without USB. |
 | Radio | Probable Melexis TH71221 (IC1, marking `71221.2`): ASK/FSK transceiver, 27-930 MHz, 8 MHz crystal. Configured through a 3-wire serial interface (FS0/SDEN, RE/SCLK, TE/SDTA, OPMODE register); without it, it runs in a fixed pin-selected mode. Not a CC1101. |
 | Update | UART bootloader (Microchip AN1157 style), firmware files AES-encrypted. Only the application area is published, not the bootloader. |
-| ICSP | Probable 6-pad header JP3 beside the PIC (MCLR, VDD, GND, PGD, PGC, unused). Order and PGEC/PGED pair unknown. JP1 (`BOOT`, 2 pads) probably forces the RFXCOM bootloader. |
+| ICSP | Not found yet. The 6-pad header JP3 beside the PIC is probably not ICSP: its traces (photo, not measured) go to VDD (pin 13), RA0 (2), RB2 (6), RB4 (11) and R12, none to a PGEC/PGED pin. Fallback: wires soldered on the PIC pins MCLR (1), VSS (8), VDD (13), PGD1 (4), PGC1 (5). JP1 (`BOOT`, 2 pads) probably forces the RFXCOM bootloader. |
 
 ## Blocking points
 
@@ -29,7 +29,7 @@ Sources: photos of the user's board with notes in `C:\dev\rfxcom` (`readme.md`, 
 ## Steps before writing code
 
 1. Done: board opened and photographed (`C:\dev\rfxcom`).
-2. Power off. With a multimeter, map JP3 to the PIC pins (MCLR, VDD, GND, PGD, PGC), following `C:\dev\rfxcom\wiring.md`. Map the TH71221 pins to the PIC (SDEN, SCLK, SDTA, data in and out, RSSI) and the FT230X TX/RX.
+2. Power off. With a multimeter, map JP3 to the PIC pins and look for a pad or via on PIC pins 1, 4 and 5 (MCLR, PGD1, PGC1), following `C:\dev\rfxcom\wiring.md`. Map the TH71221 pins to the PIC (SDEN, SCLK, SDTA, data in and out, RSSI) and the FT230X TX/RX.
 3. Connect an MPLAB Snap (about 11 EUR, 3.3 V only) or a PICkit 4/5 to ICSP; USBasp and JTAG probes cannot program this PIC. Read the device ID only (0x4C52 confirms the PIC24FJ128GA202), then the configuration and code-protection bits. Do not erase.
 4. If code protection is off, read and save the full flash image. This is the only way to have a backup.
 5. Optional: record the PIC-to-radio signals with a logic analyser while the stock firmware receives and transmits.
