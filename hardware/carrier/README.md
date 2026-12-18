@@ -30,7 +30,7 @@ Fit one slot or both: the two modules share the SPI bus (SCK, MOSI, MISO) and ea
 | GDO0 433 | 6 | - | GDO0 (3) |
 | GDO2 433 | 7 | - | GDO2 (8) |
 
-The ESP-IDF example (`examples/esp32`) uses these pins by default and drives both modules.
+The ESP-IDF example (`projects/esp32`) uses these pins by default and drives both modules.
 
 The 433 MHz protocols (Somfy RTS, Chacon DIO, Seamaid, Digoo R8H and RS8706W sensors) send and receive OOK in the CC1101 asynchronous serial mode: GDO0 is the transmit data input, GDO2 the receive data output.
 

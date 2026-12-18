@@ -183,9 +183,9 @@ extern "C" void app_main() {
 }
 ```
 
-A full project is in `examples/esp32`: every protocol, JSON output, and commands typed on the USB console.
+A full project is in `projects/esp32`: every protocol, JSON output, and commands typed on the USB console.
 ```
-cd examples/esp32
+cd projects/esp32
 idf.py set-target esp32c6
 idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor

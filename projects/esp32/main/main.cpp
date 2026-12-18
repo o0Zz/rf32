@@ -44,7 +44,7 @@
 
 using namespace rf32;
 
-static const char *TAG = "rf32-example";
+static const char *TAG = "rf32";
 
 static Hub hub;
 // Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
