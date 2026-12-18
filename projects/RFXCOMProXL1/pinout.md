@@ -79,7 +79,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | From | To | Why it matters |
 |---|---|---|
 | TH71221 pin 17 `FS0/SDEN` | PIC pin (no beep to any PIC pin: probably a resistor in series; find it in ohm mode, or by test from the firmware) | 3-wire configuration bus, or plain RX / TX enable |
-| TH71221 pin 29 `GAIN_LNA` | PIC pin, VDD or GND | LNA gain: 0 = high, 1 = low (datasheet 4.1.4) |
+| TH71221 pin 29 `GAIN_LNA` | Not GND, no continuity or resistance found; trace runs to C3 | LNA gain: 0 = high, 1 = low (datasheet 4.1.4). In the datasheet ASK reference circuit (fig. 16) pin 29 is grounded and a capacitor beside it couples OUT_LNA to IN_MIX (pin 30): the probe may have been one pin off. Not needed by the firmware. |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
 | LED1, LED2 | PIC pins | Status LEDs |
 | JP1 `BOOT` | PIC pin | Bootloader entry |
