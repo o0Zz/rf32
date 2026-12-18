@@ -20,7 +20,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
  VCAP           20 -|     PIC24FJ128GA202      |-  9  RA2  OSCI
  RB10 PGD2 TDI  21 -|                          |-  8  VSS
  RB11 PGC2 TMS  22 -|                          |-  7  RB3  AN5
- (17: TH71221 RE/SCLK, 22: TH71221 OUT_DTA)
+ (24: TH71221 TE/SDTA. 17 and 22: to recheck, see the table)
  RB12 AN8       23 -|                          |-  6  RB2  AN4 ........ JP3 E (photo)
  RB13 AN7       24 -|                          |-  5  RB1  PGC1
  RB14 AN6       25 -|                          |-  4  RB0  PGD1
@@ -31,7 +31,9 @@ Component side, USB connector at the top left, same orientation as the photos. T
                        (BOOT label, JP1, R31, crystal)
 ```
 
-ICSP: use pair 1 (pins 4, 5). Pair 2 clock (22) and pair 3 data (14) carry the radio data lines.
+ICSP: use pair 1 (pins 4, 5). Pair 3 data (14) carries the radio transmit data; pair 2 may carry the receive data.
+
+Counting: the left row goes from 15 at the **top** (beside R33) to 28 at the bottom.
 
 JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal pad, nearest `BOOT`). A runs to R12 (photo), D has no visible trace.
 
@@ -57,14 +59,14 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 14 | RB5 | PGD3/RP5/ASDA1/CN27/RB5 | TH71221 pin 12 `IN_DTA`: data to transmit. Also ICSP data, pair 3. | measured |
 | 15 | RB6 | PGC3/RP6/ASCL1/CN24/RB6 | ICSP clock, pair 3 | |
 | 16 | RB7 | RP7/CTED3/INT0/CN23/RB7 | | |
-| 17 | RB8 | TCK/RP8/SCL1/CTED10/CN22/RB8 | TH71221 pin 15 `RE/SCLK`: receiver enable, or clock of the 3-wire configuration bus. | measured |
+| 17 | RB8 | TCK/RP8/SCL1/CTED10/CN22/RB8 | Reported for TH71221 pin 15 `RE/SCLK`, but the left row may have been counted from the bottom: then it is pin 26. | to recheck |
 | 18 | RB9 | TDO/C1INC/C2INC/C3INC/RP9/SDA1/T1CK/CTED4/CN21/RB9 | | |
 | 19 | - | VBAT | | |
 | 20 | - | VCAP/VDDCORE | Core regulator capacitor | |
 | 21 | RB10 | PGD2/TDI/RP10/CTED11/CN16/RB10 | ICSP data, pair 2 | |
-| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | TH71221 pin 8 `OUT_DTA`: received data. Also ICSP clock, pair 2. | measured |
+| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | Reported for TH71221 pin 8 `OUT_DTA`, but the left row may have been counted from the bottom: then it is pin 21. | to recheck |
 | 23 | RB12 | AN8/HLVDIN/RP12/CN14/RB12 | | |
-| 24 | RB13 | AN7/C1INC/REFO/RP13/CTPLS/CN13/RB13 | | |
+| 24 | RB13 | AN7/C1INC/REFO/RP13/CTPLS/CN13/RB13 | TH71221 pin 16 `TE/SDTA`: transmitter enable, or data of the 3-wire configuration bus. | measured (pin marked on a photo) |
 | 25 | RB14 | CVREF/AN6/C3INB/RP14/RTCC/CTED5/CN12/RB14 | | |
 | 26 | RB15 | AN9/C3INA/RP15/T3CK/T2CK/CTED6/CN11/RB15 | | |
 | 27 | - | VSS | Ground | |
@@ -74,7 +76,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 
 | From | To | Why it matters |
 |---|---|---|
-| TH71221 pins 16 `TE/SDTA`, 17 `FS0/SDEN` | PIC pins | 3-wire configuration bus, or plain RX / TX enable |
+| TH71221 pin 17 `FS0/SDEN` | PIC pin | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
 | TH71221 pins 13 `ASK/FSK`, 29 `GAIN_LNA` | PIC pin, VDD or GND | Modulation and LNA gain: tied or driven |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
