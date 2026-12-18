@@ -12,7 +12,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
 ```
                        (USB side, R32, JP3 label)
                     +--------------------------+
- RB6  PGC3      15 -|                          |- 14  RB5  PGD3
+ RB6  PGC3      15 -|                          |- 14  RB5  PGD3 ....... TH71221 IN_DTA
  RB7  INT0      16 -|                          |- 13  VDD .............. JP3 B (photo)
  RB8  TCK       17 -|                          |- 12  RA4  SOSCO
  RB9  TDO       18 -|                          |- 11  RB4  SOSCI ....... JP3 C (photo)
@@ -20,7 +20,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
  VCAP           20 -|     PIC24FJ128GA202      |-  9  RA2  OSCI
  RB10 PGD2 TDI  21 -|                          |-  8  VSS
  RB11 PGC2 TMS  22 -|                          |-  7  RB3  AN5
-   (22 <- TH71221 OUT_DTA)
+ (22: TH71221 OUT_DTA)
  RB12 AN8       23 -|                          |-  6  RB2  AN4 ........ JP3 E (photo)
  RB13 AN7       24 -|                          |-  5  RB1  PGC1
  RB14 AN6       25 -|                          |-  4  RB0  PGD1
@@ -30,6 +30,8 @@ Component side, USB connector at the top left, same orientation as the photos. T
                     +--------------------------+
                        (BOOT label, JP1, R31, crystal)
 ```
+
+ICSP: use pair 1 (pins 4, 5). Pair 2 clock (22) and pair 3 data (14) carry the radio data lines.
 
 JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal pad, nearest `BOOT`). A runs to R12 (photo), D has no visible trace.
 
@@ -52,7 +54,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 11 | RB4 | SOSCI/RPI4/CN1/RB4 | JP3 C | photo |
 | 12 | RA4 | SOSCO/SCLKI/CN0/RA4 | | |
 | 13 | - | VDD | 3.3 V, JP3 B | photo |
-| 14 | RB5 | PGD3/RP5/ASDA1/CN27/RB5 | ICSP data, pair 3 | |
+| 14 | RB5 | PGD3/RP5/ASDA1/CN27/RB5 | TH71221 pin 12 `IN_DTA`: data to transmit. Also ICSP data, pair 3. | measured |
 | 15 | RB6 | PGC3/RP6/ASCL1/CN24/RB6 | ICSP clock, pair 3 | |
 | 16 | RB7 | RP7/CTED3/INT0/CN23/RB7 | | |
 | 17 | RB8 | TCK/RP8/SCL1/CTED10/CN22/RB8 | | |
@@ -72,7 +74,6 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 
 | From | To | Why it matters |
 |---|---|---|
-| TH71221 pin 12 `IN_DTA` | PIC pin | Data to transmit |
 | TH71221 pins 15 `RE/SCLK`, 16 `TE/SDTA`, 17 `FS0/SDEN` | PIC pins | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
 | TH71221 pins 13 `ASK/FSK`, 29 `GAIN_LNA` | PIC pin, VDD or GND | Modulation and LNA gain: tied or driven |
