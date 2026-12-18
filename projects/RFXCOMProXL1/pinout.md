@@ -12,8 +12,8 @@ Component side, USB connector at the top left, same orientation as the photos. T
 ```
                        (USB side, R32, JP3 label)
                     +--------------------------+
- RB6  PGC3      15 -|                          |- 14  RB5  PGD3 ....... TH71221 IN_DTA
- RB7  INT0      16 -|                          |- 13  VDD .............. JP3 B (photo)
+ RB6  PGC3  R   15 -|                          |- 14  RB5  PGD3 ....... TH71221 IN_DTA
+ RB7  INT0  T   16 -|                          |- 13  VDD .............. JP3 B (photo)
  RB8  TCK       17 -|                          |- 12  RA4  SOSCO
  RB9  TDO       18 -|                          |- 11  RB4  SOSCI ....... JP3 C (photo)
  VBAT           19 -|                          |- 10  RA3  OSCO
@@ -31,7 +31,9 @@ Component side, USB connector at the top left, same orientation as the photos. T
                        (BOOT label, JP1, R31, crystal)
 ```
 
-ICSP: use pair 1 (pins 4, 5). Pair 2 (21, 22) carries the radio receive data and lock detect, pair 3 data (14) the transmit data.
+ICSP: use pair 1 (pins 4, 5). Pair 2 (21, 22) carries the radio receive data and lock detect, pair 3 (14, 15) the radio transmit data and the UART receive.
+
+UART direction: the RFXCOM guide documents cutting the trace between `R` and the FT230X to feed an external serial link, so `R` is most likely the PIC input. Both lines idle high, so a voltmeter cannot tell them apart: confirm with a scope, or by swapping the two pins in the firmware if the console stays silent.
 
 Counting: the left row goes from 15 at the **top** (beside R33) to 28 at the bottom.
 
@@ -57,8 +59,8 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 12 | RA4 | SOSCO/SCLKI/CN0/RA4 | | |
 | 13 | - | VDD | 3.3 V, JP3 B | photo |
 | 14 | RB5 | PGD3/RP5/ASDA1/CN27/RB5 | TH71221 pin 12 `IN_DTA`: data to transmit. Also ICSP data, pair 3. | measured |
-| 15 | RB6 | PGC3/RP6/ASCL1/CN24/RB6 | ICSP clock, pair 3 | |
-| 16 | RB7 | RP7/CTED3/INT0/CN23/RB7 | | |
+| 15 | RB6 | PGC3/RP6/ASCL1/CN24/RB6 | JP2 `R`: UART receive of the PIC (FT230X TXD), probable direction. Also ICSP clock, pair 3. | measured |
+| 16 | RB7 | RP7/CTED3/INT0/CN23/RB7 | JP2 `T`: UART transmit of the PIC (FT230X RXD), probable direction. | measured |
 | 17 | RB8 | TCK/RP8/SCL1/CTED10/CN22/RB8 | | |
 | 18 | RB9 | TDO/C1INC/C2INC/C3INC/RP9/SDA1/T1CK/CTED4/CN21/RB9 | | |
 | 19 | - | VBAT | | |
@@ -79,7 +81,6 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | TH71221 pin 17 `FS0/SDEN` | PIC pin (no beep to any PIC pin: probably a resistor in series; find it in ohm mode, or by test from the firmware) | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 29 `GAIN_LNA` | PIC pin, VDD or GND | LNA gain: 0 = high, 1 = low (datasheet 4.1.4) |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
-| JP2 `T`, `R` (FT230X) | PIC pins | UART to the host |
 | LED1, LED2 | PIC pins | Status LEDs |
 | JP1 `BOOT` | PIC pin | Bootloader entry |
 | JP3 A, D | ? | Header purpose |
