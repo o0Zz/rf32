@@ -3,7 +3,7 @@
 Reference for the RFXCOMProXL1 firmware: which PIC pin does what, on the chip and on this board.
 
 - Pin functions: PIC24FJ128GA204 family data sheet, DS30010038C, pin diagram page 3 (28-pin SPDIP/SOIC/SSOP) and table 1-3. Checked pin by pin.
-- Board connections: traced on the photos in `C:\dev\rfxcom`. Status column: **photo** = followed by eye, **measured** = continuity checked with a multimeter, empty = unknown.
+- Board connections: reported by the user from the board, or traced on the photos in `C:\dev\rfxcom`. Status column: **photo** = followed by eye, **measured** = continuity checked with a multimeter, empty = unknown.
 
 ## As seen on the board
 
@@ -20,6 +20,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
  VCAP           20 -|     PIC24FJ128GA202      |-  9  RA2  OSCI
  RB10 PGD2 TDI  21 -|                          |-  8  VSS
  RB11 PGC2 TMS  22 -|                          |-  7  RB3  AN5
+   (22 <- TH71221 OUT_DTA)
  RB12 AN8       23 -|                          |-  6  RB2  AN4 ........ JP3 E (photo)
  RB13 AN7       24 -|                          |-  5  RB1  PGC1
  RB14 AN6       25 -|                          |-  4  RB0  PGD1
@@ -59,7 +60,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 19 | - | VBAT | | |
 | 20 | - | VCAP/VDDCORE | Core regulator capacitor | |
 | 21 | RB10 | PGD2/TDI/RP10/CTED11/CN16/RB10 | ICSP data, pair 2 | |
-| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | ICSP clock, pair 2 | |
+| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | TH71221 pin 8 `OUT_DTA`: received data. Also ICSP clock, pair 2. | measured |
 | 23 | RB12 | AN8/HLVDIN/RP12/CN14/RB12 | | |
 | 24 | RB13 | AN7/C1INC/REFO/RP13/CTPLS/CN13/RB13 | | |
 | 25 | RB14 | CVREF/AN6/C3INB/RP14/RTCC/CTED5/CN12/RB14 | | |
@@ -71,7 +72,6 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 
 | From | To | Why it matters |
 |---|---|---|
-| TH71221 pin 8 `OUT_DTA` | PIC pin | Received OOK data: needs an `RPn` pin for input capture |
 | TH71221 pin 12 `IN_DTA` | PIC pin | Data to transmit |
 | TH71221 pins 15 `RE/SCLK`, 16 `TE/SDTA`, 17 `FS0/SDEN` | PIC pins | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
