@@ -76,7 +76,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 
 | From | To | Why it matters |
 |---|---|---|
-| TH71221 pin 17 `FS0/SDEN` | PIC pin | 3-wire configuration bus, or plain RX / TX enable |
+| TH71221 pin 17 `FS0/SDEN` | PIC pin (no beep to any PIC pin: probably a resistor in series; find it in ohm mode, or by test from the firmware) | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
 | TH71221 pins 13 `ASK/FSK`, 29 `GAIN_LNA` | PIC pin, VDD or GND | Modulation and LNA gain: tied or driven |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
