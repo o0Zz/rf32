@@ -1,0 +1,200 @@
+// rf32 firmware for the RFXCOM RFXtrx433XL board (RFXtrx V5.1): PIC24FJ128GA202 + TH71221.
+// Pin map: pinout.md. Build: python build.py.
+//
+// - Prints each received message as JSON on the USB serial port (FT230X, 38400 baud 8N1).
+// - Commands, one per line:
+//     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle
+//     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
+//     arc <house A-P> <unit 1-16> on|off          e.g. arc C 3 on
+//     pt2262 <code hex>                           e.g. pt2262 ABCDE2
+//     scan                                        looks for the TH71221 SDEN pin again
+//     status                                      radio state
+//     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
+//
+// Not done yet: settings in flash. Somfy RTS rolling codes restart from 0 at each reset, so a
+// Somfy receiver will ignore this transmitter until it is paired again.
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <xc.h>
+
+#include "rf32/hub.h"
+#include "rf32/platform/pic24/pins.h"
+#include "rf32/platform/pic24/pulse_io.h"
+#include "rf32/platform/pic24/system.h"
+#include "rf32/platform/pic24/uart.h"
+#include "rf32/platform/system.h"
+#include "rf32/protocols/arc.h"
+#include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/oregon.h"
+#include "rf32/protocols/pt2262.h"
+#include "rf32/protocols/rs8706w.h"
+#include "rf32/protocols/seamaid.h"
+#include "rf32/protocols/somfy_rts.h"
+#include "rf32/radio/th71221.h"
+
+// Configuration words: 8 MHz FRC x 4 PLL = 32 MHz (Fcy 16 MHz), no watchdog, JTAG off (its pins
+// carry the radio lines), programming and debug on PGx1 (pins 4, 5), PPS can be changed again.
+#pragma config FNOSC = FRCPLL, PLLDIV = PLL4X, POSCMD = NONE, OSCIOFCN = ON, FCKSM = CSDCMD, IESO = OFF
+#pragma config FWDTEN = OFF, WINDIS = OFF, ICS = PGx1, JTAGEN = OFF, GCP = OFF, GWRP = OFF
+#pragma config IOL1WAY = OFF, SOSCSEL = OFF, DSWDTEN = OFF, DSBOREN = OFF
+
+using namespace rf32;
+using pic24::PinName;
+
+// --- Board wiring (pinout.md) ---
+static pic24::Uart console(PinName::RB7, PinName::RB6, 38400);  // JP2 T (PIC TX, pin 16), R (PIC RX, pin 15)
+static pic24::PulseIo radioData(PinName::RB5, PinName::RB10);    // TH71221 IN_DTA (pin 14), OUT_DTA (pin 21)
+static pic24::Pin sclk(PinName::RB15);                           // TH71221 RE/SCLK (pin 26)
+static pic24::Pin sdta(PinName::RB13);                           // TH71221 TE/SDTA (pin 24)
+static pic24::Pin lockDetect(PinName::RB11, pic24::Pull::Down);  // TH71221 FS1/LD (pin 22)
+
+// TH71221 FS0/SDEN: not traced yet (a resistor in series). Found at boot among these free pins:
+// the right one makes the PLL lock (FS1/LD high). Once known, put it first.
+static const PinName kSdenCandidates[] = {
+    PinName::RA0, PinName::RA1, PinName::RB2, PinName::RB3, PinName::RA2, PinName::RA3, PinName::RB4,
+    PinName::RA4, PinName::RB8, PinName::RB9, PinName::RB12, PinName::RB14, PinName::RB0, PinName::RB1,
+};
+static pic24::Pin sden(kSdenCandidates[0]);
+static radio::Th71221 th71221(sden, sclk, sdta, &lockDetect);
+static radio::Th71221PulseRadio radio433(th71221, radioData);
+
+static Hub hub;
+static protocols::SomfyRts somfy;
+static protocols::ChaconDio dio;
+static protocols::Seamaid seamaid;
+static protocols::DigooR8h digoo;
+static protocols::Rs8706w rs8706w;
+static protocols::Oregon oregon;
+static protocols::Arc arc;
+static protocols::Pt2262 pt2262;
+
+static void consoleWrite(const char *text, size_t size) { console.write(text, size); }
+
+static void print(const char *text) {
+    console.write(text, strlen(text));
+    console.write("\r\n", 2);
+}
+
+// Drives each candidate as SDEN and keeps the one that makes the PLL lock. Wrong candidates only
+// see short pulses; the chip leaves its fixed-frequency mode on the first edge of the right one.
+static bool findSden() {
+    for (PinName candidate : kSdenCandidates) {
+        sden = pic24::Pin(candidate);
+        if (th71221.begin() == kSuccess && th71221.receive(radio::Th71221PulseRadio::kDefaultRxFrequencyHz) == kSuccess) {
+            char line[48];
+            snprintf(line, sizeof(line), "TH71221 SDEN found: RA/RB 0x%02X", static_cast<unsigned>(candidate));
+            print(line);
+            return true;
+        }
+        sden.release();
+    }
+    print("TH71221 SDEN not found: the PLL never locked");
+    return false;
+}
+
+static void onMessage(const Message &message, void *context) {
+    (void) context;
+    char json[192];
+    toJson(message, json, sizeof(json));
+    print(json);
+}
+
+static void runCommand(char *line) {
+    if (line[0] == '{') {
+        Message message;
+        Result ret = fromJson(line, message);
+        if (ret == kSuccess) {
+            ret = hub.send(message);
+        }
+        RF32_LOG_INFO("json: %s (%d)", ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+
+    char *argv[4] = {};
+    int argc = 0;
+    for (char *token = strtok(line, " \t\r\n"); token && argc < 4; token = strtok(nullptr, " \t\r\n")) {
+        argv[argc++] = token;
+    }
+    if (argc == 0) {
+        return;
+    }
+
+    Result ret = kNotSupported;
+    if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
+        Message message;
+        message.protocol = ProtocolId::SomfyRts;
+        message.address = strtoul(argv[1], nullptr, 16);
+        ret = parseCommand(argv[2], message.command) ? hub.send(message) : kInvalidParameters;
+    } else if (strcmp(argv[0], "dio") == 0 && argc == 4) {
+        const bool on = strcmp(argv[3], "on") == 0;
+        ret = on || strcmp(argv[3], "off") == 0
+                  ? hub.send(protocols::ChaconDio::message(strtoul(argv[1], nullptr, 16),
+                                                           static_cast<uint8_t>(atoi(argv[2])), on))
+                  : kInvalidParameters;
+    } else if (strcmp(argv[0], "arc") == 0 && argc == 4) {
+        const bool on = strcmp(argv[3], "on") == 0;
+        ret = on || strcmp(argv[3], "off") == 0
+                  ? hub.send(protocols::Arc::message(argv[1][0], static_cast<uint8_t>(atoi(argv[2])), on))
+                  : kInvalidParameters;
+    } else if (strcmp(argv[0], "pt2262") == 0 && argc == 2) {
+        ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
+    } else if (strcmp(argv[0], "scan") == 0) {
+        ret = findSden() ? radio433.begin() : kDeviceNotFound;
+    } else if (strcmp(argv[0], "status") == 0) {
+        RF32_LOG_INFO("PLL %s, %lu pulses dropped", th71221.locked() ? "locked" : "not locked",
+                      static_cast<unsigned long>(radioData.droppedPulses()));
+        return;
+    }
+    RF32_LOG_INFO("%s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
+}
+
+static void readConsole() {
+    static char line[160];
+    static size_t length = 0;
+    uint8_t c;
+    while (console.read(c)) {
+        if (c == '\n' || c == '\r') {
+            line[length] = '\0';
+            if (length > 0) {
+                runCommand(line);
+            }
+            length = 0;
+        } else if (length + 1 < sizeof(line)) {
+            line[length++] = static_cast<char>(c);
+        }
+    }
+}
+
+int main() {
+    CLKDIV = 0;  // 32 MHz system clock, no divider
+    ANSA = 0;
+    ANSB = 0;
+    pic24::systemBegin();
+    console.begin();
+    pic24::setLogOutput(consoleWrite);
+    print("rf32 on RFXtrx433XL");
+
+    hub.add(somfy, radio433);
+    hub.add(dio, radio433);
+    hub.add(seamaid, radio433);
+    hub.add(digoo, radio433);
+    hub.add(rs8706w, radio433);
+    hub.add(oregon, radio433);
+    hub.add(arc, radio433);  // Before pt2262, which decodes the same frames
+    hub.add(pt2262, radio433);
+    hub.setCallback(onMessage);
+
+    if (!findSden() || hub.begin() != kSuccess) {
+        RF32_LOG_ERROR("Radio not started: type scan to retry");
+    }
+    print("Listening. Commands: somfy, dio, arc, pt2262, scan, status, or a JSON message");
+
+    while (true) {
+        hub.poll();
+        readConsole();
+    }
+}

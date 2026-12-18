@@ -35,6 +35,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
    PulseRadio                                             PacketRadio
    Cc1101PulseRadio (CC1101 async OOK)                    Cc1101PacketRadio
    GpioPulseRadio  (FS1000A / RXB6 modules)                      |
+   Th71221PulseRadio (TH71221, RFXtrx433XL)                      |
           |                                                      |
    PulseIo (TX pin, RX edge interrupt)                    radio::Cc1101 (chip driver)
           |                                                      |
@@ -44,10 +45,11 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
                                  platform/
    esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::PartitionFlash
    arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::EepromFlash
+   pic24/     pic24::PulseIo    pic24::Pin, pic24::Uart (RFXtrx433XL, no flash settings yet)
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section). Each sub-folder implements them: `esp32/` (ESP-IDF) and `arduino/`. A new target is a new sub-folder. Nothing else in the library touches the hardware.
+- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`, single bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Sending**: each protocol builds its own messages, e.g. `hub.send(SomfyRts::message(address, SomfyButton::Up))`. A `Message` filled by hand or by `fromJson()` (MQTT) does the same.
@@ -191,6 +193,8 @@ idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remo
 idf.py build flash monitor
 ```
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+
+`projects/RFXCOMProXL1` is a firmware for the RFXCOM RFXtrx433XL board (PIC24FJ128GA202 + TH71221 radio), built with MPLAB XC-DSC: `python build.py`. See its README before flashing: it erases the RFXCOM firmware for good.
 
 ## Example Arduino (ESP32 core)
 

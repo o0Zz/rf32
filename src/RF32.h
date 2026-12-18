@@ -24,3 +24,4 @@
 #include "rf32/radio/cc1101.h"
 #include "rf32/radio/cc1101_radios.h"
 #include "rf32/radio/pulse_io_radio.h"
+#include "rf32/radio/th71221.h"
