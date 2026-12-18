@@ -50,7 +50,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 5 | RB1 | PGC1/AN3/C2INA/RP1/CTED12/CN5/RB1 | ICSP clock, pair 1 | |
 | 6 | RB2 | AN4/C1INB/RP2/SDA2/T5CK/T4CK/CTED13/CN6/RB2 | JP3 E | photo |
 | 7 | RB3 | AN5/C1INA/RP3/SCL2/CTED8/CN7/RB3 | | |
-| 8 | - | VSS | Ground | |
+| 8 | - | VSS | Ground. TH71221 pin 13 `ASK/FSK` tied here: ASK (datasheet 4.1.3, 0 = ASK). | measured |
 | 9 | RA2 | OSCI/CLKI/C1IND/CN30/RA2 | | |
 | 10 | RA3 | OSCO/CLKO/C2IND/CN29/RA3 | | |
 | 11 | RB4 | SOSCI/RPI4/CN1/RB4 | JP3 C | photo |
@@ -78,7 +78,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 |---|---|---|
 | TH71221 pin 17 `FS0/SDEN` | PIC pin (no beep to any PIC pin: probably a resistor in series; find it in ohm mode, or by test from the firmware) | 3-wire configuration bus, or plain RX / TX enable |
 | TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
-| TH71221 pins 13 `ASK/FSK`, 29 `GAIN_LNA` | PIC pin, VDD or GND | Modulation and LNA gain: tied or driven |
+| TH71221 pin 29 `GAIN_LNA` | PIC pin, VDD or GND | LNA gain: 0 = high, 1 = low (datasheet 4.1.4) |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
 | JP2 `T`, `R` (FT230X) | PIC pins | UART to the host |
 | LED1, LED2 | PIC pins | Status LEDs |
