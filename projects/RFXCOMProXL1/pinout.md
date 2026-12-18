@@ -20,7 +20,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
  VCAP           20 -|     PIC24FJ128GA202      |-  9  RA2  OSCI
  RB10 PGD2 TDI  21 -|                          |-  8  VSS
  RB11 PGC2 TMS  22 -|                          |-  7  RB3  AN5
- (21: TH71221 OUT_DTA, 24: TH71221 TE/SDTA, 26: TH71221 RE/SCLK)
+ (21: TH71221 OUT_DTA, 22: FS1/LD, 24: TE/SDTA, 26: RE/SCLK)
  RB12 AN8       23 -|                          |-  6  RB2  AN4 ........ JP3 E (photo)
  RB13 AN7       24 -|                          |-  5  RB1  PGC1
  RB14 AN6       25 -|                          |-  4  RB0  PGD1
@@ -31,7 +31,7 @@ Component side, USB connector at the top left, same orientation as the photos. T
                        (BOOT label, JP1, R31, crystal)
 ```
 
-ICSP: use pair 1 (pins 4, 5). Pair 2 data (21) carries the radio receive data, pair 3 data (14) the transmit data.
+ICSP: use pair 1 (pins 4, 5). Pair 2 (21, 22) carries the radio receive data and lock detect, pair 3 data (14) the transmit data.
 
 Counting: the left row goes from 15 at the **top** (beside R33) to 28 at the bottom.
 
@@ -64,7 +64,7 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | 19 | - | VBAT | | |
 | 20 | - | VCAP/VDDCORE | Core regulator capacitor | |
 | 21 | RB10 | PGD2/TDI/RP10/CTED11/CN16/RB10 | TH71221 pin 8 `OUT_DTA`: received data. Also ICSP data, pair 2. | measured |
-| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | ICSP clock, pair 2 | |
+| 22 | RB11 | PGC2/TMS/REFI/RP11/CTED9/CN15/RB11 | TH71221 pin 19 `FS1/LD`: PLL lock detect output (programmable mode) or frequency select input. Also ICSP clock, pair 2. | measured |
 | 23 | RB12 | AN8/HLVDIN/RP12/CN14/RB12 | | |
 | 24 | RB13 | AN7/C1INC/REFO/RP13/CTPLS/CN13/RB13 | TH71221 pin 16 `TE/SDTA`: transmitter enable, or data of the 3-wire configuration bus. | measured (pin marked on a photo) |
 | 25 | RB14 | CVREF/AN6/C3INB/RP14/RTCC/CTED5/CN12/RB14 | | |
@@ -77,7 +77,6 @@ JP3 pads, top to bottom: A (nearest the `JP3` label), B, C, D, E, F (octagonal p
 | From | To | Why it matters |
 |---|---|---|
 | TH71221 pin 17 `FS0/SDEN` | PIC pin (no beep to any PIC pin: probably a resistor in series; find it in ohm mode, or by test from the firmware) | 3-wire configuration bus, or plain RX / TX enable |
-| TH71221 pin 19 `FS1/LD` | PIC pin | Frequency select or PLL lock detect |
 | TH71221 pin 29 `GAIN_LNA` | PIC pin, VDD or GND | LNA gain: 0 = high, 1 = low (datasheet 4.1.4) |
 | TH71221 pin 7 `RSSI` | PIC `ANx` pin | Signal level |
 | JP2 `T`, `R` (FT230X) | PIC pins | UART to the host |
