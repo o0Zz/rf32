@@ -6,6 +6,8 @@ Status: research only. No code yet. The radio chip is probably a Melexis TH71221
 
 ## What is known
 
+Pin map of the PIC on this board: [pinout.md](pinout.md).
+
 Sources: photos of the user's board with notes in `C:\dev\rfxcom` (`readme.md`, `wiring.md`: pin tables to fill in while measuring), the RFXtrx User Guide (rfxcom.com/download/RFXtrx_User_Guide.pdf), the RFXCOM firmware notes and history pages, the TH71221 datasheet. "Probable" means inferred, not confirmed. Nothing has been measured on the board yet.
 
 | Part | Value |
