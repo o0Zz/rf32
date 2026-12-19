@@ -13,6 +13,8 @@
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //                                                 any message as JSON, as an MQTT gateway would get it
+// - With "RFXtrx server over WiFi" in menuconfig: RFXtrx protocol over TCP (rfxtrx_server.h). Home Assistant
+//   adds the gateway as a network RFXCOM and gets the ARC, AC, Lighting4, RFY and sensor messages.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,12 +43,16 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
+#include "rfxtrx_server.h"
 
 using namespace rf32;
 
 static const char *TAG = "rf32";
 
 static Hub hub;
+#if CONFIG_RF32_RFXTRX_SERVER
+static RfxtrxServer rfxtrxServer(hub, CONFIG_RF32_RFXTRX_PORT);
+#endif
 // Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
 static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
@@ -211,6 +217,9 @@ extern "C" void app_main(void) {
     hub.add(pt2262, radio433);
 #endif
     hub.setCallback(onMessage);
+#if CONFIG_RF32_RFXTRX_SERVER
+    rfxtrxServer.begin(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
+#endif
 
     if (hub.begin() != kSuccess) {
         ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
@@ -227,6 +236,9 @@ extern "C" void app_main(void) {
     while (true) {
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();
+#if CONFIG_RF32_RFXTRX_SERVER
+        rfxtrxServer.poll();
+#endif
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

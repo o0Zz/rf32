@@ -1,9 +1,12 @@
-"""Builds the RFXtrx433XL firmware: build/rf32-rfxtrx433xl.hex.
+"""Builds the RFXtrx433XL firmware.
+
+  python build.py           build/rf32-rfxtrx433xl.hex: RFXtrx protocol on the USB port (Home Assistant...)
+  python build.py console   build/console/rf32-rfxtrx433xl-console.hex: text console, for the bring-up
+  python build.py clean
 
 Needs MPLAB XC-DSC (v4.00 or later, C++) and the PIC24F-GA-GB device pack. Default paths:
   XC_DSC_DIR   C:/Microchip/xc-dsc/v4.00
   PIC24_DFP    C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16
-Usage: python build.py [clean]
 """
 
 import os
@@ -26,6 +29,7 @@ DFP = Path(os.environ.get("PIC24_DFP", "C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11
 LIBRARY = [
     "rf32/core/message.cpp",
     "rf32/core/message_json.cpp",
+    "rf32/bridge/rfxtrx.cpp",
     "rf32/hub.cpp",
     "rf32/radio/pulse_io_radio.cpp",
     "rf32/radio/th71221.cpp",
@@ -50,10 +54,13 @@ CXXFLAGS = COMMON + [
     "-std=c++17", "-Os", "-ffunction-sections", "-fdata-sections", "-fno-exceptions", "-fno-rtti",
     "-fno-threadsafe-statics", "-mlarge-code", "-Wall", "-Wextra", f"-I{SRC}",
 ]
-LDFLAGS = COMMON + [
-    "-T", str(DFP / "support/PIC24F/gld" / f"p{CPU}.gld"),
-    f"-Wl,--gc-sections,--heap=0,--stack=1024,-Map={BUILD / (NAME + '.map')},--report-mem",
-]
+
+
+def ldflags(build, name):
+    return COMMON + [
+        "-T", str(DFP / "support/PIC24F/gld" / f"p{CPU}.gld"),
+        f"-Wl,--gc-sections,--heap=0,--stack=1024,-Map={build / (name + '.map')},--report-mem",
+    ]
 
 
 def run(command):
@@ -66,20 +73,27 @@ def run(command):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "clean":
+    argument = sys.argv[1] if len(sys.argv) > 1 else ""
+    if argument == "clean":
         shutil.rmtree(BUILD, ignore_errors=True)
         return
-    BUILD.mkdir(exist_ok=True)
+    if argument not in ("", "console"):
+        sys.exit(__doc__)
+    console = argument == "console"
+    build = BUILD / "console" if console else BUILD
+    name = NAME + "-console" if console else NAME
+    defines = ["-DRF32_TEXT_CONSOLE"] if console else []
+    build.mkdir(parents=True, exist_ok=True)
     sources = [SRC / f for f in LIBRARY] + [HERE / "main.cpp"]
     objects = []
     for source in sources:
-        obj = BUILD / (source.stem + ".o")
+        obj = build / (source.stem + ".o")
         print(f"CXX {source.relative_to(ROOT)}")
-        run([XC_DSC / "xc-dsc-g++.exe", *CXXFLAGS, "-c", source, "-o", obj])
+        run([XC_DSC / "xc-dsc-g++.exe", *CXXFLAGS, *defines, "-c", source, "-o", obj])
         objects.append(obj)
-    elf = BUILD / (NAME + ".elf")
+    elf = build / (name + ".elf")
     print(f"LD  {elf.name}")
-    run([XC_DSC / "xc-dsc-g++.exe", *LDFLAGS, *objects, "-o", elf])
+    run([XC_DSC / "xc-dsc-g++.exe", *ldflags(build, name), *objects, "-o", elf])
     run([XC_DSC / "xc-dsc-bin2hex.exe", elf, f"-mdfp={DFP}"])
     print(f"OK  {elf.with_suffix('.hex')}")
 

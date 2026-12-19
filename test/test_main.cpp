@@ -16,6 +16,7 @@ int main() {
     test::runIoTests();
     test::runJsonTests();
     test::runTh71221Tests();
+    test::runRfxtrxTests();
     printf("%s (%d failure%s)\n", test::failures ? "FAILED" : "OK", test::failures, test::failures == 1 ? "" : "s");
     return test::failures ? 1 : 0;
 }

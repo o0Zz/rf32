@@ -1,11 +1,11 @@
 # RFXCOMProXL1: rf32 on the RFXtrx433XL
 
-Firmware for an RFXCOM RFXtrx433XL (the hardware that runs RFXCOM's "ProXL1" firmware), built on rf32: receives and sends the 433.92 MHz protocols of the library, prints each message as JSON on the USB serial port.
+Firmware for an RFXCOM RFXtrx433XL (the hardware that runs RFXCOM's "ProXL1" firmware), built on rf32: receives and sends the 433.92 MHz protocols of the library. On the USB serial port it speaks the RFXtrx protocol, so Home Assistant's RFXCOM integration, Domoticz and other RFXCOM hosts use it as before. A second build gives a text console for the bring-up.
 
 Status: builds, host tests pass, **never run on the board yet**. The TH71221 SDEN pin is not traced: the firmware looks for it at boot.
 
 - Pin map: [pinout.md](pinout.md).
-- Firmware: [main.cpp](main.cpp). Library parts: `src/rf32/radio/th71221.*` (radio driver), `src/rf32/platform/pic24/` (clock, pins, UART, pulse capture).
+- Firmware: [main.cpp](main.cpp). Library parts: `src/rf32/radio/th71221.*` (radio driver), `src/rf32/platform/pic24/` (clock, pins, UART, pulse capture), `src/rf32/bridge/rfxtrx.*` (RFXtrx protocol).
 
 ## Build
 
@@ -17,13 +17,29 @@ Needs MPLAB XC-DSC v4.00 or later (the first one with C++ for PIC24) and the PIC
 | PIC24F-GA-GB DFP 1.11.479 | packs.download.microchip.com, `.atpack` (a zip) | `C:\Microchip\packs\PIC24F-GA-GB_DFP\1.11.479\xc16` (`PIC24_DFP`) |
 
 ```
-python build.py          # build/rf32-rfxtrx433xl.hex
+python build.py          # build/rf32-rfxtrx433xl.hex: RFXtrx protocol
+python build.py console  # build/console/rf32-rfxtrx433xl-console.hex: text console
 python build.py clean
 ```
 
-C++17, no exceptions, no RTTI, no heap. Last build: 66 KB of the 128 KB flash, 3.3 KB of the 8 KB RAM plus the stack.
+C++17, no exceptions, no RTTI, no heap. Last build: 55 KB of the 128 KB flash (68 KB for the console build), 3.1 KB of the 8 KB RAM plus the stack.
 
-## Console
+## RFXtrx protocol (default build)
+
+USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In Home Assistant, add the RFXCOM RFXtrx integration on the serial port, as for the original firmware. What the host sees:
+
+| rf32 protocol | RFXtrx | Receive | Send |
+|---|---|---|---|
+| Arc | Lighting1 ARC | yes | on / off |
+| Chacon DIO | Lighting2 AC (unit 1..16) | yes | on / off, group on / off |
+| PT2262 / EV1527 | Lighting4 | yes | yes |
+| Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | stop, up, down, program |
+| Oregon, Digoo R8H, RS8706W | temperature, temperature + humidity, rain, wind | yes | - |
+| Seamaid | none | not reported | - |
+
+Each command is answered with ACK after the transmission, or NAK (unsupported command, dimming, X10...). The receiving modes ARC, AC, Lighting4 and Oregon can be switched off by the host; they are kept in RAM only. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
+
+## Console (console build)
 
 USB serial port, 38400 baud 8N1. One command per line:
 
@@ -41,16 +57,19 @@ Received messages come out as one JSON line each.
 
 ## First run
 
+Use the console build until the radio works, then the default build.
+
 1. **SDEN.** At boot the firmware drives each free pin in turn as the TH71221 SDEN line and keeps the one that makes the PLL lock (FS1/LD high). The console prints `TH71221 SDEN found: ...`. Put that pin first in `kSdenCandidates` in `main.cpp`. The scan drives unknown pins for a few milliseconds; a pin tied to a supply would see a short current pulse.
 2. **Receive.** Press a 433 MHz remote next to the board: its JSON line should appear. Nothing: try `invertRx = true` in the `pic24::PulseIo` constructor (the data slicer output polarity is not known).
 3. **Transmit.** `arc C 3 on` or a PT2262 code copied from a remote.
+4. **Home Assistant.** Flash the default build and add the RFXCOM integration on the serial port.
 
 ## Not done yet
 
 - **Settings in flash.** Somfy RTS rolling codes are kept in RAM only: after a reset a Somfy receiver ignores this transmitter until it is paired again. Needs a `FlashRegion` on the PIC24 program flash.
 - **RSSI.** The TH71221 RSSI pin is not traced.
 - **LEDs.** Not traced.
-- **RFXCOM protocol.** The console speaks rf32 JSON, not the RFXtrx binary protocol: Home Assistant's RFXCOM integration will not see it.
+- **RFXtrx details.** No undecoded / raw packets, no dimming, receiving modes not saved. Never tried with a real Home Assistant: written from pyRFXtrx (the library of the integration) and checked by host tests only.
 
 ## Hardware facts
 

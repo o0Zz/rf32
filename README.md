@@ -52,6 +52,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`, single bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
+- **Bridge** (`bridge/`): host protocols on top of the hub. `bridge::Rfxtrx` speaks the RFXtrx protocol of the RFXCOM transceivers, so Home Assistant, Domoticz... drive rf32 through their RFXCOM integration (see [RFXtrx bridge](#rfxtrx-bridge-home-assistant-rfxcom-integration)).
 - **Sending**: each protocol builds its own messages, e.g. `hub.send(SomfyRts::message(address, SomfyButton::Up))`. A `Message` filled by hand or by `fromJson()` (MQTT) does the same.
 
 ### Source layout
@@ -62,8 +63,9 @@ src/RF32.h              Arduino entry point: includes everything
 src/rf32/hub.*          registers protocols on radios, send / poll / queue
 src/rf32/core/          Message, JSON, Settings, Pulse, Result
 src/rf32/protocols/     one file pair per protocol
-src/rf32/radio/         CC1101 driver, pulse and packet radios
-src/rf32/platform/      hardware interfaces, implemented in esp32/ and arduino/
+src/rf32/radio/         CC1101 and TH71221 drivers, pulse and packet radios
+src/rf32/bridge/        host protocols: RFXtrx (RFXCOM)
+src/rf32/platform/      hardware interfaces, implemented in esp32/, arduino/ and pic24/
 ```
 
 ### Message
@@ -194,7 +196,9 @@ idf.py build flash monitor
 ```
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
-`projects/RFXCOMProXL1` is a firmware for the RFXCOM RFXtrx433XL board (PIC24FJ128GA202 + TH71221 radio), built with MPLAB XC-DSC: `python build.py`. See its README before flashing: it erases the RFXCOM firmware for good.
+With "RFXtrx server over WiFi" in menuconfig (WiFi network, password, TCP port 10001), the gateway also speaks the RFXtrx protocol over TCP: in Home Assistant, add the RFXCOM RFXtrx integration as a network device, with the IP printed at boot and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
+
+`projects/RFXCOMProXL1` is a firmware for the RFXCOM RFXtrx433XL board (PIC24FJ128GA202 + TH71221 radio), built with MPLAB XC-DSC: `python build.py`. It speaks the RFXtrx protocol on its USB port, like the original firmware. See its README before flashing: it erases the RFXCOM firmware for good.
 
 ## Example Arduino (ESP32 core)
 
@@ -228,6 +232,29 @@ void loop() {
     hub.poll();
 }
 ```
+
+## RFXtrx bridge (Home Assistant RFXCOM integration)
+
+`bridge::Rfxtrx` makes rf32 look like an RFXCOM RFXtrx433 transceiver. Feed it the bytes of the host, give it a write function, register it on the hub:
+```cpp
+static void writeToHost(const uint8_t *data, size_t size, void *) { uart.write(data, size); }
+static bridge::Rfxtrx rfxtrx(hub, writeToHost);
+
+hub.addListener(rfxtrx);
+// loop, same thread as hub.poll():
+rfxtrx.receive(bytes, count);
+```
+It answers reset / status / set mode / start receiver like the RFXCOM firmware, transmits the device commands and answers ACK or NAK, and reports what the radios receive:
+
+| rf32 | RFXtrx packet |
+|---|---|
+| Arc | 0x10 Lighting1 ARC |
+| ChaconDio | 0x11 Lighting2 AC, unit 1..16 = rf32 unit + 1 |
+| Pt2262 | 0x13 Lighting4 |
+| SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF |
+| Oregon, DigooR8h, Rs8706w | 0x50 temperature, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+
+Sauter and Seamaid have no RFXtrx equivalent and are not reported. The packet layouts come from the public behaviour of the hosts (pyRFXtrx, the library of the Home Assistant integration); no RFXCOM code or header is used.
 
 ## Somfy RTS
 
@@ -342,6 +369,7 @@ They cover:
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
+- RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command), packets split across reads.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
 - Edge capture: glitch filter, timer wrap-around, overflow. GPIO radio: TX timing, own frame decoded, split pulses merged.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
@@ -351,3 +379,4 @@ The library also compiles without warnings for an Arduino Uno (avr-gcc, `-Wall -
 ## Next steps
 - ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W / Oregon, climate for Sauter).
 - Or an MQTT gateway publishing `toJson()` and sending what `fromJson()` reads from a command topic.
+- Until then, Home Assistant reaches the 433 MHz protocols through its RFXCOM integration (RFXtrx bridge).

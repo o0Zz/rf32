@@ -1,8 +1,12 @@
 // rf32 firmware for the RFXCOM RFXtrx433XL board (RFXtrx V5.1): PIC24FJ128GA202 + TH71221.
-// Pin map: pinout.md. Build: python build.py.
+// Pin map: pinout.md. Build: python build.py [console].
 //
-// - Prints each received message as JSON on the USB serial port (FT230X, 38400 baud 8N1).
-// - Commands, one per line:
+// USB serial port (FT230X, 38400 baud 8N1), two builds:
+// - Default: RFXtrx protocol (rf32/bridge/rfxtrx.h). Home Assistant, Domoticz... see an RFXCOM
+//   transceiver: ARC, AC (Chacon DIO), Lighting4 (PT2262), RFY (Somfy RTS), Oregon and the
+//   temperature / rain sensors. Nothing else is written on the port: no log.
+// - "console": text console for the bring-up. Prints each received message as JSON, and the logs.
+//   Commands, one per line:
 //     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle
 //     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
 //     arc <house A-P> <unit 1-16> on|off          e.g. arc C 3 on
@@ -20,6 +24,7 @@
 
 #include <xc.h>
 
+#include "rf32/bridge/rfxtrx.h"
 #include "rf32/hub.h"
 #include "rf32/platform/pic24/pins.h"
 #include "rf32/platform/pic24/pulse_io.h"
@@ -72,12 +77,28 @@ static protocols::Oregon oregon;
 static protocols::Arc arc;
 static protocols::Pt2262 pt2262;
 
+#if defined(RF32_TEXT_CONSOLE)
 static void consoleWrite(const char *text, size_t size) { console.write(text, size); }
 
 static void print(const char *text) {
     console.write(text, strlen(text));
     console.write("\r\n", 2);
 }
+#else
+static void print(const char *) {}  // The port carries the RFXtrx protocol only
+
+static void rfxtrxWrite(const uint8_t *data, size_t size, void *) {
+    console.write(reinterpret_cast<const char *>(data), size);
+}
+static bridge::Rfxtrx rfxtrx(hub, rfxtrxWrite);
+
+static void readRfxtrx() {
+    uint8_t c;
+    while (console.read(c)) {
+        rfxtrx.receive(&c, 1);
+    }
+}
+#endif
 
 // Drives each candidate as SDEN and keeps the one that makes the PLL lock. Wrong candidates only
 // see short pulses; the chip leaves its fixed-frequency mode on the first edge of the right one.
@@ -96,6 +117,7 @@ static bool findSden() {
     return false;
 }
 
+#if defined(RF32_TEXT_CONSOLE)
 static void onMessage(const Message &message, void *context) {
     (void) context;
     char json[192];
@@ -168,6 +190,7 @@ static void readConsole() {
         }
     }
 }
+#endif
 
 int main() {
     CLKDIV = 0;  // 32 MHz system clock, no divider
@@ -175,8 +198,10 @@ int main() {
     ANSB = 0;
     pic24::systemBegin();
     console.begin();
+#if defined(RF32_TEXT_CONSOLE)
     pic24::setLogOutput(consoleWrite);
     print("rf32 on RFXtrx433XL");
+#endif
 
     hub.add(somfy, radio433);
     hub.add(dio, radio433);
@@ -186,7 +211,11 @@ int main() {
     hub.add(oregon, radio433);
     hub.add(arc, radio433);  // Before pt2262, which decodes the same frames
     hub.add(pt2262, radio433);
+#if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
+#else
+    hub.addListener(rfxtrx);
+#endif
 
     if (!findSden() || hub.begin() != kSuccess) {
         RF32_LOG_ERROR("Radio not started: type scan to retry");
@@ -195,6 +224,10 @@ int main() {
 
     while (true) {
         hub.poll();
+#if defined(RF32_TEXT_CONSOLE)
         readConsole();
+#else
+        readRfxtrx();
+#endif
     }
 }

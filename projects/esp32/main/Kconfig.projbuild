@@ -59,4 +59,27 @@ menu "rf32 example"
         depends on RF32_SAUTER_SEND_ON_BOOT
         default 21
 
+    config RF32_RFXTRX_SERVER
+        bool "RFXtrx server over WiFi (Home Assistant RFXCOM integration)"
+        default n
+        help
+            The gateway joins a WiFi network and speaks the RFXtrx protocol over TCP: add it in Home
+            Assistant as a network RFXCOM (RFXCOM RFXtrx integration, host = IP printed at boot).
+
+    config RF32_WIFI_SSID
+        string "WiFi network"
+        depends on RF32_RFXTRX_SERVER
+        default ""
+
+    config RF32_WIFI_PASSWORD
+        string "WiFi password"
+        depends on RF32_RFXTRX_SERVER
+        default ""
+
+    config RF32_RFXTRX_PORT
+        int "RFXtrx TCP port"
+        depends on RF32_RFXTRX_SERVER
+        range 1 65535
+        default 10001
+
 endmenu
