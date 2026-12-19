@@ -218,6 +218,10 @@ extern "C" void app_main(void) {
 #endif
     hub.setCallback(onMessage);
 #if CONFIG_RF32_RFXTRX_SERVER
+    rfxtrxServer.bridge().setSettings(settings);  // Receiving modes saved by the host
+#if CONFIG_RF32_RADIO_433
+    rfxtrxServer.bridge().setSomfy(somfy);  // RFY list / erase remotes
+#endif
     rfxtrxServer.begin(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
 #endif
 

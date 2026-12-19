@@ -45,7 +45,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
                                  platform/
    esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::PartitionFlash
    arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::EepromFlash
-   pic24/     pic24::PulseIo    pic24::Pin, pic24::Uart (RFXtrx433XL, no flash settings yet)
+   pic24/     pic24::PulseIo    pic24::Pin, pic24::Uart, pic24::ProgramFlash (RFXtrx433XL)
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
@@ -244,14 +244,19 @@ hub.addListener(rfxtrx);
 // loop, same thread as hub.poll():
 rfxtrx.receive(bytes, count);
 ```
-It answers reset / status / set mode / start receiver like the RFXCOM firmware, transmits the device commands and answers ACK or NAK, and reports what the radios receive:
+It answers reset / status / set mode / save / start receiver like the RFXCOM firmware, transmits the device commands and answers ACK or NAK, and reports what the radios receive. Two optional links:
+```cpp
+rfxtrx.setSettings(settings);  // "save" stores the receiving modes, loaded again at start
+rfxtrx.setSomfy(somfy);        // RFY list remotes / erase this remote / erase all
+```
+The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domoticz) then work as with an RFXCOM: protocol check boxes, save, Somfy remotes.
 
 | rf32 | RFXtrx packet |
 |---|---|
 | Arc | 0x10 Lighting1 ARC |
 | ChaconDio | 0x11 Lighting2 AC, unit 1..16 = rf32 unit + 1 |
 | Pt2262 | 0x13 Lighting4 |
-| SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF |
+| SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
 | Oregon, DigooR8h, Rs8706w | 0x50 temperature, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
 
 Sauter and Seamaid have no RFXtrx equivalent and are not reported. The packet layouts come from the public behaviour of the hosts (pyRFXtrx, the library of the Home Assistant integration); no RFXCOM code or header is used.
@@ -369,7 +374,7 @@ They cover:
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
-- RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command), packets split across reads.
+- RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command, frequency select), packets split across reads, receiving modes saved and loaded, RFY list / erase remotes, long press acknowledged before the transmission.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
 - Edge capture: glitch filter, timer wrap-around, overflow. GPIO radio: TX timing, own frame decoded, split pulses merged.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.

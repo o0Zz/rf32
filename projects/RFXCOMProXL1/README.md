@@ -22,7 +22,7 @@ python build.py console  # build/console/rf32-rfxtrx433xl-console.hex: text cons
 python build.py clean
 ```
 
-C++17, no exceptions, no RTTI, no heap. Last build: 55 KB of the 128 KB flash (68 KB for the console build), 3.1 KB of the 8 KB RAM plus the stack.
+C++17, no exceptions, no RTTI, no heap. Last build: 57 KB of the 128 KB flash (69 KB for the console build), 3.1 KB of the 8 KB RAM plus the stack. 6 KB more of flash are reserved for the settings.
 
 ## RFXtrx protocol (default build)
 
@@ -33,11 +33,21 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | Arc | Lighting1 ARC | yes | on / off |
 | Chacon DIO | Lighting2 AC (unit 1..16) | yes | on / off, group on / off |
 | PT2262 / EV1527 | Lighting4 | yes | yes |
-| Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | stop, up, down, program |
+| Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
 | Oregon, Digoo R8H, RS8706W | temperature, temperature + humidity, rain, wind | yes | - |
 | Seamaid | none | not reported | - |
 
-Each command is answered with ACK after the transmission, or NAK (unsupported command, dimming, X10...). The receiving modes ARC, AC, Lighting4 and Oregon can be switched off by the host; they are kept in RAM only. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
+Each command is answered with ACK after the transmission, or NAK (unsupported command, dimming, X10...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes ARC, AC, Lighting4 and Oregon can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
+
+### Settings
+
+Stored in the program flash, 0x14400..0x153FF (`pic24::ProgramFlash`): the Somfy rolling codes (`rts_<address>`) and the RFXtrx receiving modes (`rfx_modes`). The console command `settings` lists them. Flashing the firmware with a programmer erases them: pair the Somfy remotes again after that.
+
+### Somfy RTS from the host
+
+- **New remote.** No "program" step is needed in rf32 before using an id: its rolling code starts at 1. Pair it with the motor as with a real remote: hold PROG on a remote already paired until the motor jogs, then send "program" for the new id.
+- **List remotes** (RFY command 0x06): one interface message (type 0x01, subtype 0x03) per known remote, with its number, id and unit, then ACK.
+- **Erase this remote / erase all** (0x0D / 0x0E): forget the rolling codes. The motor still knows them: unpair it first, or it will ignore the remote until the codes catch up.
 
 ## Console (console build)
 
@@ -66,10 +76,10 @@ Use the console build until the radio works, then the default build.
 
 ## Not done yet
 
-- **Settings in flash.** Somfy RTS rolling codes are kept in RAM only: after a reset a Somfy receiver ignores this transmitter until it is paired again. Needs a `FlashRegion` on the PIC24 program flash.
+- **Flash writes on the hardware.** `pic24::ProgramFlash` (word program 0x4003, page erase 0x4042) is built, never run on the board. Check `settings` in the console after a Somfy press, then after a power cycle.
 - **RSSI.** The TH71221 RSSI pin is not traced.
 - **LEDs.** Not traced.
-- **RFXtrx details.** No undecoded / raw packets, no dimming, receiving modes not saved. Never tried with a real Home Assistant: written from pyRFXtrx (the library of the integration) and checked by host tests only.
+- **RFXtrx details.** No undecoded / raw packets, no dimming, no transmit power setting. The RFY remote list layout after the unit byte is not known. Never tried with a real Home Assistant: written from pyRFXtrx (the library of the integration) and checked by host tests only.
 
 ## Hardware facts
 

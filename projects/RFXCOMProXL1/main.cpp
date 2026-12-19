@@ -4,7 +4,8 @@
 // USB serial port (FT230X, 38400 baud 8N1), two builds:
 // - Default: RFXtrx protocol (rf32/bridge/rfxtrx.h). Home Assistant, Domoticz... see an RFXCOM
 //   transceiver: ARC, AC (Chacon DIO), Lighting4 (PT2262), RFY (Somfy RTS), Oregon and the
-//   temperature / rain sensors. Nothing else is written on the port: no log.
+//   temperature / rain sensors. Nothing else is written on the port: no log. The receiving modes
+//   saved by the host and the RFY remotes (list / erase) live in the settings.
 // - "console": text console for the bring-up. Prints each received message as JSON, and the logs.
 //   Commands, one per line:
 //     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle
@@ -13,10 +14,11 @@
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     scan                                        looks for the TH71221 SDEN pin again
 //     status                                      radio state
+//     settings                                    stored settings (Somfy rolling codes, RFXtrx modes)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //
-// Not done yet: settings in flash. Somfy RTS rolling codes restart from 0 at each reset, so a
-// Somfy receiver will ignore this transmitter until it is paired again.
+// Settings (Somfy rolling codes, RFXtrx modes) in the program flash (pic24/program_flash.h). Flashing
+// the firmware with a programmer erases them: pair the Somfy remotes again after that.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,8 +27,10 @@
 #include <xc.h>
 
 #include "rf32/bridge/rfxtrx.h"
+#include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/pic24/pins.h"
+#include "rf32/platform/pic24/program_flash.h"
 #include "rf32/platform/pic24/pulse_io.h"
 #include "rf32/platform/pic24/system.h"
 #include "rf32/platform/pic24/uart.h"
@@ -67,8 +71,11 @@ static pic24::Pin sden(kSdenCandidates[0]);
 static radio::Th71221 th71221(sden, sclk, sdta, &lockDetect);
 static radio::Th71221PulseRadio radio433(th71221, radioData);
 
+static pic24::ProgramFlash settingsFlash;
+static FlashSettings settings(settingsFlash);
+
 static Hub hub;
-static protocols::SomfyRts somfy;
+static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
 static protocols::DigooR8h digoo;
@@ -166,6 +173,10 @@ static void runCommand(char *line) {
         ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
     } else if (strcmp(argv[0], "scan") == 0) {
         ret = findSden() ? radio433.begin() : kDeviceNotFound;
+    } else if (strcmp(argv[0], "settings") == 0) {
+        settings.forEach([](const char *key, const char *value, void *) { RF32_LOG_INFO("  %s = %s", key, value); },
+                         nullptr);
+        return;
     } else if (strcmp(argv[0], "status") == 0) {
         RF32_LOG_INFO("PLL %s, %lu pulses dropped", th71221.locked() ? "locked" : "not locked",
                       static_cast<unsigned long>(radioData.droppedPulses()));
@@ -203,6 +214,10 @@ int main() {
     print("rf32 on RFXtrx433XL");
 #endif
 
+    if (settings.load() != kSuccess) {
+        RF32_LOG_ERROR("Settings flash not readable");
+    }
+
     hub.add(somfy, radio433);
     hub.add(dio, radio433);
     hub.add(seamaid, radio433);
@@ -214,13 +229,15 @@ int main() {
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else
+    rfxtrx.setSettings(settings);
+    rfxtrx.setSomfy(somfy);
     hub.addListener(rfxtrx);
 #endif
 
     if (!findSden() || hub.begin() != kSuccess) {
         RF32_LOG_ERROR("Radio not started: type scan to retry");
     }
-    print("Listening. Commands: somfy, dio, arc, pt2262, scan, status, or a JSON message");
+    print("Listening. Commands: somfy, dio, arc, pt2262, scan, status, settings, or a JSON message");
 
     while (true) {
         hub.poll();

@@ -1,14 +1,18 @@
-// RFXtrx bridge: packet codec and a host session (reset, status, start, command, received message).
+// RFXtrx bridge: packet codec, a host session (reset, status, start, command, received message), the
+// saved receiving modes and the RFY configuration commands.
 
 #include <deque>
 #include <vector>
 
 #include "rf32/bridge/rfxtrx.h"
+#include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "ram_flash.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -48,9 +52,17 @@ public:
 
 struct HostSide {
     static void write(const uint8_t *data, size_t size, void *context) {
-        static_cast<HostSide *>(context)->packets.push_back(Bytes(data, data + size));
+        HostSide &host = *static_cast<HostSide *>(context);
+        host.packets.push_back(Bytes(data, data + size));
+        host.transmissionsAtWrite.push_back(host.radio ? host.radio->transmissions : 0);
     }
     std::vector<Bytes> packets;
+    std::vector<int> transmissionsAtWrite;  // Radio transmissions done when each packet was written
+    const Loopback *radio{nullptr};
+    void clear() {
+        packets.clear();
+        transmissionsAtWrite.clear();
+    }
 };
 
 Bytes encoded(const Message &message, uint8_t sequence = 0) {
@@ -108,8 +120,21 @@ void codecTests() {
     check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x07, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
               message.command == Command::Prog,
           "rfxtrx rfy program", "program");
-    check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x13, 0x00, 0x00, 0x00, 0x00}, message) == kNotSupported,
-          "rfxtrx rfy sun", "sun automation is not supported");
+    check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x13, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Raw &&
+              message.rawCommand == static_cast<uint8_t>(protocols::SomfyButton::SunFlag) && message.repeat == 0,
+          "rfxtrx rfy sun", "sun automation on");
+    check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x09, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Prog && message.repeat == protocols::SomfyRts::repeatForHoldMs(7500) &&
+              message.repeat >= 45 && message.repeat <= 60,
+          "rfxtrx rfy program 7 s", "program held 7.5 s");
+    check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x0F, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Up && message.repeat == 2,
+          "rfxtrx rfy short", "up < 0.5 s: two frames");
+    check(decoded({0x0C, 0x1A, 0x00, 0x01, 0x01, 0x23, 0x45, 0x02, 0x06, 0x00, 0x00, 0x00, 0x00}, message) == kNotSupported,
+          "rfxtrx rfy list", "list remotes is not a transmission");
+    check(encoded(protocols::SomfyRts::message(0x123452, protocols::SomfyButton::MyUp))[8] == 0x02,
+          "rfxtrx rfy encode combination", "My + Up = up / stop");
     check(encoded(protocols::SomfyRts::message(0x123452, protocols::SomfyButton::Down)) ==
               Bytes({0x0C, 0x1A, 0x00, 0x00, 0x01, 0x23, 0x45, 0x02, 0x03, 0x00, 0x00, 0x00, 0x00}),
           "rfxtrx rfy encode", "remote 0x123452 down");
@@ -237,11 +262,108 @@ void sessionTests() {
 
     // Unknown interface command
     host.packets.clear();
-    feed({0x0D, 0x00, 0x00, 0x0B, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    feed({0x0D, 0x00, 0x00, 0x0B, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
     check(host.packets.size() == 1 && host.packets[0][1] == 0x01 && host.packets[0][2] == 0xFF,
           "rfxtrx wrong command", "answered as wrong command");
 
+    // Frequency select: answered with the status
+    host.packets.clear();
+    feed({0x0D, 0x00, 0x00, 0x0C, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    check(host.packets.size() == 1 && host.packets[0][2] == 0x00 && host.packets[0][4] == 0x53,
+          "rfxtrx frequency", "status answer");
+
     hub.removeListener(bridge);
+}
+
+const Bytes kStatus = {0x0D, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+Bytes rfy(uint8_t sequence, uint32_t id, uint8_t unit, uint8_t command) {
+    return {0x0C, 0x1A, 0x00, sequence, static_cast<uint8_t>(id >> 16), static_cast<uint8_t>(id >> 8),
+            static_cast<uint8_t>(id), unit, command, 0x00, 0x00, 0x00, 0x00};
+}
+
+void settingsTests() {
+    RamFlash flash;
+    FlashSettings settings(flash);
+    settings.load();
+    Loopback radio;
+    Hub hub;
+    protocols::SomfyRts somfy(&settings);
+    protocols::ChaconDio dio;
+    protocols::Arc arc;
+    protocols::Oregon oregon;
+    hub.add(somfy, radio);
+    hub.add(dio, radio);
+    hub.add(arc, radio);
+    hub.add(oregon, radio);
+    hub.begin();
+
+    HostSide host;
+    host.radio = &radio;
+    {
+        Rfxtrx bridge(hub, HostSide::write, &host);
+        bridge.setSettings(settings);
+        bridge.setSomfy(somfy);
+        auto feed = [&](const Bytes &bytes) { bridge.receive(bytes.data(), bytes.size()); };
+
+        // Set mode (AC and Oregon only), then save
+        feed({0x0D, 0x00, 0x00, 0x01, 0x03, 0x53, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00});
+        feed({0x0D, 0x00, 0x00, 0x02, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+        check(host.packets.size() == 2 && host.packets[1][4] == 0x06 && host.packets[1][9] == 0x24,
+              "rfxtrx save", "status answer with the saved modes");
+
+        // RFY: two remotes used, listed, then erased
+        host.clear();
+        feed(rfy(0x10, 0x12345, 2, 0x01));
+        feed(rfy(0x11, 0x00ABC, 0, 0x03));
+        check(host.packets.size() == 2 && host.packets[1] == Bytes({0x04, 0x02, 0x01, 0x11, 0x00}) &&
+                  somfy.nextRollingCode(0x123452) == 2 && somfy.nextRollingCode(0x00ABC0) == 2,
+              "rfxtrx rfy new remotes", "sent without program, rolling codes saved");
+
+        host.clear();
+        feed(rfy(0x12, 0, 0, 0x06));
+        bool listed = host.packets.size() == 3 && host.packets[2] == Bytes({0x04, 0x02, 0x01, 0x12, 0x00});
+        for (size_t i = 0; listed && i < 2; ++i) {
+            const Bytes &remote = host.packets[i];
+            listed = remote.size() == 21 && remote[1] == 0x01 && remote[2] == 0x03 && remote[3] == 0x12 &&
+                     remote[5] == i;
+        }
+        check(listed && host.packets[0][6] == 0x01 && host.packets[0][7] == 0x23 && host.packets[0][8] == 0x45 &&
+                  host.packets[0][9] == 0x02 && host.packets[1][8] == 0xBC && host.packets[1][9] == 0x00,
+              "rfxtrx rfy list remotes", "one interface message per remote, then ACK");
+
+        host.clear();
+        feed(rfy(0x13, 0x12345, 2, 0x0D));
+        check(host.packets.size() == 1 && host.packets[0][4] == 0x00 && somfy.nextRollingCode(0x123452) == 1 &&
+                  somfy.forEachRemote(nullptr, nullptr) == 1,
+              "rfxtrx rfy erase this", "remote forgotten");
+        feed(rfy(0x14, 0, 0, 0x0E));
+        check(host.packets.size() == 2 && host.packets[1][4] == 0x00 && somfy.forEachRemote(nullptr, nullptr) == 0,
+              "rfxtrx rfy erase all", "no remote left");
+
+        // Long press: ACK before the transmission
+        host.clear();
+        const int before = radio.transmissions;
+        feed(rfy(0x15, 0x12345, 2, 0x08));
+        check(host.packets.size() == 1 && host.packets[0] == Bytes({0x04, 0x02, 0x01, 0x15, 0x00}) &&
+                  host.transmissionsAtWrite[0] == before && radio.transmissions == before + 1,
+              "rfxtrx rfy long press", "ACK first, then the transmission");
+    }
+
+    // Started again: the saved modes are back
+    host.clear();
+    Rfxtrx bridge(hub, HostSide::write, &host);
+    bridge.setSettings(settings);
+    bridge.receive(kStatus.data(), kStatus.size());
+    check(host.packets.size() == 1 && host.packets[0][7] == 0x00 && host.packets[0][9] == 0x24,
+          "rfxtrx load", "saved modes applied at start");
+
+    // Without settings and Somfy: RFY configuration refused
+    host.clear();
+    Rfxtrx bare(hub, HostSide::write, &host);
+    const Bytes list = rfy(0x20, 0, 0, 0x06);
+    bare.receive(list.data(), list.size());
+    check(host.packets.size() == 1 && host.packets[0][4] == 0x02, "rfxtrx rfy no somfy", "NAK");
 }
 
 }  // namespace
@@ -249,6 +371,7 @@ void sessionTests() {
 void runRfxtrxTests() {
     codecTests();
     sessionTests();
+    settingsTests();
 }
 
 }  // namespace test

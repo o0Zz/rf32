@@ -48,6 +48,18 @@ public:
     Result setNextRollingCode(uint32_t address, uint16_t code);
     static void settingsKey(uint32_t address, char (&key)[12]);
 
+    // Virtual remotes known to the settings (one rolling code each), in the settings order.
+    // Returns how many were visited.
+    using RemoteVisitor = void (*)(uint32_t address, uint16_t nextCode, void *context);
+    size_t forEachRemote(RemoteVisitor visitor, void *context) const;
+    // Forgets a remote: its next code goes back to 1. Pair it again with the motor before use.
+    Result forget(uint32_t address);
+    Result forgetAll();
+
+    // Frames to send for a button held this long (e.g. 2000 ms PROG to pair, 7000 ms to clear
+    // the motor memory). Put it in Message::repeat.
+    static uint8_t repeatForHoldMs(uint32_t holdMs);
+
     static constexpr uint8_t kFrameSize = 7;
     static constexpr uint8_t kDefaultRepeat = 4;  // First frame + 3 repeats
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }

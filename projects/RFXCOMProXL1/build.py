@@ -25,7 +25,7 @@ CPU = "24FJ128GA202"
 XC_DSC = Path(os.environ.get("XC_DSC_DIR", "C:/Microchip/xc-dsc/v4.00")) / "bin"
 DFP = Path(os.environ.get("PIC24_DFP", "C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16"))
 
-# Library files used on this board: no CC1101, no packet protocol, no flash settings yet.
+# Library files used on this board: no CC1101, no packet protocol.
 LIBRARY = [
     "rf32/core/message.cpp",
     "rf32/core/message_json.cpp",
@@ -34,6 +34,7 @@ LIBRARY = [
     "rf32/radio/pulse_io_radio.cpp",
     "rf32/radio/th71221.cpp",
     "rf32/platform/pic24/pins.cpp",
+    "rf32/platform/pic24/program_flash.cpp",
     "rf32/platform/pic24/pulse_io.cpp",
     "rf32/platform/pic24/system.cpp",
     "rf32/platform/pic24/uart.cpp",

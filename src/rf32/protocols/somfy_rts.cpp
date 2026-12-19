@@ -1,6 +1,7 @@
 #include "rf32/protocols/somfy_rts.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rf32/platform/system.h"
@@ -249,6 +250,115 @@ Result SomfyRts::setNextRollingCode(uint32_t address, uint16_t code) {
     char key[12];
     settingsKey(address, key);
     return settings_->setInt32(key, code);
+}
+
+namespace {
+
+constexpr char kKeyPrefix[] = "rts_";
+constexpr size_t kKeyPrefixLength = sizeof(kKeyPrefix) - 1;
+
+// Address of a rolling code key ("rts_1A2B3C"), false for the other keys.
+bool remoteAddress(const char *key, uint32_t &address) {
+    if (strncmp(key, kKeyPrefix, kKeyPrefixLength) != 0 || strlen(key) != kKeyPrefixLength + 6) {
+        return false;
+    }
+    address = 0;
+    for (const char *c = key + kKeyPrefixLength; *c; ++c) {
+        uint8_t digit;
+        if (*c >= '0' && *c <= '9') {
+            digit = static_cast<uint8_t>(*c - '0');
+        } else if (*c >= 'A' && *c <= 'F') {
+            digit = static_cast<uint8_t>(*c - 'A' + 10);
+        } else {
+            return false;
+        }
+        address = address << 4 | digit;
+    }
+    return true;
+}
+
+struct RemoteWalk {
+    SomfyRts::RemoteVisitor visitor;
+    void *context;
+    size_t count;
+};
+
+// Up to kForgetBatch addresses collected per pass of forgetAll(): the settings are not changed
+// while they are visited.
+constexpr size_t kForgetBatch = 8;
+struct ForgetBatch {
+    uint32_t addresses[kForgetBatch];
+    size_t count;
+};
+
+}  // namespace
+
+size_t SomfyRts::forEachRemote(RemoteVisitor visitor, void *context) const {
+    RemoteWalk walk{visitor, context, 0};
+    if (settings_) {
+        settings_->forEach(
+            [](const char *key, const char *value, void *data) {
+                RemoteWalk &walk = *static_cast<RemoteWalk *>(data);
+                uint32_t address;
+                if (remoteAddress(key, address)) {
+                    ++walk.count;
+                    if (walk.visitor) {
+                        walk.visitor(address, static_cast<uint16_t>(strtol(value, nullptr, 10)), walk.context);
+                    }
+                }
+            },
+            &walk);
+    }
+    return walk.count;
+}
+
+Result SomfyRts::forget(uint32_t address) {
+    if (!settings_) {
+        return kInvalidState;
+    }
+    char key[12];
+    settingsKey(address, key);
+    const Result ret = settings_->remove(key);
+    return ret == kNoData ? kSuccess : ret;
+}
+
+Result SomfyRts::forgetAll() {
+    if (!settings_) {
+        return kInvalidState;
+    }
+    while (true) {
+        ForgetBatch batch{};
+        forEachRemote(
+            [](uint32_t address, uint16_t, void *data) {
+                ForgetBatch &batch = *static_cast<ForgetBatch *>(data);
+                if (batch.count < kForgetBatch) {
+                    batch.addresses[batch.count++] = address;
+                }
+            },
+            &batch);
+        if (batch.count == 0) {
+            return kSuccess;
+        }
+        for (size_t i = 0; i < batch.count; ++i) {
+            const Result ret = forget(batch.addresses[i]);
+            if (ret != kSuccess) {
+                return ret;
+            }
+        }
+    }
+}
+
+uint8_t SomfyRts::repeatForHoldMs(uint32_t holdMs) {
+    // First frame: wake-up, 2 hardware syncs, software sync, data, gap. Then 7 hardware syncs.
+    constexpr uint32_t kDataUs = kSwSync + kHalf + kBits * 2 * kHalf + kGap;
+    constexpr uint32_t kFirstUs = kWakeUpHigh + kWakeUpLow + 2 * 2 * kHwSync + kDataUs;
+    constexpr uint32_t kRepeatUs = 7 * 2 * kHwSync + kDataUs;
+    const uint32_t holdUs = holdMs * 1000;
+    uint32_t frames = 1;
+    if (holdUs > kFirstUs) {
+        frames += (holdUs - kFirstUs + kRepeatUs - 1) / kRepeatUs;
+    }
+    return static_cast<uint8_t>(frames > 255 ? 255 : frames);
 }
 
 Result SomfyRts::prepare(Message &message) {

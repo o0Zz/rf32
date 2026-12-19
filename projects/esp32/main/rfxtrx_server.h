@@ -20,6 +20,9 @@ public:
     // Accepts the host and passes its bytes to the bridge. Call from the thread of hub.poll().
     void poll();
 
+    // For setSettings() / setSomfy(), before begin().
+    rf32::bridge::Rfxtrx &bridge() { return bridge_; }
+
 private:
     static void write(const uint8_t *data, size_t size, void *context);
     void closeClient();

@@ -8,6 +8,12 @@
 #include "rf32/hub.h"
 
 namespace rf32 {
+
+class Settings;
+namespace protocols {
+class SomfyRts;
+}
+
 namespace bridge {
 
 // RFXtrx serial protocol: makes rf32 look like an RFXCOM RFXtrx433 transceiver, so the RFXCOM
@@ -23,15 +29,26 @@ namespace bridge {
 //   Arc           0x10 Lighting1 ARC   house A..P, unit 1..16, on / off
 //   ChaconDio     0x11 Lighting2 AC    26-bit id, unit 1..16 = rf32 unit + 1, on / off, group on / off
 //   Pt2262        0x13 Lighting4       24-bit code, pulse length
-//   SomfyRts      0x1A RFY             id = address >> 4 (20 bits), unit = address & 0xF;
-//                                      stop (My), up, down, program
+//   SomfyRts      0x1A RFY             id = address >> 4 (20 bits), unit = address & 0xF.
+//                                      Buttons: stop (My), up, down, the combinations, program,
+//                                      sun on / off, and the long presses (program > 2 s pairs,
+//                                      > 7 s clears the motor). RFY configuration commands, with
+//                                      setSomfy(): list remotes (one 0x01/0x03 packet each),
+//                                      erase this remote, erase all remotes. A new id needs no
+//                                      "program" first: its rolling code starts at 1.
 //   Sensors       0x50 temperature, 0x52 temperature + humidity, 0x4F temperature + rain,
 //                 0x55 rain, 0x56 wind. Id = (address & 0xFF) << 8 | unit. The subtype tells the
 //                 rf32 protocols apart: its RFXCOM model name is only a label.
 // Sauter and Seamaid have no RFXtrx equivalent: their messages are not reported.
 //
 // Receiving modes (set mode): ARC, AC, Lighting4 and Oregon can be switched off by the host, the
-// other protocols are always reported. The modes stay in RAM ("save" is answered, not stored).
+// other protocols are always reported. With setSettings(), "save" stores them (key "rfx_modes")
+// and they are loaded again at start. The frequency select commands (0x50..0x5F) and the
+// frequency / power bytes of "set mode" are answered with the status: rf32 picks the frequency
+// of each protocol itself.
+//
+// Long presses (RFY commands held 2 s or more) are acknowledged before the transmission: the
+// hosts give up after 5 s without an answer.
 class Rfxtrx : public Listener {
 public:
     using Write = void (*)(const uint8_t *data, size_t size, void *context);
@@ -62,6 +79,13 @@ public:
     static constexpr uint8_t kSetMode = 0x03;
     static constexpr uint8_t kSave = 0x06;
     static constexpr uint8_t kStartReceiver = 0x07;
+    static constexpr uint8_t kSelectFrequencyFirst = 0x50;  // 0x50..0x5F: transceiver type to use
+    static constexpr uint8_t kSelectFrequencyLast = 0x5F;
+
+    // Interface message subtypes
+    static constexpr uint8_t kInterfaceResponse = 0x00;
+    static constexpr uint8_t kRfyRemoteList = 0x03;
+    static constexpr uint8_t kWrongCommand = 0xFF;
 
     // Transmitter answers
     static constexpr uint8_t kAck = 0x00;
@@ -70,6 +94,11 @@ public:
     // write() gets every packet for the host, one call per packet. Register the bridge with
     // hub.addListener(bridge) so the received messages reach the host.
     Rfxtrx(Hub &hub, Write write, void *context = nullptr);
+
+    // Optional. Settings already loaded: the receiving modes saved by the host are applied at once.
+    void setSettings(Settings &settings);
+    // Optional: the RFY list / erase commands work on the rolling codes of this protocol.
+    void setSomfy(protocols::SomfyRts &somfy) { somfy_ = &somfy; }
 
     // Bytes from the host, in any chunks. Call from the thread of hub.poll(): a device command is
     // transmitted at once (hub.send() blocks) and answered after.
@@ -91,15 +120,21 @@ private:
     static constexpr uint8_t kModeBytes = 4;  // Bytes 7..10 of the status: one bit per receiving mode
 
     void handle(const uint8_t *packet, size_t size);
+    bool rfyConfiguration(const uint8_t *packet, size_t size);
+    static void sendRemote(uint32_t address, uint16_t nextCode, void *context);
     void interfaceCommand(const uint8_t *packet);
+    void saveModes();
     void sendStatus(uint8_t sequence, uint8_t command);
     void send(const uint8_t *packet, size_t size);
+    void sendTransmitterAnswer(uint8_t sequence, bool ok);
     bool enabled(ProtocolId id) const;
     void supportedModes(uint8_t (&modes)[kModeBytes]) const;
 
     Hub &hub_;
     Write write_;
     void *context_;
+    Settings *settings_{nullptr};
+    protocols::SomfyRts *somfy_{nullptr};
     uint8_t buffer_[kMaxPacket]{};
     size_t length_{0};
     uint32_t lastByteMs_{0};

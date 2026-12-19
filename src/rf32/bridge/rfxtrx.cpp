@@ -1,7 +1,10 @@
 #include "rf32/bridge/rfxtrx.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "rf32/core/settings.h"
 #include "rf32/platform/system.h"
 #include "rf32/protocols/somfy_rts.h"
 
@@ -103,21 +106,60 @@ uint8_t humidityStatus(float humidity) {
     return humidity >= 40.0f && humidity <= 60.0f ? 0x01 : 0x00;
 }
 
-// RFY commands
-constexpr uint8_t kRfyStop = 0x00;
-constexpr uint8_t kRfyUp = 0x01;
-constexpr uint8_t kRfyDown = 0x03;
-constexpr uint8_t kRfyProgram = 0x07;
+constexpr char kModesKey[] = "rfx_modes";
+
+// RFY commands: the Somfy button, and how long it is held (0: a normal press).
+// 0x06 (list remotes), 0x0D (erase this remote) and 0x0E (erase all remotes) configure rf32
+// itself: Rfxtrx::rfyConfiguration().
+constexpr uint8_t kRfyListRemotes = 0x06;
+constexpr uint8_t kRfyEraseThis = 0x0D;
+constexpr uint8_t kRfyEraseAll = 0x0E;
+
+struct RfyCommand {
+    uint8_t code;
+    protocols::SomfyButton button;
+    uint16_t holdMs;
+};
+
+using protocols::SomfyButton;
+constexpr uint16_t kShortMs = 300;  // "< 0.5 s": venetian blinds, tilt only
+
+// Normal presses first: encode() takes the first entry of a button.
+constexpr RfyCommand kRfyCommands[] = {
+    {0x00, SomfyButton::My, 0},           // Stop
+    {0x01, SomfyButton::Up, 0},
+    {0x02, SomfyButton::MyUp, 0},         // Up + stop
+    {0x03, SomfyButton::Down, 0},
+    {0x04, SomfyButton::MyDown, 0},       // Down + stop
+    {0x05, SomfyButton::UpDown, 0},
+    {0x07, SomfyButton::Prog, 0},
+    {0x13, SomfyButton::SunFlag, 0},      // Sun and wind automation on
+    {0x14, SomfyButton::Flag, 0},         // Sun automation off
+    {0x08, SomfyButton::Prog, 2500},      // Program > 2 s
+    {0x09, SomfyButton::Prog, 7500},      // Program > 7 s
+    {0x0A, SomfyButton::My, 2500},        // Stop > 2 s
+    {0x0B, SomfyButton::My, 5500},        // Stop > 5 s
+    {0x0C, SomfyButton::UpDown, 5500},    // Up + down > 5 s
+    {0x0F, SomfyButton::Up, kShortMs},    // Up < 0.5 s
+    {0x10, SomfyButton::Down, kShortMs},  // Down < 0.5 s
+    {0x11, SomfyButton::Up, 2500},        // Up > 2 s
+    {0x12, SomfyButton::Down, 2500},      // Down > 2 s
+    {0x15, SomfyButton::MyDown, 2500},    // Down + stop > 2 s
+};
 
 size_t encodeSomfy(const Message &message, uint8_t *p) {
-    uint8_t command;
-    switch (static_cast<protocols::SomfyButton>(protocols::SomfyRts::buttonFor(message))) {
-    case protocols::SomfyButton::My: command = kRfyStop; break;
-    case protocols::SomfyButton::Up: command = kRfyUp; break;
-    case protocols::SomfyButton::Down: command = kRfyDown; break;
-    case protocols::SomfyButton::Prog: command = kRfyProgram; break;
-    default: return 0;  // No RFY command for the other buttons
+    const SomfyButton button = static_cast<SomfyButton>(protocols::SomfyRts::buttonFor(message));
+    const RfyCommand *found = nullptr;
+    for (const RfyCommand &command : kRfyCommands) {
+        if (command.button == button) {
+            found = &command;
+            break;
+        }
     }
+    if (!found) {
+        return 0;  // No RFY command for the other buttons
+    }
+    const uint8_t command = found->code;
     const uint32_t id = (message.address >> 4) & 0xFFFFF;
     const uint8_t packet[] = {0x0C, Rfxtrx::kRfy, 0x00, 0,
                               static_cast<uint8_t>(id >> 16), static_cast<uint8_t>(id >> 8), static_cast<uint8_t>(id),
@@ -341,14 +383,30 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         if ((subtype != 0x00 && subtype != 0x01) || p[4] > 0x0F || p[7] > 0x0F) {
             return kNotSupported;  // RFY and RFY extended, 20-bit id, unit 0..15
         }
-        switch (p[8]) {
-        case kRfyStop: message.command = Command::Stop; break;
-        case kRfyUp: message.command = Command::Up; break;
-        case kRfyDown: message.command = Command::Down; break;
-        case kRfyProgram: message.command = Command::Prog; break;
-        default: return kNotSupported;
+        const RfyCommand *found = nullptr;
+        for (const RfyCommand &command : kRfyCommands) {
+            if (command.code == p[8]) {
+                found = &command;
+                break;
+            }
+        }
+        if (!found) {
+            return kNotSupported;  // List / erase remotes: configuration, not a transmission
         }
         message.protocol = ProtocolId::SomfyRts;
+        switch (found->button) {
+        case SomfyButton::My: message.command = Command::Stop; break;
+        case SomfyButton::Up: message.command = Command::Up; break;
+        case SomfyButton::Down: message.command = Command::Down; break;
+        case SomfyButton::Prog: message.command = Command::Prog; break;
+        default:
+            message.command = Command::Raw;
+            message.rawCommand = static_cast<uint8_t>(found->button);
+            break;
+        }
+        if (found->holdMs != 0) {
+            message.repeat = protocols::SomfyRts::repeatForHoldMs(found->holdMs);
+        }
         const uint32_t id = static_cast<uint32_t>(p[4]) << 16 | static_cast<uint32_t>(p[5]) << 8 | p[6];
         message.address = id << 4 | p[7];
         return kSuccess;  // rollingCode 0: the protocol takes the next one
@@ -388,20 +446,81 @@ void Rfxtrx::handle(const uint8_t *packet, size_t size) {
         interfaceCommand(packet);
         return;
     }
+    if (rfyConfiguration(packet, size)) {
+        return;
+    }
     Message message;
     Result ret = decode(packet, size, message);
+    // A long press lasts up to 8 s: answer first, the hosts wait 5 s at most.
+    const bool answerFirst = ret == kSuccess && message.repeat != 0 && hub_.supports(message.protocol);
+    if (answerFirst) {
+        sendTransmitterAnswer(packet[3], true);
+    }
     if (ret == kSuccess) {
         ret = hub_.send(message);
     }
     if (ret != kSuccess) {
         RF32_LOG_WARNING("rfxtrx: command 0x%02X/0x%02X not sent (%d)", packet[1], packet[2], ret);
     }
+    if (!answerFirst) {
+        sendTransmitterAnswer(packet[3], ret == kSuccess);
+    }
+}
+
+void Rfxtrx::sendTransmitterAnswer(uint8_t sequence, bool ok) {
     uint8_t result = kNak;
-    if (ret == kSuccess) {
+    if (ok) {
         result = kAck;
     }
-    const uint8_t answer[] = {0x04, kTransmitterMessage, 0x01, packet[3], result};
+    const uint8_t answer[] = {0x04, kTransmitterMessage, 0x01, sequence, result};
     send(answer, sizeof(answer));
+}
+
+namespace {
+struct RemoteList {
+    Rfxtrx *bridge;
+    uint8_t sequence;
+    uint8_t number;
+};
+}  // namespace
+
+bool Rfxtrx::rfyConfiguration(const uint8_t *packet, size_t size) {
+    if (packet[1] != kRfy || size < 9 ||
+        (packet[8] != kRfyListRemotes && packet[8] != kRfyEraseThis && packet[8] != kRfyEraseAll)) {
+        return false;
+    }
+    Result ret = kInvalidState;
+    if (somfy_) {
+        if (packet[8] == kRfyListRemotes) {
+            RemoteList list{this, packet[3], 0};
+            somfy_->forEachRemote(sendRemote, &list);
+            ret = kSuccess;
+        } else if (packet[8] == kRfyEraseAll) {
+            ret = somfy_->forgetAll();
+        } else if (packet[4] <= 0x0F && packet[7] <= 0x0F) {
+            const uint32_t id = static_cast<uint32_t>(packet[4]) << 16 | static_cast<uint32_t>(packet[5]) << 8 | packet[6];
+            ret = somfy_->forget(id << 4 | packet[7]);
+        } else {
+            ret = kNotSupported;
+        }
+    }
+    if (ret != kSuccess) {
+        RF32_LOG_WARNING("rfxtrx: RFY command 0x%02X failed (%d)", packet[8], ret);
+    }
+    sendTransmitterAnswer(packet[3], ret == kSuccess);
+    return true;
+}
+
+// One interface message per remote: number, id1..id3, unit (the layout the hosts read).
+void Rfxtrx::sendRemote(uint32_t address, uint16_t nextCode, void *context) {
+    (void) nextCode;
+    RemoteList &list = *static_cast<RemoteList *>(context);
+    const uint32_t id = address >> 4;
+    const uint8_t packet[21] = {0x14, kInterfaceMessage, kRfyRemoteList, list.sequence, kRfyListRemotes, list.number,
+                                static_cast<uint8_t>(id >> 16), static_cast<uint8_t>(id >> 8), static_cast<uint8_t>(id),
+                                static_cast<uint8_t>(address & 0x0F)};
+    ++list.number;
+    list.bridge->send(packet, sizeof(packet));
 }
 
 void Rfxtrx::interfaceCommand(const uint8_t *packet) {
@@ -426,6 +545,7 @@ void Rfxtrx::interfaceCommand(const uint8_t *packet) {
         sendStatus(sequence, command);
         break;
     case kSave:
+        saveModes();
         sendStatus(sequence, command);
         break;
     case kStartReceiver: {
@@ -436,10 +556,49 @@ void Rfxtrx::interfaceCommand(const uint8_t *packet) {
         break;
     }
     default: {
-        const uint8_t answer[] = {0x04, kInterfaceMessage, 0xFF, sequence, command};  // Wrong command
+        if (command >= kSelectFrequencyFirst && command <= kSelectFrequencyLast) {
+            sendStatus(sequence, command);  // Each protocol has its own frequency
+            break;
+        }
+        const uint8_t answer[] = {0x04, kInterfaceMessage, kWrongCommand, sequence, command};
         send(answer, sizeof(answer));
         break;
     }
+    }
+}
+
+void Rfxtrx::setSettings(Settings &settings) {
+    settings_ = &settings;
+    char text[2 * kModeBytes + 1];
+    if (settings.get(kModesKey, text, sizeof(text)) != kSuccess || strlen(text) != 2 * kModeBytes) {
+        return;  // Never saved: every supported mode is on
+    }
+    char *end = nullptr;
+    const unsigned long value = strtoul(text, &end, 16);
+    if (!end || *end != '\0') {
+        return;
+    }
+    for (uint8_t i = 0; i < kModeBytes; ++i) {
+        modes_[i] = static_cast<uint8_t>(value >> (8 * (kModeBytes - 1 - i)));
+    }
+    modesSet_ = true;
+}
+
+void Rfxtrx::saveModes() {
+    if (!settings_) {
+        return;
+    }
+    uint8_t modes[kModeBytes];
+    if (modesSet_) {
+        memcpy(modes, modes_, sizeof(modes));
+    } else {
+        supportedModes(modes);
+    }
+    char text[2 * kModeBytes + 1];
+    snprintf(text, sizeof(text), "%02X%02X%02X%02X", modes[0], modes[1], modes[2], modes[3]);
+    const Result ret = settings_->set(kModesKey, text);
+    if (ret != kSuccess) {
+        RF32_LOG_WARNING("rfxtrx: modes not saved (%d)", ret);
     }
 }
 
@@ -459,10 +618,11 @@ bool Rfxtrx::enabled(ProtocolId id) const {
 
 void Rfxtrx::sendStatus(uint8_t sequence, uint8_t command) {
     uint8_t modes[kModeBytes];
+    supportedModes(modes);
     if (modesSet_) {
-        memcpy(modes, modes_, sizeof(modes));
-    } else {
-        supportedModes(modes);
+        for (uint8_t i = 0; i < kModeBytes; ++i) {
+            modes[i] &= modes_[i];
+        }
     }
     const uint8_t status[21] = {0x14, kInterfaceMessage, 0x00, sequence, command,
                                 kTransceiverType, kFirmwareVersion, modes[0], modes[1], modes[2], modes[3],
