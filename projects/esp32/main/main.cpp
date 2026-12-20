@@ -13,8 +13,9 @@
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //                                                 any message as JSON, as an MQTT gateway would get it
-// - With "RFXtrx server over WiFi" in menuconfig: RFXtrx protocol over TCP (rfxtrx_server.h). Home Assistant
-//   adds the gateway as a network RFXCOM and gets the ARC, AC, Lighting4, RFY and sensor messages.
+// - "RFXtrx link" in menuconfig: the RFXtrx protocol (rf32/bridge/rfxtrx.h) on WiFi (TCP server), on the USB
+//   port or on UART pins. Home Assistant adds the gateway as an RFXCOM (network or serial) and gets the ARC,
+//   AC, Lighting4, RFY and sensor messages.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,11 +29,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "rf32/bridge/rfxtrx.h"
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
 #include "rf32/platform/esp32/pins.h"
 #include "rf32/platform/esp32/pulse_io.h"
+#include "rf32/platform/esp32/serial.h"
 #include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
@@ -44,15 +47,27 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "rfxtrx_server.h"
+#include "tcp_server_port.h"
 
 using namespace rf32;
 
 static const char *TAG = "rf32";
 
 static Hub hub;
+
 #if CONFIG_RF32_RFXTRX_SERVER
-static RfxtrxServer rfxtrxServer(hub, CONFIG_RF32_RFXTRX_PORT);
+static TcpServerPort rfxtrxPort(CONFIG_RF32_RFXTRX_PORT);
+#elif CONFIG_RF32_RFXTRX_USB
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG || CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG
+#error "RFXtrx on USB: move the console to UART0 (SDKCONFIG_DEFAULTS=\"sdkconfig.defaults;sdkconfig.usb.defaults\")"
+#endif
+static esp32::UsbSerial rfxtrxPort;
+#elif CONFIG_RF32_RFXTRX_UART
+static esp32::Uart rfxtrxPort(UART_NUM_1, CONFIG_RF32_RFXTRX_UART_TX, CONFIG_RF32_RFXTRX_UART_RX, 38400);
+#endif
+#if !CONFIG_RF32_RFXTRX_NONE
+#define RF32_RFXTRX 1
+static bridge::Rfxtrx rfxtrx(hub, rfxtrxPort);
 #endif
 // Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
 static esp32::PartitionFlash settingsFlash("rf32");
@@ -154,7 +169,8 @@ static void runCommand(char *line) {
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
 }
 
-// The SuperMini has no USB-UART chip: its USB port is the USB-Serial-JTAG console (sdkconfig.defaults).
+// The SuperMini has no USB-UART chip: its USB port is the USB-Serial-JTAG console (sdkconfig.defaults),
+// unless the RFXtrx link takes it (sdkconfig.usb.defaults: the console moves to UART0).
 static void consoleInit() {
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     usb_serial_jtag_driver_config_t config = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
@@ -219,11 +235,16 @@ extern "C" void app_main(void) {
 #endif
     hub.setCallback(onMessage);
 #if CONFIG_RF32_RFXTRX_SERVER
-    rfxtrxServer.bridge().setSettings(settings);  // Receiving modes saved by the host
-#if CONFIG_RF32_RADIO_433
-    rfxtrxServer.bridge().setSomfy(somfy);  // RFY list / erase remotes
+    wifiInit(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
 #endif
-    rfxtrxServer.init(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
+#if RF32_RFXTRX
+    rfxtrx.setSettings(settings);  // Receiving modes saved by the host
+#if CONFIG_RF32_RADIO_433
+    rfxtrx.setSomfy(somfy);  // RFY list / erase remotes
+#endif
+    if (rfxtrx.init() != kSuccess) {
+        ESP_LOGE(TAG, "RFXtrx link not started");
+    }
 #endif
 
     if (hub.init() != kSuccess) {
@@ -241,8 +262,8 @@ extern "C" void app_main(void) {
     while (true) {
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();
-#if CONFIG_RF32_RFXTRX_SERVER
-        rfxtrxServer.poll();
+#if RF32_RFXTRX
+        rfxtrx.poll();
 #endif
         vTaskDelay(pdMS_TO_TICKS(10));
     }

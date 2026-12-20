@@ -246,7 +246,44 @@ size_t encodeSensor(const Message &message, uint8_t *p) {
 
 }  // namespace
 
+Rfxtrx::Rfxtrx(Hub &hub, SerialPort &port) : hub_(hub), port_(&port), write_(writePort), context_(&port) {}
+
 Rfxtrx::Rfxtrx(Hub &hub, Write write, void *context) : hub_(hub), write_(write), context_(context) {}
+
+Result Rfxtrx::init() {
+    if (port_) {
+        const Result ret = port_->init();
+        if (ret != kSuccess) {
+            return ret;
+        }
+    }
+    hub_.removeListener(*this);  // init() twice registers once
+    return hub_.addListener(*this);
+}
+
+void Rfxtrx::uninit() {
+    hub_.removeListener(*this);
+    started_ = false;
+    length_ = 0;
+    if (port_) {
+        port_->uninit();
+    }
+}
+
+void Rfxtrx::poll() {
+    if (!port_) {
+        return;
+    }
+    uint8_t data[kMaxPacket];
+    size_t size;
+    while ((size = port_->read(data, sizeof(data))) > 0) {
+        receive(data, size);
+    }
+}
+
+void Rfxtrx::writePort(const uint8_t *data, size_t size, void *context) {
+    static_cast<SerialPort *>(context)->write(data, size);
+}
 
 size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet, size_t size) {
     uint8_t p[kMaxPacket] = {};

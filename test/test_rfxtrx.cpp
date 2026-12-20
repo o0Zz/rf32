@@ -367,12 +367,76 @@ void settingsTests() {
     check(host.packets.size() == 1 && host.packets[0][4] == 0x02, "rfxtrx rfy no somfy", "NAK");
 }
 
+// Host on a SerialPort: what the host sends waits in rx, what the bridge writes lands in tx.
+class FakePort : public SerialPort {
+public:
+    Result init() override {
+        ++inits;
+        open = true;
+        return kSuccess;
+    }
+    void uninit() override { open = false; }
+    void write(const uint8_t *data, size_t size) override { tx.insert(tx.end(), data, data + size); }
+    size_t read(uint8_t *data, size_t size) override {
+        size_t count = 0;
+        while (count < size && !rx.empty()) {
+            data[count++] = rx.front();
+            rx.pop_front();
+        }
+        return count;
+    }
+    std::deque<uint8_t> rx;
+    Bytes tx;
+    bool open{false};
+    int inits{0};
+};
+
+void serialPortTests() {
+    Loopback radio;
+    Hub hub;
+    protocols::Arc arc;
+    hub.add(arc, radio);
+    // Default repeat filter: the radio repeats each frame, the host gets it once
+    hub.init();
+
+    FakePort port;
+    Rfxtrx bridge(hub, port);
+    check(bridge.init() == kSuccess && port.open && port.inits == 1, "rfxtrx port", "init starts the port");
+
+    const Bytes status = {0x0D, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const Bytes start = {0x0D, 0x00, 0x00, 0x02, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    port.rx.insert(port.rx.end(), status.begin(), status.end());
+    port.rx.insert(port.rx.end(), start.begin(), start.end());
+    bridge.poll();
+    check(port.rx.empty() && port.tx.size() == 42 && port.tx[0] == 0x14 && port.tx[21] == 0x14 && bridge.started(),
+          "rfxtrx port", "status and start receiver answered on the port");
+
+    // Received messages reach the host through the port: the bridge is a hub listener
+    port.tx.clear();
+    hub.send(protocols::Arc::message('C', 3, true));
+    hub.poll();
+    check(port.tx == encoded(protocols::Arc::message('C', 3, true), 0), "rfxtrx port", "received message on the port");
+
+    check(bridge.init() == kSuccess, "rfxtrx port", "init again");
+    port.tx.clear();
+    hub.send(protocols::Arc::message('C', 3, false));
+    hub.poll();
+    check(port.tx.size() == 8, "rfxtrx port", "registered once on the hub");
+
+    bridge.uninit();
+    port.tx.clear();
+    hub.send(protocols::Arc::message('C', 3, true));
+    hub.poll();
+    check(!port.open && port.tx.empty() && !bridge.started(), "rfxtrx port", "uninit: port closed, nothing reported");
+}
+
 }  // namespace
 
 void runRfxtrxTests() {
     codecTests();
     sessionTests();
     settingsTests();
+    serialPortTests();
 }
 
 }  // namespace test

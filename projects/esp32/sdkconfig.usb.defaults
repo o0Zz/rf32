@@ -1,0 +1,6 @@
+# RFXtrx on the USB-C port (USB Serial/JTAG): the board is seen as a serial RFXCOM.
+# Build: idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb.defaults" build
+CONFIG_RF32_RFXTRX_USB=y
+# Console and logs on UART0 (GPIO16 TX, GPIO17 RX on the ESP32-C6), nothing on USB but RFXtrx
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

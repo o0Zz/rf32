@@ -1,4 +1,4 @@
-#include "rfxtrx_server.h"
+#include "tcp_server_port.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -13,24 +13,20 @@
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
 
-static const char *TAG = "rfxtrx";
+using rf32::Result;
+
+static const char *TAG = "net";
 
 static void onWifiEvent(void *, esp_event_base_t base, int32_t id, void *data) {
     if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
         esp_wifi_connect();  // Retries until the network is back
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *event = static_cast<const ip_event_got_ip_t *>(data);
-        ESP_LOGI(TAG, "WiFi connected, RFXtrx host: " IPSTR, IP2STR(&event->ip_info.ip));
+        ESP_LOGI(TAG, "WiFi connected, IP " IPSTR, IP2STR(&event->ip_info.ip));
     }
 }
 
-static void setNonBlocking(int socket) {
-    fcntl(socket, F_SETFL, fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
-}
-
-RfxtrxServer::RfxtrxServer(rf32::Hub &hub, uint16_t port) : hub_(hub), bridge_(hub, write, this), port_(port) {}
-
-void RfxtrxServer::init(const char *ssid, const char *password) {
+void wifiInit(const char *ssid, const char *password) {
     esp_err_t err = nvs_flash_init();  // The WiFi driver keeps its calibration there
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         nvs_flash_erase();
@@ -51,11 +47,21 @@ void RfxtrxServer::init(const char *ssid, const char *password) {
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_set_config(WIFI_IF_STA, &config);
     esp_wifi_start();
+    ESP_LOGI(TAG, "Joining WiFi \"%s\"", ssid);
+}
 
+static void setNonBlocking(int socket) {
+    fcntl(socket, F_SETFL, fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
+}
+
+Result TcpServerPort::init() {
+    if (listen_ >= 0) {
+        uninit();
+    }
     listen_ = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
     if (listen_ < 0) {
         ESP_LOGE(TAG, "socket failed (%d)", errno);
-        return;
+        return rf32::kDeviceInitFailed;
     }
     const int reuse = 1;
     setsockopt(listen_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
@@ -67,16 +73,24 @@ void RfxtrxServer::init(const char *ssid, const char *password) {
         ESP_LOGE(TAG, "Port %u not available (%d)", port_, errno);
         close(listen_);
         listen_ = -1;
-        return;
+        return rf32::kDeviceInitFailed;
     }
     setNonBlocking(listen_);
-    hub_.addListener(bridge_);
-    ESP_LOGI(TAG, "RFXtrx server on port %u (WiFi \"%s\")", port_, ssid);
+    ESP_LOGI(TAG, "TCP server on port %u", port_);
+    return rf32::kSuccess;
 }
 
-void RfxtrxServer::poll() {
+void TcpServerPort::uninit() {
+    closeClient();
+    if (listen_ >= 0) {
+        close(listen_);
+        listen_ = -1;
+    }
+}
+
+size_t TcpServerPort::read(uint8_t *data, size_t size) {
     if (listen_ < 0) {
-        return;
+        return 0;
     }
     const int client = accept(listen_, nullptr, nullptr);
     if (client >= 0) {
@@ -85,41 +99,39 @@ void RfxtrxServer::poll() {
         setNonBlocking(client_);
         const int noDelay = 1;
         setsockopt(client_, IPPROTO_TCP, TCP_NODELAY, &noDelay, sizeof(noDelay));
-        ESP_LOGI(TAG, "RFXtrx host connected");
+        ESP_LOGI(TAG, "Host connected on port %u", port_);
     }
-    while (client_ >= 0) {
-        uint8_t data[64];
-        const int size = recv(client_, data, sizeof(data), 0);
-        if (size > 0) {
-            bridge_.receive(data, static_cast<size_t>(size));
-        } else {
-            if (size == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
-                ESP_LOGI(TAG, "RFXtrx host disconnected");
-                closeClient();
-            }
-            break;
-        }
+    if (client_ < 0 || size == 0) {
+        return 0;
     }
+    const int count = recv(client_, data, size, 0);
+    if (count > 0) {
+        return static_cast<size_t>(count);
+    }
+    if (count == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
+        ESP_LOGI(TAG, "Host disconnected");
+        closeClient();
+    }
+    return 0;
 }
 
-void RfxtrxServer::closeClient() {
-    if (client_ >= 0) {
-        close(client_);
-        client_ = -1;
-    }
-}
-
-void RfxtrxServer::write(const uint8_t *data, size_t size, void *context) {
-    RfxtrxServer &server = *static_cast<RfxtrxServer *>(context);
-    for (int tries = 0; server.client_ >= 0 && size > 0 && tries < 100; ++tries) {
-        const int sent = send(server.client_, data, size, 0);
+void TcpServerPort::write(const uint8_t *data, size_t size) {
+    for (int tries = 0; client_ >= 0 && size > 0 && tries < 100; ++tries) {
+        const int sent = send(client_, data, size, 0);
         if (sent > 0) {
             data += sent;
             size -= static_cast<size_t>(sent);
         } else if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-            server.closeClient();
+            closeClient();
         } else {
             vTaskDelay(1);  // Send buffer full: let the TCP stack drain it
         }
+    }
+}
+
+void TcpServerPort::closeClient() {
+    if (client_ >= 0) {
+        close(client_);
+        client_ = -1;
     }
 }

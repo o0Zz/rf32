@@ -43,13 +43,13 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           +--------------------------+---------------------------+
                                      |
                                  platform/
-   esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::Pin    esp32::PartitionFlash
+   esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::Pin    esp32::PartitionFlash  esp32::Uart, esp32::UsbSerial
    arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::Pin  arduino::EepromFlash
    pic24/     pic24::PulseIo    pic24::Uart            pic24::Pin    pic24::ProgramFlash (RFXtrx433XL)
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`: SPI chip selects, bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
+- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`: SPI chip selects, bit-banged lines), `serial_port.h` (`SerialPort`: UART, USB, TCP link to a host). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Life cycle**: every module that holds hardware has `init()` (returns a `Result`) and `uninit()`. `uninit()` puts the chip in its low-power state and releases the pins, interrupts and drivers; `init()` again restarts it. `Hub::init()` / `Hub::uninit()` do it for every registered radio.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
@@ -199,7 +199,10 @@ idf.py build flash monitor
 ```
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
-With "RFXtrx server over WiFi" in menuconfig (WiFi network, password, TCP port 10001), the gateway also speaks the RFXtrx protocol over TCP: in Home Assistant, add the RFXCOM RFXtrx integration as a network device, with the IP printed at boot and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
+"RFXtrx link" in menuconfig makes the gateway speak the RFXtrx protocol, so Home Assistant adds it with the RFXCOM RFXtrx integration:
+- **WiFi, TCP server** (network, password, port 10001): add it as a network device, with the IP printed at boot and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
+- **USB port**: the USB-C port of the SuperMini becomes the RFXCOM serial port (`/dev/ttyACM0`). The console and the logs move to UART0 (GPIO16 / GPIO17): build with `idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb.defaults" build`.
+- **UART pins**: UART1 at 38400 8N1 on two GPIOs (22 / 23 by default), for a USB-UART adapter.
 
 `projects/RFXCOMProXL1` is a firmware for the RFXCOM RFXtrx433XL board (PIC24FJ128GA202 + TH71221 radio), built with MPLAB XC-DSC: `python build.py`. It speaks the RFXtrx protocol on its USB port, like the original firmware. See its README before flashing: it erases the RFXCOM firmware for good.
 
@@ -239,15 +242,16 @@ void loop() {
 
 ## RFXtrx bridge (Home Assistant RFXCOM integration)
 
-`bridge::Rfxtrx` makes rf32 look like an RFXCOM RFXtrx433 transceiver. Feed it the bytes of the host, give it a write function, register it on the hub:
+`bridge::Rfxtrx` makes rf32 look like an RFXCOM RFXtrx433 transceiver. Give it the port of the host, any `SerialPort` (`platform/serial_port.h`): `esp32::Uart`, `esp32::UsbSerial`, `pic24::Uart`, or your own (the ESP32 example has a TCP server):
 ```cpp
-static void writeToHost(const uint8_t *data, size_t size, void *) { uart.write(data, size); }
-static bridge::Rfxtrx rfxtrx(hub, writeToHost);
+static esp32::UsbSerial usb;
+static bridge::Rfxtrx rfxtrx(hub, usb);
 
-hub.addListener(rfxtrx);
+rfxtrx.init();  // starts the port, registers the bridge on the hub
 // loop, same thread as hub.poll():
-rfxtrx.receive(bytes, count);
+rfxtrx.poll();  // reads the host
 ```
+Without a `SerialPort`: `Rfxtrx(hub, write, context)` sends each packet to `write()`, the host bytes go to `rfxtrx.receive()`.
 It answers reset / status / set mode / save / start receiver like the RFXCOM firmware, transmits the device commands and answers ACK or NAK, and reports what the radios receive. Two optional links:
 ```cpp
 rfxtrx.setSettings(settings);  // "save" stores the receiving modes, loaded again at start

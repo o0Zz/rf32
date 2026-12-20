@@ -59,12 +59,34 @@ menu "rf32 example"
         depends on RF32_SAUTER_SEND_ON_BOOT
         default 21
 
-    config RF32_RFXTRX_SERVER
-        bool "RFXtrx server over WiFi (Home Assistant RFXCOM integration)"
-        default n
+    choice RF32_RFXTRX_LINK
+        prompt "RFXtrx link (Home Assistant RFXCOM integration)"
+        default RF32_RFXTRX_NONE
         help
-            The gateway joins a WiFi network and speaks the RFXtrx protocol over TCP: add it in Home
-            Assistant as a network RFXCOM (RFXCOM RFXtrx integration, host = IP printed at boot).
+            The gateway speaks the RFXtrx protocol of the RFXCOM transceivers on this link: Home
+            Assistant, Domoticz... drive it through their RFXCOM integration.
+
+        config RF32_RFXTRX_NONE
+            bool "None (text console only)"
+
+        config RF32_RFXTRX_SERVER
+            bool "WiFi, TCP server"
+            help
+                Add the gateway in Home Assistant as a network RFXCOM (host = IP printed at boot, port).
+
+        config RF32_RFXTRX_USB
+            bool "USB port (USB Serial/JTAG)"
+            depends on SOC_USB_SERIAL_JTAG_SUPPORTED
+            help
+                The USB-C port of the board becomes the RFXCOM serial port (/dev/ttyACM0). The console
+                and the logs must move to UART0: build with
+                SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb.defaults".
+
+        config RF32_RFXTRX_UART
+            bool "UART pins"
+            help
+                UART1 at 38400 8N1 on two GPIOs, for a USB-UART adapter.
+    endchoice
 
     config RF32_WIFI_SSID
         string "WiFi network"
@@ -81,5 +103,15 @@ menu "rf32 example"
         depends on RF32_RFXTRX_SERVER
         range 1 65535
         default 10001
+
+    config RF32_RFXTRX_UART_TX
+        int "RFXtrx UART TX GPIO"
+        depends on RF32_RFXTRX_UART
+        default 22
+
+    config RF32_RFXTRX_UART_RX
+        int "RFXtrx UART RX GPIO"
+        depends on RF32_RFXTRX_UART
+        default 23
 
 endmenu

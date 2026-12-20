@@ -85,26 +85,18 @@ static protocols::Arc arc;
 static protocols::Pt2262 pt2262;
 
 #if defined(RF32_TEXT_CONSOLE)
-static void consoleWrite(const char *text, size_t size) { console.write(text, size); }
+static void consoleWrite(const char *text, size_t size) {
+    console.write(reinterpret_cast<const uint8_t *>(text), size);
+}
 
 static void print(const char *text) {
-    console.write(text, strlen(text));
-    console.write("\r\n", 2);
+    console.print(text);
+    console.print("\r\n");
 }
 #else
 static void print(const char *) {}  // The port carries the RFXtrx protocol only
 
-static void rfxtrxWrite(const uint8_t *data, size_t size, void *) {
-    console.write(reinterpret_cast<const char *>(data), size);
-}
-static bridge::Rfxtrx rfxtrx(hub, rfxtrxWrite);
-
-static void readRfxtrx() {
-    uint8_t c;
-    while (console.read(c)) {
-        rfxtrx.receive(&c, 1);
-    }
-}
+static bridge::Rfxtrx rfxtrx(hub, console);
 #endif
 
 // Drives each candidate as SDEN and keeps the one that makes the PLL lock. Wrong candidates only
@@ -189,7 +181,7 @@ static void readConsole() {
     static char line[160];
     static size_t length = 0;
     uint8_t c;
-    while (console.read(c)) {
+    while (console.read(&c, 1) == 1) {
         if (c == '\n' || c == '\r') {
             line[length] = '\0';
             if (length > 0) {
@@ -208,8 +200,8 @@ int main() {
     ANSA = 0;
     ANSB = 0;
     pic24::systemInit();
-    console.init();
 #if defined(RF32_TEXT_CONSOLE)
+    console.init();
     pic24::setLogOutput(consoleWrite);
     print("rf32 on RFXtrx433XL");
 #endif
@@ -231,7 +223,7 @@ int main() {
 #else
     rfxtrx.setSettings(settings);
     rfxtrx.setSomfy(somfy);
-    hub.addListener(rfxtrx);
+    rfxtrx.init();  // Starts the UART
 #endif
 
     if (!findSden() || hub.init() != kSuccess) {
@@ -244,7 +236,7 @@ int main() {
 #if defined(RF32_TEXT_CONSOLE)
         readConsole();
 #else
-        readRfxtrx();
+        rfxtrx.poll();
 #endif
     }
 }

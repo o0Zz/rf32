@@ -6,6 +6,7 @@
 #include "rf32/core/message.h"
 #include "rf32/core/result.h"
 #include "rf32/hub.h"
+#include "rf32/platform/serial_port.h"
 
 namespace rf32 {
 
@@ -18,7 +19,8 @@ namespace bridge {
 
 // RFXtrx serial protocol: makes rf32 look like an RFXCOM RFXtrx433 transceiver, so the RFXCOM
 // integration of Home Assistant (pyRFXtrx), Domoticz and other hosts drive it as they are.
-// Transport: a serial port at 38400 8N1, or a TCP socket (Home Assistant: "network" RFXCOM, host + port).
+// Transport: any SerialPort. A UART or USB port at 38400 8N1 (Home Assistant: "serial" RFXCOM), or a
+// TCP connection (Home Assistant: "network" RFXCOM, host + port).
 //
 // Every packet: length (bytes after it), type, subtype, sequence number, data.
 //   host -> rf32  0x00 interface commands (reset, status, set mode, save, start receiver)
@@ -91,9 +93,19 @@ public:
     static constexpr uint8_t kAck = 0x00;
     static constexpr uint8_t kNak = 0x02;
 
-    // write() gets every packet for the host, one call per packet. Register the bridge with
-    // hub.addListener(bridge) so the received messages reach the host.
+    // Host on a serial port: init() starts it, poll() reads it.
+    Rfxtrx(Hub &hub, SerialPort &port);
+    // Host reached another way: write() gets every packet for the host, one call per packet, and
+    // the host bytes are given to receive().
     Rfxtrx(Hub &hub, Write write, void *context = nullptr);
+
+    // Starts the port (if any) and registers the bridge on the hub, so the received messages reach
+    // the host. kFull when the hub has no listener slot left.
+    Result init();
+    // Unregisters the bridge and stops the port.
+    void uninit();
+    // Passes what the host sent on the port to receive(). Call from the thread of hub.poll().
+    void poll();
 
     // Optional. Settings already loaded: the receiving modes saved by the host are applied at once.
     void setSettings(Settings &settings);
@@ -126,11 +138,13 @@ private:
     void saveModes();
     void sendStatus(uint8_t sequence, uint8_t command);
     void send(const uint8_t *packet, size_t size);
+    static void writePort(const uint8_t *data, size_t size, void *context);
     void sendTransmitterAnswer(uint8_t sequence, bool ok);
     bool enabled(ProtocolId id) const;
     void supportedModes(uint8_t (&modes)[kModeBytes]) const;
 
     Hub &hub_;
+    SerialPort *port_{nullptr};
     Write write_;
     void *context_;
     Settings *settings_{nullptr};

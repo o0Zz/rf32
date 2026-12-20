@@ -76,22 +76,26 @@ void Uart::uninit() {
     g_started = false;
 }
 
-void Uart::write(const char *data, size_t size) {
+void Uart::write(const uint8_t *data, size_t size) {
+    if (!g_started) {
+        return;
+    }
     for (size_t i = 0; i < size; ++i) {
         while (U1STAbits.UTXBF) {
         }
-        U1TXREG = static_cast<uint8_t>(data[i]);
+        U1TXREG = data[i];
     }
 }
 
-bool Uart::read(uint8_t &byte) {
-    const uint16_t tail = g_rxTail;
-    if (tail == g_rxHead) {
-        return false;
+size_t Uart::read(uint8_t *data, size_t size) {
+    size_t count = 0;
+    uint16_t tail = g_rxTail;
+    while (count < size && tail != g_rxHead) {
+        data[count++] = g_rx[tail];
+        tail = static_cast<uint16_t>((tail + 1) & (kRxSize - 1));
     }
-    byte = g_rx[tail];
-    g_rxTail = static_cast<uint16_t>((tail + 1) & (kRxSize - 1));
-    return true;
+    g_rxTail = tail;
+    return count;
 }
 
 }  // namespace pic24

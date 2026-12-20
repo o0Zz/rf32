@@ -2,6 +2,6 @@
 get_filename_component(rf32_component "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 get_filename_component(rf32_component "${rf32_component}" NAME)
 
-idf_component_register(SRCS "main.cpp" "rfxtrx_server.cpp" INCLUDE_DIRS "."
+idf_component_register(SRCS "main.cpp" "tcp_server_port.cpp" INCLUDE_DIRS "."
                        REQUIRES ${rf32_component} driver esp_driver_uart esp_driver_usb_serial_jtag
                                 esp_wifi esp_netif esp_event nvs_flash lwip)
