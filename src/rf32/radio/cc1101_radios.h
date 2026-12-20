@@ -16,7 +16,8 @@ public:
     Cc1101PulseRadio(Cc1101 &chip, PulseIo &io, uint32_t rxFrequencyHz = kDefaultRxFrequencyHz,
                      const Cc1101Config &config = kCc1101Ook433);
 
-    Result begin() override;
+    Result init() override;
+    void uninit() override;
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
 
 private:
@@ -37,7 +38,8 @@ public:
     // paValue: PATABLE byte, depends on the band (PATABLE settings in the CC1101 datasheet).
     explicit Cc1101PacketRadio(Cc1101 &chip, uint8_t paValue = kDefaultPaValue) : chip_(chip), paValue_(paValue) {}
 
-    Result begin(const protocols::PacketProtocol &protocol) override;
+    Result init(const protocols::PacketProtocol &protocol) override;
+    void uninit() override;
     Result send(const uint8_t *data, size_t size) override;
     Result receive(Packet &packet) override;
 

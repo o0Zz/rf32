@@ -18,7 +18,8 @@ public:
     explicit PartitionFlash(const char *label = "rf32") : label_(label) {}
 
     // Finds the partition. kDeviceNotFound when the partition table has no such label.
-    Result begin();
+    Result init() override;
+    void uninit() override { partition_ = nullptr; }
 
     size_t pageSize() const override { return 4096; }
     Result read(size_t address, void *data, size_t size) const override;

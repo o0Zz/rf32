@@ -16,11 +16,15 @@ namespace {
 
 constexpr uint8_t kIdle = 0x01;
 constexpr uint8_t kRx = 0x0D;
+constexpr uint8_t kSleep = 0x00;
 
 class FakeCc1101 : public SpiTransport {
 public:
-    Result open() override { return kSuccess; }
-    Result close() override { return kSuccess; }
+    Result init() override {
+        open = true;
+        return kSuccess;
+    }
+    void uninit() override { open = false; }
     Result select() override { return kSuccess; }
     void deselect() override {}
 
@@ -72,6 +76,7 @@ public:
     std::vector<uint8_t> rxFifo;
     size_t visible{0};
     uint8_t state{kIdle};
+    bool open{false};
     bool completeOnStateRead{false};  // The last byte lands right before MARCSTATE is read
     int rxFlushes{0};
     int txPackets{0};
@@ -84,6 +89,7 @@ private:
             case 0x34: state = kRx; break;    // SRX
             case 0x35: state = kIdle; break;  // STX: packet sent at once, back to IDLE
             case 0x36: state = kIdle; break;  // SIDLE
+            case 0x39: state = kSleep; break;  // SPWD
             case 0x3A: rxFifo.clear(); visible = 0; ++rxFlushes; break;  // SFRX
             default: break;
         }
@@ -230,7 +236,7 @@ void testSauterRegisters() {
     radio::Cc1101 chip(spi);
     radio::Cc1101PacketRadio packetRadio(chip);
     protocols::Sauter sauter;
-    check(packetRadio.begin(sauter) == kSuccess && spi.state == kRx, "cc1101 packet radio", "listening");
+    check(packetRadio.init(sauter) == kSuccess && spi.state == kRx && spi.open, "cc1101 packet radio", "listening");
     for (size_t i = 0; i < radio::kCc1101ConfigRegisterCount; ++i) {
         if (spi.registers[i] != kSauterCapture.registers[i]) {
             printf("     register 0x%02X: 0x%02X, captured 0x%02X\n", static_cast<unsigned>(i), spi.registers[i],
@@ -240,6 +246,12 @@ void testSauterRegisters() {
     }
     check(spi.paTable.size() == 1 && spi.paTable[0] == kSauterCapture.paTable[0], "cc1101 packet radio",
           "sauter: same power as the original remote");
+
+    packetRadio.uninit();
+    check(spi.state == kSleep && !spi.open, "cc1101 packet radio", "uninit: chip asleep, SPI released");
+    check(packetRadio.send(kSauterCapture.paTable, 1) == kInvalidState, "cc1101 packet radio", "uninit: no send");
+    check(packetRadio.init(sauter) == kSuccess && spi.state == kRx && spi.open, "cc1101 packet radio",
+          "init again after uninit");
 }
 
 // Other formats. Expected values: TI SmartRF Studio presets and datasheet formulas, 26 MHz crystal.

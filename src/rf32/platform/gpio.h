@@ -9,14 +9,16 @@ namespace rf32 {
 class OutputPin {
 public:
     virtual ~OutputPin() = default;
-    virtual Result begin(bool level) = 0;  // Output, starting at `level`
+    virtual Result init(bool level) = 0;  // Output, starting at `level`
+    virtual void uninit() = 0;            // Back to a floating input
     virtual void write(bool level) = 0;
 };
 
 class InputPin {
 public:
     virtual ~InputPin() = default;
-    virtual Result begin() = 0;
+    virtual Result init() = 0;
+    virtual void uninit() = 0;  // Floating input, no pull
     virtual bool read() const = 0;
 };
 

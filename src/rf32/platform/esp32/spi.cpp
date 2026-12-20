@@ -30,9 +30,9 @@ void SpiTransport::holdDeselected(int csPin) {
     gpio_set_level(static_cast<gpio_num_t>(csPin), 1);
 }
 
-Result SpiTransport::open() {
+Result SpiTransport::init() {
     if (device_) {
-        close();
+        uninit();
     }
 
     gpio_config_t csConfig{};
@@ -78,7 +78,7 @@ Result SpiTransport::open() {
     return kSuccess;
 }
 
-Result SpiTransport::close() {
+void SpiTransport::uninit() {
     if (selected_) {
         deselect();
     }
@@ -92,7 +92,6 @@ Result SpiTransport::close() {
             busOwner_ = false;
         }
     }
-    return kSuccess;
 }
 
 Result SpiTransport::select() {

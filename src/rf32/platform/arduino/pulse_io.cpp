@@ -18,7 +18,7 @@ PulseIo *g_instance = nullptr;
 PulseIo::PulseIo(int txPin, int rxPin, uint32_t minPulseUs)
     : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
-Result PulseIo::begin() {
+Result PulseIo::init() {
     if (g_instance && g_instance != this) {
         return kInvalidState;
     }
@@ -31,6 +31,18 @@ Result PulseIo::begin() {
         pinMode(rxPin_, INPUT);
     }
     return kSuccess;
+}
+
+void PulseIo::uninit() {
+    if (g_instance != this) {
+        return;
+    }
+    setCapture(false);
+    if (txPin_ >= 0) {
+        digitalWrite(txPin_, LOW);
+        pinMode(txPin_, INPUT);
+    }
+    g_instance = nullptr;
 }
 
 void PulseIo::setTx(bool level) {

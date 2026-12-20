@@ -22,6 +22,8 @@ public:
 
     // Resets the chip, writes the configuration and checks it was applied.
     Result init(const Cc1101Config &config);
+    // Puts the chip in SLEEP and releases the SPI transport. init() again to use it.
+    void uninit();
 
     // Carrier frequency, written while idle. Calibrated on the next RX/TX (MCSM0.FS_AUTOCAL).
     Result setFrequency(uint32_t frequencyHz);
@@ -60,6 +62,7 @@ private:
     void enterIdle();
 
     SpiTransport &spi_;
+    bool open_{false};
     bool receiving_{false};
     uint8_t paTable_[8]{};
     uint8_t paTableSize_{0};

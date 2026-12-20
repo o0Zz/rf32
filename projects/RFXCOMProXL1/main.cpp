@@ -112,13 +112,13 @@ static void readRfxtrx() {
 static bool findSden() {
     for (PinName candidate : kSdenCandidates) {
         sden = pic24::Pin(candidate);
-        if (th71221.begin() == kSuccess && th71221.receive(radio::Th71221PulseRadio::kDefaultRxFrequencyHz) == kSuccess) {
+        if (th71221.init() == kSuccess && th71221.receive(radio::Th71221PulseRadio::kDefaultRxFrequencyHz) == kSuccess) {
             char line[48];
             snprintf(line, sizeof(line), "TH71221 SDEN found: RA/RB 0x%02X", static_cast<unsigned>(candidate));
             print(line);
             return true;
         }
-        sden.release();
+        sden.uninit();
     }
     print("TH71221 SDEN not found: the PLL never locked");
     return false;
@@ -172,7 +172,7 @@ static void runCommand(char *line) {
     } else if (strcmp(argv[0], "pt2262") == 0 && argc == 2) {
         ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
     } else if (strcmp(argv[0], "scan") == 0) {
-        ret = findSden() ? radio433.begin() : kDeviceNotFound;
+        ret = findSden() ? radio433.init() : kDeviceNotFound;
     } else if (strcmp(argv[0], "settings") == 0) {
         settings.forEach([](const char *key, const char *value, void *) { RF32_LOG_INFO("  %s = %s", key, value); },
                          nullptr);
@@ -207,8 +207,8 @@ int main() {
     CLKDIV = 0;  // 32 MHz system clock, no divider
     ANSA = 0;
     ANSB = 0;
-    pic24::systemBegin();
-    console.begin();
+    pic24::systemInit();
+    console.init();
 #if defined(RF32_TEXT_CONSOLE)
     pic24::setLogOutput(consoleWrite);
     print("rf32 on RFXtrx433XL");
@@ -234,7 +234,7 @@ int main() {
     hub.addListener(rfxtrx);
 #endif
 
-    if (!findSden() || hub.begin() != kSuccess) {
+    if (!findSden() || hub.init() != kSuccess) {
         RF32_LOG_ERROR("Radio not started: type scan to retry");
     }
     print("Listening. Commands: somfy, dio, arc, pt2262, scan, status, settings, or a JSON message");

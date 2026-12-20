@@ -17,7 +17,8 @@ public:
     PulseIo(PinName tx, PinName rx, uint32_t minPulseUs = 80, bool invertRx = false)
         : tx_(tx), rx_(rx), invertRx_(invertRx), capture_(minPulseUs) {}
 
-    Result begin() override;
+    Result init() override;
+    void uninit() override;
     void setTx(bool level) override { tx_.write(level); }
     void setCapture(bool enabled) override;
     bool readPulse(Pulse &pulse) override { return capture_.pop(pulse); }

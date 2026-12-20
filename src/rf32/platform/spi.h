@@ -14,8 +14,8 @@ class SpiTransport {
 public:
     virtual ~SpiTransport() = default;
 
-    virtual Result open() = 0;
-    virtual Result close() = 0;
+    virtual Result init() = 0;
+    virtual void uninit() = 0;  // CSn high; the bus itself stays up while another device shares it
 
     virtual Result select() = 0;
     virtual void deselect() = 0;

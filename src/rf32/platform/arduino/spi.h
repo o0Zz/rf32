@@ -21,8 +21,8 @@ public:
                         uint32_t clockHz = 1000000);
 #endif
 
-    Result open() override;
-    Result close() override;
+    Result init() override;
+    void uninit() override;
     Result select() override;
     void deselect() override;
     Result transfer(uint8_t *buffer, size_t size) override;

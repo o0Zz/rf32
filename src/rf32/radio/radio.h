@@ -34,7 +34,9 @@ public:
     virtual ~PulseRadio() = default;
 
     // Initialises the hardware and starts listening.
-    virtual Result begin() = 0;
+    virtual Result init() = 0;
+    // Stops listening, puts the chip in its low-power state and releases the pins. init() again to restart.
+    virtual void uninit() = 0;
 
     // Sends one message with the protocol encoder (all its repeats), then listens again.
     // The Hub checked protocol.validate(message) before. Blocks for the whole transmission
@@ -52,7 +54,9 @@ public:
     virtual ~PacketRadio() = default;
 
     // Configures the radio for the protocol and starts listening.
-    virtual Result begin(const protocols::PacketProtocol &protocol) = 0;
+    virtual Result init(const protocols::PacketProtocol &protocol) = 0;
+    // Stops listening and puts the chip in its low-power state.
+    virtual void uninit() = 0;
 
     virtual Result send(const uint8_t *data, size_t size) = 0;
 

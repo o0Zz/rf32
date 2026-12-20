@@ -19,12 +19,14 @@ struct FakeBus {
     uint32_t shift{0};
     std::vector<uint32_t> latched;
     bool locked{true};
+    int released{0};
 };
 
 class FakeSden : public OutputPin {
 public:
     explicit FakeSden(FakeBus &bus) : bus_(bus) {}
-    Result begin(bool level) override { level_ = level; return kSuccess; }
+    Result init(bool level) override { level_ = level; return kSuccess; }
+    void uninit() override { ++bus_.released; }
     void write(bool level) override {
         if (level && !level_) {
             bus_.latched.push_back(bus_.shift & 0xFFFFFF);
@@ -40,7 +42,8 @@ private:
 class FakeSclk : public OutputPin {
 public:
     explicit FakeSclk(FakeBus &bus) : bus_(bus) {}
-    Result begin(bool level) override { level_ = level; return kSuccess; }
+    Result init(bool level) override { level_ = level; return kSuccess; }
+    void uninit() override { ++bus_.released; }
     void write(bool level) override {
         if (level && !level_) {
             bus_.shift = (bus_.shift << 1) | (bus_.sdta ? 1 : 0);
@@ -56,7 +59,8 @@ private:
 class FakeSdta : public OutputPin {
 public:
     explicit FakeSdta(FakeBus &bus) : bus_(bus) {}
-    Result begin(bool level) override { bus_.sdta = level; return kSuccess; }
+    Result init(bool level) override { bus_.sdta = level; return kSuccess; }
+    void uninit() override { ++bus_.released; }
     void write(bool level) override { bus_.sdta = level; }
 
 private:
@@ -66,7 +70,8 @@ private:
 class FakeLock : public InputPin {
 public:
     explicit FakeLock(FakeBus &bus) : bus_(bus) {}
-    Result begin() override { return kSuccess; }
+    Result init() override { return kSuccess; }
+    void uninit() override { ++bus_.released; }
     bool read() const override { return bus_.locked; }
 
 private:
@@ -126,9 +131,9 @@ void testBus() {
     FakeLock lock(bus);
     Th71221 chip(sden, sclk, sdta, &lock);
 
-    check(chip.begin() == kSuccess && bus.latched.size() == 4, "th71221 begin", "four words written");
+    check(chip.init() == kSuccess && bus.latched.size() == 4, "th71221 init", "four words written");
     check(bus.latched.size() == 4 && (bus.latched[3] >> 22) == 0 && ((bus.latched[3] >> 10) & 3) == 0,
-          "th71221 begin", "word A last, standby");
+          "th71221 init", "word A last, standby");
 
     bus.latched.clear();
     check(chip.receive(434000000) == kSuccess, "th71221 receive", "locked");
@@ -138,6 +143,12 @@ void testBus() {
 
     bus.locked = false;
     check(chip.transmit(434000000) == kTimeout, "th71221 transmit", "timeout without PLL lock");
+
+    bus.latched.clear();
+    chip.uninit();
+    check(bus.latched.size() == 4 && (bus.latched[3] >> 22) == 0 && ((bus.latched[3] >> 10) & 3) == 0,
+          "th71221 uninit", "standby written");
+    check(bus.released == 4, "th71221 uninit", "four pins released");
 }
 
 }  // namespace

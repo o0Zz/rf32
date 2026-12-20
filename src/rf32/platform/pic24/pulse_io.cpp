@@ -21,15 +21,26 @@ void enableChangeNotification(uint8_t cn, bool enabled) {
 
 }  // namespace
 
-Result PulseIo::begin() {
+Result PulseIo::init() {
     if (g_instance && g_instance != this) {
         return kInvalidState;
     }
     g_instance = this;
-    tx_.begin(false);
-    rx_.begin();
+    tx_.init(false);
+    rx_.init();
     IPC4bits.CNIP = 5;
     return kSuccess;
+}
+
+void PulseIo::uninit() {
+    if (g_instance != this) {
+        return;
+    }
+    setCapture(false);
+    tx_.write(false);
+    tx_.uninit();
+    rx_.uninit();
+    g_instance = nullptr;
 }
 
 void PulseIo::setCapture(bool enabled) {

@@ -12,6 +12,9 @@ namespace rf32 {
 class FlashRegion {
 public:
     virtual ~FlashRegion() = default;
+    // Before FlashSettings::load(). Nothing to do on most targets.
+    virtual Result init() { return kSuccess; }
+    virtual void uninit() {}
     virtual size_t pageSize() const = 0;  // Bytes per page; the region holds 2 pages
     virtual Result read(size_t address, void *data, size_t size) const = 0;
     virtual Result write(size_t address, const void *data, size_t size) = 0;

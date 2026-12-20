@@ -40,7 +40,10 @@ public:
     Th71221(OutputPin &sden, OutputPin &sclk, OutputPin &sdta, InputPin *lockDetect = nullptr,
             uint32_t crystalHz = kDefaultCrystalHz);
 
-    Result begin();
+    // Pins as outputs, then standby.
+    Result init();
+    // Standby, then the pins are released (floating inputs).
+    void uninit();
     Result receive(uint32_t frequencyHz) { return setMode(Mode::Receive, frequencyHz); }
     Result transmit(uint32_t frequencyHz) { return setMode(Mode::Transmit, frequencyHz); }
     Result standby() { return setMode(Mode::Standby, frequencyHz_); }
@@ -72,7 +75,8 @@ public:
     Th71221PulseRadio(Th71221 &chip, PulseIo &io, uint32_t rxFrequencyHz = kDefaultRxFrequencyHz)
         : PulseIoRadio(io), chip_(chip), rxFrequencyHz_(rxFrequencyHz) {}
 
-    Result begin() override;
+    Result init() override;
+    void uninit() override;
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
 
 private:

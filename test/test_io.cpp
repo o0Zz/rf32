@@ -15,7 +15,8 @@ namespace {
 // Pins with TX wired to RX: records what is transmitted as pulses.
 class LoopbackPins : public PulseIo {
 public:
-    Result begin() override { return kSuccess; }
+    Result init() override { return kSuccess; }
+    void uninit() override { capturing = false; }
     void setTx(bool level) override {
         const uint32_t now = time_now_us();
         if (level != level_) {
@@ -53,8 +54,11 @@ void testGpioPulseRadio() {
     radio::GpioPulseRadio radio(pins);
     protocols::ChaconDio dio;
     const Message message = protocols::ChaconDio::message(0xC33C12, 3, true);
-    check(radio.begin() == kSuccess && pins.capturing, "gpio radio", "captures after begin");
+    check(radio.init() == kSuccess && pins.capturing, "gpio radio", "captures after init");
     check(radio.transmit(dio, message) == kSuccess && pins.capturing, "gpio radio", "captures again after TX");
+    radio.uninit();
+    check(!pins.capturing, "gpio radio", "uninit stops the capture");
+    radio.init();
 
     // On-air durations: what the protocol asked for, within a few microseconds
     RecordingSink expected;

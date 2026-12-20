@@ -53,7 +53,9 @@ public:
     void setRepeatFilter(uint32_t windowMs) { repeatFilterMs_ = windowMs; }
 
     // Initialises every radio. Keeps going when one fails, returns the first error.
-    Result begin();
+    Result init();
+    // Stops every radio (low-power state, pins released). Messages still queued are dropped.
+    void uninit();
 
     // Processes what the radios received. Returns the number of messages reported.
     size_t poll();

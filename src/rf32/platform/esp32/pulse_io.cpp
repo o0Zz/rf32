@@ -12,7 +12,7 @@ namespace esp32 {
 PulseIo::PulseIo(int txPin, int rxPin, uint32_t minPulseUs)
     : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
-Result PulseIo::begin() {
+Result PulseIo::init() {
     if (txPin_ >= 0) {
         gpio_config_t tx{};
         tx.pin_bit_mask = 1ULL << txPin_;
@@ -41,6 +41,18 @@ Result PulseIo::begin() {
         }
     }
     return kSuccess;
+}
+
+void PulseIo::uninit() {
+    if (rxPin_ >= 0) {
+        setCapture(false);
+        gpio_isr_handler_remove(static_cast<gpio_num_t>(rxPin_));
+        gpio_reset_pin(static_cast<gpio_num_t>(rxPin_));
+    }
+    if (txPin_ >= 0) {
+        gpio_set_level(static_cast<gpio_num_t>(txPin_), 0);
+        gpio_reset_pin(static_cast<gpio_num_t>(txPin_));
+    }
 }
 
 void PulseIo::setTx(bool level) {

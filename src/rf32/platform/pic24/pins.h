@@ -34,11 +34,11 @@ class Pin : public OutputPin, public InputPin {
 public:
     explicit Pin(PinName name, Pull pull = Pull::None) : name_(name), pull_(pull) {}
 
-    Result begin(bool level) override;  // Output
-    Result begin() override;            // Input
+    Result init(bool level) override;  // Output
+    Result init() override;            // Input
+    void uninit() override;            // Back to input, no pull
     void write(bool level) override;
     bool read() const override;
-    void release();  // Back to input, no pull
 
     PinName name() const { return name_; }
 

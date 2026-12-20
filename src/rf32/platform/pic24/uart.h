@@ -17,7 +17,8 @@ class Uart {
 public:
     Uart(PinName tx, PinName rx, uint32_t baud) : tx_(tx), rx_(rx), baud_(baud) {}
 
-    Result begin();
+    Result init();
+    void uninit();  // UART off, pins released
     void write(const char *data, size_t size);
     bool read(uint8_t &byte);
 

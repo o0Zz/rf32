@@ -56,7 +56,8 @@ class GpioPulseRadio : public PulseIoRadio {
 public:
     explicit GpioPulseRadio(PulseIo &io) : PulseIoRadio(io) {}
 
-    Result begin() override;
+    Result init() override;
+    void uninit() override { io_.uninit(); }
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override;
 };
 

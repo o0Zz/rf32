@@ -24,10 +24,11 @@ namespace {
 // Pulse radio that hears its own transmissions.
 class LoopbackPulseRadio : public radio::PulseRadio {
 public:
-    Result begin() override {
-        begun = true;
+    Result init() override {
+        running = true;
         return kSuccess;
     }
+    void uninit() override { running = false; }
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override {
         RecordingSink sink;
         protocol.encode(message, sink);
@@ -50,7 +51,7 @@ public:
     }
 
     std::deque<Pulse> queue;
-    bool begun{false};
+    bool running{false};
     int transmissions{0};
     uint32_t lastFrequency{0};
 };
@@ -58,9 +59,13 @@ public:
 // Packet radio that hears its own transmissions.
 class LoopbackPacketRadio : public radio::PacketRadio {
 public:
-    Result begin(const protocols::PacketProtocol &protocol) override {
-        return protocol.id() != ProtocolId::Unknown ? kSuccess : kNotSupported;
+    bool running{false};
+
+    Result init(const protocols::PacketProtocol &protocol) override {
+        running = protocol.id() != ProtocolId::Unknown;
+        return running ? kSuccess : kNotSupported;
     }
+    void uninit() override { running = false; }
     Result send(const uint8_t *data, size_t size) override {
         radio::Packet p;
         for (size_t i = 0; i < size; ++i) {
@@ -108,7 +113,10 @@ void runHubTests() {
 
     Collector collector;
     hub.addListener(collector);
-    check(hub.begin() == kSuccess && ook.begun, "hub begin", "radios started");
+    check(hub.init() == kSuccess && ook.running && fsk.running, "hub init", "radios started");
+    hub.uninit();
+    check(!ook.running && !fsk.running, "hub uninit", "radios stopped");
+    check(hub.init() == kSuccess && ook.running && fsk.running, "hub init", "started again after uninit");
 
     // DIO: 4 copies on air, one message reported
     using protocols::ChaconDio;
@@ -272,7 +280,7 @@ void runHubTests() {
     codes.add(pt2262, ook);
     Collector codeCollector;
     codes.addListener(codeCollector);
-    check(codes.begin() == kSuccess, "hub arc", "begin");
+    check(codes.init() == kSuccess, "hub arc", "init");
     check(codes.send(protocols::Arc::message('C', 3, true)) == kSuccess && codes.poll() == 1 &&
               codeCollector.messages.back().protocol == ProtocolId::Arc,
           "hub arc", "reported once, as arc");

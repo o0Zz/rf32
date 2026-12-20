@@ -107,14 +107,14 @@ bool Hub::report(const Message &message) {
     return true;
 }
 
-Result Hub::begin() {
+Result Hub::init() {
     Result first = kSuccess;
 
     for (size_t i = 0; i < pulseCount_; ++i) {
         if (!firstOnRadio(i)) {
             continue;
         }
-        const Result ret = pulse_[i].radio->begin();
+        const Result ret = pulse_[i].radio->init();
         if (ret != kSuccess) {
             RF32_LOG_ERROR("Pulse radio (%s) init failed (%d)", pulse_[i].protocol->name(), ret);
             first = first == kSuccess ? ret : first;
@@ -123,7 +123,7 @@ Result Hub::begin() {
     }
 
     for (size_t i = 0; i < packetCount_; ++i) {
-        const Result ret = packet_[i].radio->begin(*packet_[i].protocol);
+        const Result ret = packet_[i].radio->init(*packet_[i].protocol);
         packet_[i].ready = ret == kSuccess;
         if (ret != kSuccess) {
             RF32_LOG_ERROR("Packet radio (%s) init failed (%d)", packet_[i].protocol->name(), ret);
@@ -131,6 +131,20 @@ Result Hub::begin() {
         }
     }
     return first;
+}
+
+void Hub::uninit() {
+    for (size_t i = 0; i < pulseCount_; ++i) {
+        if (firstOnRadio(i)) {
+            pulse_[i].radio->uninit();
+        }
+    }
+    for (size_t i = 0; i < packetCount_; ++i) {
+        packet_[i].radio->uninit();
+        packet_[i].ready = false;
+    }
+    CriticalSection lock;
+    txCount_ = 0;
 }
 
 Result Hub::queue(const Message &message) {

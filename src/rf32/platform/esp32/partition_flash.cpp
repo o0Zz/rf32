@@ -7,7 +7,7 @@
 namespace rf32 {
 namespace esp32 {
 
-Result PartitionFlash::begin() {
+Result PartitionFlash::init() {
     partition_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, label_);
     if (!partition_) {
         return kDeviceNotFound;

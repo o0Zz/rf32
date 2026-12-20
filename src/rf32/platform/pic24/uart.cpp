@@ -31,14 +31,14 @@ constexpr uint16_t kFunctionU1Tx = 3;  // Data sheet table 11-4
 
 }  // namespace
 
-Result Uart::begin() {
+Result Uart::init() {
     const int8_t txRp = remappablePin(tx_);
     const int8_t rxRp = remappablePin(rx_);
     if (g_started || txRp < 0 || rxRp < 0) {
         return kInvalidParameters;
     }
-    Pin(tx_).begin(true);  // Idle high
-    Pin(rx_, Pull::Up).begin();
+    Pin(tx_).init(true);  // Idle high
+    Pin(rx_, Pull::Up).init();
 
     unlockPps();
     RPINR18bits.U1RXR = static_cast<uint16_t>(rxRp);
@@ -56,6 +56,24 @@ Result Uart::begin() {
     U1STAbits.UTXEN = 1;
     g_started = true;
     return kSuccess;
+}
+
+void Uart::uninit() {
+    if (!g_started) {
+        return;
+    }
+    while (!U1STAbits.TRMT) {  // Last byte out
+    }
+    IEC0bits.U1RXIE = 0;
+    U1MODEbits.UARTEN = 0;
+    unlockPps();
+    mapOutput(remappablePin(tx_), 0);  // Back to the port latch
+    lockPps();
+    Pin(tx_).uninit();
+    Pin(rx_).uninit();
+    g_rxHead = 0;
+    g_rxTail = 0;
+    g_started = false;
 }
 
 void Uart::write(const char *data, size_t size) {

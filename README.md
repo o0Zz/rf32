@@ -51,6 +51,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
 - **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`, single bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
+- **Life cycle**: every module that holds hardware has `init()` (returns a `Result`) and `uninit()`. `uninit()` puts the chip in its low-power state and releases the pins, interrupts and drivers; `init()` again restarts it. `Hub::init()` / `Hub::uninit()` do it for every registered radio.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
 - **Bridge** (`bridge/`): host protocols on top of the hub. `bridge::Rfxtrx` speaks the RFXtrx protocol of the RFXCOM transceivers, so Home Assistant, Domoticz... drive rf32 through their RFXCOM integration (see [RFXtrx bridge](#rfxtrx-bridge-home-assistant-rfxcom-integration)).
 - **Sending**: each protocol builds its own messages, e.g. `hub.send(SomfyRts::message(address, SomfyButton::Up))`. A `Message` filled by hand or by `fromJson()` (MQTT) does the same.
@@ -164,7 +165,7 @@ static void onMessage(const Message &message, void *) {
 }
 
 extern "C" void app_main() {
-    settingsFlash.begin();
+    settingsFlash.init();
     settings.load();
     esp32::SpiTransport::holdDeselected(1);
     esp32::SpiTransport::holdDeselected(0);
@@ -173,7 +174,7 @@ extern "C" void app_main() {
     hub.add(somfy, radio433);
     hub.add(dio, radio433);
     hub.setCallback(onMessage);
-    hub.begin();
+    hub.init();
 
     // One-button gate: open / stop / close
     hub.send(protocols::SomfyRts::message(0x1A2B3C, protocols::SomfyButton::Toggle));
@@ -225,7 +226,7 @@ void setup() {
     hub.add(dio, radio433);
     hub.add(digoo, radio433);
     hub.setCallback(onMessage);
-    hub.begin();
+    hub.init();
 }
 
 void loop() {
@@ -290,7 +291,7 @@ FlashSettings settings(eeprom);
 protocols::SomfyRts somfy(&settings);
 
 void setup() {
-    eeprom.begin();                        // EEPROM.begin(size) on ESP8266 / ESP32 / RP2040
+    eeprom.init();                         // EEPROM.begin(size) on ESP8266 / ESP32 / RP2040
     settings.load();
 }
 ```

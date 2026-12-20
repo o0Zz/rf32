@@ -30,7 +30,7 @@ static void setNonBlocking(int socket) {
 
 RfxtrxServer::RfxtrxServer(rf32::Hub &hub, uint16_t port) : hub_(hub), bridge_(hub, write, this), port_(port) {}
 
-void RfxtrxServer::begin(const char *ssid, const char *password) {
+void RfxtrxServer::init(const char *ssid, const char *password) {
     esp_err_t err = nvs_flash_init();  // The WiFi driver keeps its calibration there
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         nvs_flash_erase();

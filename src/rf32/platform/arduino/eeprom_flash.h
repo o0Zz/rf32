@@ -26,7 +26,9 @@ public:
 
     // Call before FlashSettings::load(). Cores with a RAM buffered EEPROM (ESP8266, ESP32, RP2040):
     // EEPROM.begin(offset + 2 * pageSize). kInvalidParameters when the EEPROM is too small.
-    Result begin();
+    Result init() override;
+    // Buffered cores: EEPROM.end() frees the RAM copy.
+    void uninit() override;
 
 protected:
     uint8_t readByte(size_t address) const override;

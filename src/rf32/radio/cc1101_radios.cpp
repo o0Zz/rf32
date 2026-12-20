@@ -12,20 +12,26 @@ Cc1101PulseRadio::Cc1101PulseRadio(Cc1101 &chip, PulseIo &io, uint32_t rxFrequen
                                    const Cc1101Config &config)
     : PulseIoRadio(io), chip_(chip), rxFrequencyHz_(rxFrequencyHz), config_(config) {}
 
-Result Cc1101PulseRadio::begin() {
+Result Cc1101PulseRadio::init() {
     ready_ = false;
     // Chip first: until IOCFG0 is written, GDO0 is a clock output and must not be driven by the MCU.
     Result ret = chip_.init(config_);
     if (ret != kSuccess) {
         return ret;
     }
-    ret = io_.begin();
+    ret = io_.init();
     if (ret != kSuccess) {
         return ret;
     }
     ret = listen();
     ready_ = ret == kSuccess;
     return ret;
+}
+
+void Cc1101PulseRadio::uninit() {
+    ready_ = false;
+    io_.uninit();  // Pins released before the chip sleeps: GDO0 must not be driven then
+    chip_.uninit();
 }
 
 Result Cc1101PulseRadio::listen() {
@@ -64,7 +70,7 @@ Result Cc1101PulseRadio::transmit(const protocols::PulseProtocol &protocol, cons
 
 // --- Cc1101PacketRadio ---
 
-Result Cc1101PacketRadio::begin(const protocols::PacketProtocol &protocol) {
+Result Cc1101PacketRadio::init(const protocols::PacketProtocol &protocol) {
     ready_ = false;
     Cc1101Config config;
     Result ret = cc1101PacketConfig(protocol.format(), protocol.frequencyHz(), paValue_, config);
@@ -76,6 +82,11 @@ Result Cc1101PacketRadio::begin(const protocols::PacketProtocol &protocol) {
     }
     ready_ = ret == kSuccess;
     return ret;
+}
+
+void Cc1101PacketRadio::uninit() {
+    ready_ = false;
+    chip_.uninit();
 }
 
 Result Cc1101PacketRadio::send(const uint8_t *data, size_t size) {

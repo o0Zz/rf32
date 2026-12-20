@@ -26,7 +26,8 @@ namespace {
 // Pulse radio that hears its own transmissions.
 class Loopback : public radio::PulseRadio {
 public:
-    Result begin() override { return kSuccess; }
+    Result init() override { return kSuccess; }
+    void uninit() override {}
     Result transmit(const protocols::PulseProtocol &protocol, const Message &message) override {
         RecordingSink sink;
         protocol.encode(message, sink);
@@ -196,7 +197,7 @@ void sessionTests() {
     hub.add(arc, radio);
     hub.add(pt2262, radio);
     hub.setRepeatFilter(0);
-    hub.begin();
+    hub.init();
 
     HostSide host;
     Rfxtrx bridge(hub, HostSide::write, &host);
@@ -296,7 +297,7 @@ void settingsTests() {
     hub.add(dio, radio);
     hub.add(arc, radio);
     hub.add(oregon, radio);
-    hub.begin();
+    hub.init();
 
     HostSide host;
     host.radio = &radio;

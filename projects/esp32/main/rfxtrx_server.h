@@ -15,12 +15,12 @@ public:
 
     // Joins the WiFi network (reconnects on its own), listens on the port and registers the bridge
     // on the hub. Call once, before the loop.
-    void begin(const char *ssid, const char *password);
+    void init(const char *ssid, const char *password);
 
     // Accepts the host and passes its bytes to the bridge. Call from the thread of hub.poll().
     void poll();
 
-    // For setSettings() / setSomfy(), before begin().
+    // For setSettings() / setSomfy(), before init().
     rf32::bridge::Rfxtrx &bridge() { return bridge_; }
 
 private:

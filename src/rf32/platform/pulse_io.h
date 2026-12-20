@@ -11,7 +11,9 @@ class PulseIo {
 public:
     virtual ~PulseIo() = default;
 
-    virtual Result begin() = 0;
+    virtual Result init() = 0;
+    // Stops the capture, TX low, releases the pins and the interrupt. init() again to restart.
+    virtual void uninit() = 0;
 
     // TX data pin. Kept low when not transmitting.
     virtual void setTx(bool level) = 0;

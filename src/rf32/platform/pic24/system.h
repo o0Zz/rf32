@@ -18,7 +18,7 @@ namespace pic24 {
 constexpr uint32_t kInstructionHz = RF32_PIC24_FCY_HZ;
 
 // Starts the clock. Call first, before any time_*() function.
-void systemBegin();
+void systemInit();
 
 // Where log_write() goes (the console UART). Nothing is logged until it is set.
 using LogOutput = void (*)(const char *text, size_t size);

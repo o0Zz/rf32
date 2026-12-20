@@ -17,7 +17,8 @@ class PulseIo : public rf32::PulseIo {
 public:
     PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);
 
-    Result begin() override;
+    Result init() override;
+    void uninit() override;
     void setTx(bool level) override;
     void setCapture(bool enabled) override;
     bool readPulse(Pulse &pulse) override;

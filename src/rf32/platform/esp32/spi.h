@@ -15,8 +15,8 @@ class SpiTransport : public rf32::SpiTransport {
 public:
     SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin, int clockHz = 1000000);
 
-    Result open() override;
-    Result close() override;
+    Result init() override;
+    void uninit() override;
     Result select() override;
     void deselect() override;
     Result transfer(uint8_t *buffer, size_t size) override;

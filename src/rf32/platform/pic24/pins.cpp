@@ -40,7 +40,7 @@ void Pin::setPull(Pull pull) {
     setBit(down, cn & 15, pull == Pull::Down);
 }
 
-Result Pin::begin(bool level) {
+Result Pin::init(bool level) {
     const uint8_t bit = pinBit(name_);
     setBit(ans(name_), bit, false);
     setPull(Pull::None);
@@ -49,7 +49,7 @@ Result Pin::begin(bool level) {
     return kSuccess;
 }
 
-Result Pin::begin() {
+Result Pin::init() {
     const uint8_t bit = pinBit(name_);
     setBit(ans(name_), bit, false);
     setBit(tris(name_), bit, true);
@@ -61,7 +61,7 @@ void Pin::write(bool level) { setBit(lat(name_), pinBit(name_), level); }
 
 bool Pin::read() const { return (port(name_) & (1u << pinBit(name_))) != 0; }
 
-void Pin::release() {
+void Pin::uninit() {
     setBit(tris(name_), pinBit(name_), true);
     setPull(Pull::None);
 }

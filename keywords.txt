@@ -34,7 +34,8 @@ PartitionFlash	KEYWORD1
 add	KEYWORD2
 addListener	KEYWORD2
 setCallback	KEYWORD2
-begin	KEYWORD2
+init	KEYWORD2
+uninit	KEYWORD2
 poll	KEYWORD2
 send	KEYWORD2
 queue	KEYWORD2

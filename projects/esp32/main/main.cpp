@@ -191,7 +191,7 @@ static void readConsole() {
 
 extern "C" void app_main(void) {
     consoleBegin();
-    if (settingsFlash.begin() != kSuccess || settings.load() != kSuccess) {
+    if (settingsFlash.init() != kSuccess || settings.load() != kSuccess) {
         ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
     }
 
@@ -222,10 +222,10 @@ extern "C" void app_main(void) {
 #if CONFIG_RF32_RADIO_433
     rfxtrxServer.bridge().setSomfy(somfy);  // RFY list / erase remotes
 #endif
-    rfxtrxServer.begin(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
+    rfxtrxServer.init(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
 #endif
 
-    if (hub.begin() != kSuccess) {
+    if (hub.init() != kSuccess) {
         ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
     }
 

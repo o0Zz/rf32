@@ -28,12 +28,12 @@ void SpiTransport::holdDeselected(uint8_t csPin) {
     digitalWrite(csPin, HIGH);
 }
 
-Result SpiTransport::open() {
+Result SpiTransport::init() {
     pinMode(csPin_, OUTPUT);
     digitalWrite(csPin_, HIGH);
 #if defined(ESP32)
     if (sckPin_ >= 0) {
-        spi_.begin(sckPin_, static_cast<int8_t>(misoPin_), mosiPin_, -1);  // Shared bus: begin() twice is harmless
+        spi_.begin(sckPin_, static_cast<int8_t>(misoPin_), mosiPin_, -1);  // Shared bus: SPI.begin() twice is harmless
         return kSuccess;
     }
 #endif
@@ -41,9 +41,8 @@ Result SpiTransport::open() {
     return kSuccess;
 }
 
-Result SpiTransport::close() {
-    digitalWrite(csPin_, HIGH);
-    return kSuccess;  // The bus may be shared: leave it running
+void SpiTransport::uninit() {
+    digitalWrite(csPin_, HIGH);  // The bus may be shared: leave it running
 }
 
 Result SpiTransport::select() {

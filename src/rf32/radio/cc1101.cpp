@@ -68,10 +68,14 @@ Result Cc1101::init(const Cc1101Config &config) {
         return kInvalidParameters;
     }
 
-    Result ret = spi_.open();
+    if (open_) {
+        uninit();
+    }
+    Result ret = spi_.init();
     if (ret != kSuccess) {
         return ret;
     }
+    open_ = true;
 
     // Manual power-on reset sequence (datasheet 19.1.2): pulse CSn, then SRES.
     spi_.deselect();
@@ -127,6 +131,16 @@ Result Cc1101::init(const Cc1101Config &config) {
     strobe(kSFTX);
 
     return kSuccess;
+}
+
+void Cc1101::uninit() {
+    if (!open_) {
+        return;
+    }
+    powerDown();
+    spi_.uninit();
+    open_ = false;
+    paTableSize_ = 0;
 }
 
 Result Cc1101::setFrequency(uint32_t frequencyHz) {

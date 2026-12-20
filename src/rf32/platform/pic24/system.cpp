@@ -45,7 +45,7 @@ uint64_t ticks() {
 
 }  // namespace
 
-void systemBegin() {
+void systemInit() {
     T2CON = 0;
     T3CON = 0;
     TMR3 = 0;

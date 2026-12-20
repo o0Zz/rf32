@@ -87,19 +87,29 @@ Result Th71221::words(Mode mode, uint32_t crystalHz, uint32_t frequencyHz, Words
 Th71221::Th71221(OutputPin &sden, OutputPin &sclk, OutputPin &sdta, InputPin *lockDetect, uint32_t crystalHz)
     : sden_(sden), sclk_(sclk), sdta_(sdta), lockDetect_(lockDetect), crystalHz_(crystalHz) {}
 
-Result Th71221::begin() {
-    Result ret = sden_.begin(false);
+Result Th71221::init() {
+    Result ret = sden_.init(false);
     if (ret == kSuccess) {
-        ret = sclk_.begin(false);
+        ret = sclk_.init(false);
     }
     if (ret == kSuccess) {
-        ret = sdta_.begin(false);
+        ret = sdta_.init(false);
     }
     if (ret == kSuccess && lockDetect_) {
-        ret = lockDetect_->begin();
+        ret = lockDetect_->init();
     }
     // The first SDEN edge of the first write switches the chip to the programmable mode.
     return ret == kSuccess ? standby() : ret;
+}
+
+void Th71221::uninit() {
+    standby();
+    sden_.uninit();
+    sclk_.uninit();
+    sdta_.uninit();
+    if (lockDetect_) {
+        lockDetect_->uninit();
+    }
 }
 
 // 24 bits MSB first, sampled on the SCLK rising edge, latched on the SDEN rising edge.
@@ -148,17 +158,23 @@ Result Th71221::setMode(Mode mode, uint32_t frequencyHz) {
 
 // --- Th71221PulseRadio ---
 
-Result Th71221PulseRadio::begin() {
+Result Th71221PulseRadio::init() {
     ready_ = false;
-    Result ret = chip_.begin();
+    Result ret = chip_.init();
     if (ret == kSuccess) {
-        ret = io_.begin();
+        ret = io_.init();
     }
     if (ret == kSuccess) {
         ret = listen();
     }
     ready_ = ret == kSuccess;
     return ret;
+}
+
+void Th71221PulseRadio::uninit() {
+    ready_ = false;
+    io_.uninit();
+    chip_.uninit();
 }
 
 Result Th71221PulseRadio::listen() {

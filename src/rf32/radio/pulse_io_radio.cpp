@@ -72,8 +72,8 @@ void PulseIoRadio::startCapture() {
 
 // --- GpioPulseRadio ---
 
-Result GpioPulseRadio::begin() {
-    const Result ret = io_.begin();
+Result GpioPulseRadio::init() {
+    const Result ret = io_.init();
     if (ret == kSuccess) {
         startCapture();
     }
