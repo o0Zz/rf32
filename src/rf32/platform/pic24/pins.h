@@ -27,8 +27,6 @@ constexpr int8_t remappablePin(PinName pin) { return isPortB(pin) ? static_cast<
 // Change notification input number (CNx) of the pin.
 uint8_t changeNotification(PinName pin);
 
-enum class Pull : uint8_t { None, Up, Down };
-
 // Digital pin: output, or input with an optional pull resistor. Clears the analog function.
 class Pin : public OutputPin, public InputPin {
 public:

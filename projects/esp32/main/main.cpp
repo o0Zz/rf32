@@ -31,6 +31,7 @@
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
+#include "rf32/platform/esp32/pins.h"
 #include "rf32/platform/esp32/pulse_io.h"
 #include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/arc.h"
@@ -58,16 +59,16 @@ static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
 
 #if CONFIG_RF32_RADIO_868
-static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
-                                   CONFIG_RF32_PIN_CS_868);
+static esp32::Pin cs868(CONFIG_RF32_PIN_CS_868);
+static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs868);
 static radio::Cc1101 cc868(spi868);
 static radio::Cc1101PacketRadio radio868(cc868);
 static protocols::Sauter sauter;
 #endif
 
 #if CONFIG_RF32_RADIO_433
-static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO,
-                                   CONFIG_RF32_PIN_CS_433);
+static esp32::Pin cs433(CONFIG_RF32_PIN_CS_433);
+static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs433);
 static radio::Cc1101 cc433(spi433);
 static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
@@ -154,7 +155,7 @@ static void runCommand(char *line) {
 }
 
 // The SuperMini has no USB-UART chip: its USB port is the USB-Serial-JTAG console (sdkconfig.defaults).
-static void consoleBegin() {
+static void consoleInit() {
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     usb_serial_jtag_driver_config_t config = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     usb_serial_jtag_driver_install(&config);
@@ -190,17 +191,17 @@ static void readConsole() {
 }
 
 extern "C" void app_main(void) {
-    consoleBegin();
+    consoleInit();
     if (settingsFlash.init() != kSuccess || settings.load() != kSuccess) {
         ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
     }
 
     // Both chips share MISO: keep every CSn high before talking to the first one.
 #if CONFIG_RF32_RADIO_868
-    esp32::SpiTransport::holdDeselected(CONFIG_RF32_PIN_CS_868);
+    cs868.init(true);
 #endif
 #if CONFIG_RF32_RADIO_433
-    esp32::SpiTransport::holdDeselected(CONFIG_RF32_PIN_CS_433);
+    cs433.init(true);
 #endif
 
 #if CONFIG_RF32_RADIO_868

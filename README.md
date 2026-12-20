@@ -43,13 +43,13 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           +--------------------------+---------------------------+
                                      |
                                  platform/
-   esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::PartitionFlash
-   arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::EepromFlash
-   pic24/     pic24::PulseIo    pic24::Pin, pic24::Uart, pic24::ProgramFlash (RFXtrx433XL)
+   esp32/     esp32::PulseIo    esp32::SpiTransport    esp32::Pin    esp32::PartitionFlash
+   arduino/   arduino::PulseIo  arduino::SpiTransport  arduino::Pin  arduino::EepromFlash
+   pic24/     pic24::PulseIo    pic24::Uart            pic24::Pin    pic24::ProgramFlash (RFXtrx433XL)
 ```
 
 - **Protocols** only convert between on-air data and `Message`. No hardware, no timing: they run in the host tests.
-- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`, single bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
+- **Platform** (`platform/`): everything that depends on the target. The files at its root say what the library needs: `spi.h` (`SpiTransport`), `pulse_io.h` (`PulseIo`, TX pin + RX edges), `flash.h` (`FlashRegion`), `system.h` (time, logs, critical section), `gpio.h` (`OutputPin`, `InputPin`: SPI chip selects, bit-banged lines). Each sub-folder implements them: `esp32/` (ESP-IDF), `arduino/` and `pic24/` (PIC24FJ GA2, MPLAB XC-DSC). A new target is a new sub-folder. Nothing else in the library touches the hardware.
 - **Radios** hide the hardware. A new chip, or a plain 433 MHz receiver, is a new `PulseRadio` / `PacketRadio`.
 - **Life cycle**: every module that holds hardware has `init()` (returns a `Result`) and `uninit()`. `uninit()` puts the chip in its low-power state and releases the pins, interrupts and drivers; `init()` again restarts it. `Hub::init()` / `Hub::uninit()` do it for every registered radio.
 - **Hub** owns no memory and starts no task: call `poll()` from the application loop, `send()` to transmit from that loop. `send()` blocks for the transmission (up to ~1 s for Somfy RTS). From another task (an MQTT callback), call `queue()`: the next `poll()` sends the message.
@@ -125,7 +125,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 | 3V3 / GND | 3V3 / GND | VCC / GND  | VCC / GND      |
 
 - Use a CC1101 module matched for its band: a 433 MHz module works badly at 868 MHz and the opposite.
-- Both chips share MISO: drive both CSn high before initialising the first one (`holdDeselected()`), the example does it.
+- Both chips share MISO: drive both CSn high before initialising the first one (`cs.init(true)` on each CSn pin), the example does it.
 - The 433 MHz radio listens on 433.67 MHz with an 812 kHz bandwidth, which covers 433.42 MHz (Somfy) and 433.92 MHz. Each transmission retunes to the protocol frequency.
 
 ## Example ESP32 (ESP-IDF)
@@ -134,6 +134,7 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/esp32/partition_flash.h"
+#include "rf32/platform/esp32/pins.h"
 #include "rf32/platform/esp32/pulse_io.h"
 #include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/chacon_dio.h"
@@ -143,8 +144,9 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 
 using namespace rf32;
 
-static esp32::SpiTransport spi868(SPI2_HOST, 19, 18, 20, /*cs=*/1);
-static esp32::SpiTransport spi433(SPI2_HOST, 19, 18, 20, /*cs=*/0);
+static esp32::Pin cs868(1), cs433(0);  // CSn pins
+static esp32::SpiTransport spi868(SPI2_HOST, /*sck=*/19, /*mosi=*/18, /*miso=*/20, cs868);
+static esp32::SpiTransport spi433(SPI2_HOST, 19, 18, 20, cs433);
 static radio::Cc1101 cc868(spi868), cc433(spi433);
 static radio::Cc1101PacketRadio radio868(cc868);
 static esp32::PulseIo pins433(/*gdo0=*/6, /*gdo2=*/7);
@@ -167,8 +169,8 @@ static void onMessage(const Message &message, void *) {
 extern "C" void app_main() {
     settingsFlash.init();
     settings.load();
-    esp32::SpiTransport::holdDeselected(1);
-    esp32::SpiTransport::holdDeselected(0);
+    cs868.init(true);  // Both CSn high before the first radio starts (shared MISO)
+    cs433.init(true);
 
     hub.add(sauter, radio868);
     hub.add(somfy, radio433);
@@ -207,7 +209,8 @@ With "RFXtrx server over WiFi" in menuconfig (WiFi network, password, TCP port 1
 #include <RF32.h>
 using namespace rf32;
 
-arduino::SpiTransport spi433(SPI, /*sck=*/19, /*mosi=*/18, /*miso=*/20, /*cs=*/0);
+arduino::Pin cs433(0);
+arduino::SpiTransport spi433(SPI, /*sck=*/19, /*mosi=*/18, /*miso=*/20, cs433);
 radio::Cc1101 cc433(spi433);
 arduino::PulseIo pins433(/*tx=*/6, /*rx=*/7);
 radio::Cc1101PulseRadio radio433(cc433, pins433);

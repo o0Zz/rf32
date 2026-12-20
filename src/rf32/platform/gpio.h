@@ -1,10 +1,15 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "rf32/core/result.h"
 
-// Single digital pins, for chips driven by bit-banged lines (the TH71221 3-wire bus).
+// Single digital pins: SPI chip selects, chips driven by bit-banged lines (the TH71221 3-wire bus).
+// Each platform has a Pin class that implements both.
 
 namespace rf32 {
+
+enum class Pull : uint8_t { None, Up, Down };  // Input pull resistor
 
 class OutputPin {
 public:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rf32/platform/gpio.h"
 #include "rf32/platform/spi.h"
 
 #if defined(ESP_PLATFORM) && !defined(ARDUINO)
@@ -10,27 +11,26 @@ namespace rf32 {
 namespace esp32 {
 
 // ESP-IDF SPI master. Several instances (one per CC1101) can share the same host and pins:
-// the first one initialises the bus, the others join it.
+// the first one initialises the bus, the others join it. CSn is an OutputPin (esp32::Pin), driven
+// by hand: the CC1101 needs a MISO check after CSn goes low.
+// Shared bus: call init(true) on every CSn pin before the first radio starts, a floating CSn lets
+// the other chip answer on MISO.
 class SpiTransport : public rf32::SpiTransport {
 public:
-    SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin, int clockHz = 1000000);
+    SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, OutputPin &cs, int clockHz = 1000000);
 
     Result init() override;
-    void uninit() override;
+    void uninit() override;  // CSn stays high (not released): see the shared bus note above
     Result select() override;
     void deselect() override;
     Result transfer(uint8_t *buffer, size_t size) override;
-
-    // Drives a CSn pin high. Call it for every radio on a shared bus before the first one is
-    // initialised: a floating CSn lets the other chip answer on MISO.
-    static void holdDeselected(int csPin);
 
 private:
     spi_host_device_t host_;
     int sckPin_;
     int mosiPin_;
     int misoPin_;
-    int csPin_;
+    OutputPin &cs_;
     int clockHz_;
     spi_device_handle_t device_{nullptr};
     bool busOwner_{false};

@@ -9,28 +9,25 @@ namespace {
 constexpr uint32_t kChipReadyTimeoutMs = 5;
 }  // namespace
 
-SpiTransport::SpiTransport(SPIClass &spi, uint8_t csPin, uint8_t misoPin, uint32_t clockHz)
-    : spi_(spi), csPin_(csPin), misoPin_(misoPin), settings_(clockHz, MSBFIRST, SPI_MODE0) {}
+SpiTransport::SpiTransport(SPIClass &spi, OutputPin &cs, uint8_t misoPin, uint32_t clockHz)
+    : spi_(spi), cs_(cs), misoPin_(misoPin), settings_(clockHz, MSBFIRST, SPI_MODE0) {}
 
 #if defined(ESP32)
-SpiTransport::SpiTransport(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin,
-                                         uint8_t csPin, uint32_t clockHz)
+SpiTransport::SpiTransport(SPIClass &spi, int8_t sckPin, int8_t mosiPin, int8_t misoPin, OutputPin &cs,
+                           uint32_t clockHz)
     : spi_(spi),
-      csPin_(csPin),
+      cs_(cs),
       misoPin_(static_cast<uint8_t>(misoPin)),
       sckPin_(sckPin),
       mosiPin_(mosiPin),
       settings_(clockHz, MSBFIRST, SPI_MODE0) {}
 #endif
 
-void SpiTransport::holdDeselected(uint8_t csPin) {
-    pinMode(csPin, OUTPUT);
-    digitalWrite(csPin, HIGH);
-}
-
 Result SpiTransport::init() {
-    pinMode(csPin_, OUTPUT);
-    digitalWrite(csPin_, HIGH);
+    const Result ret = cs_.init(true);
+    if (ret != kSuccess) {
+        return ret;
+    }
 #if defined(ESP32)
     if (sckPin_ >= 0) {
         spi_.begin(sckPin_, static_cast<int8_t>(misoPin_), mosiPin_, -1);  // Shared bus: SPI.begin() twice is harmless
@@ -42,12 +39,12 @@ Result SpiTransport::init() {
 }
 
 void SpiTransport::uninit() {
-    digitalWrite(csPin_, HIGH);  // The bus may be shared: leave it running
+    cs_.write(true);  // The bus may be shared: leave it running, CSn high
 }
 
 Result SpiTransport::select() {
     spi_.beginTransaction(settings_);
-    digitalWrite(csPin_, LOW);
+    cs_.write(false);
 
     const uint32_t start = millis();
     while (digitalRead(misoPin_) != LOW) {
@@ -60,7 +57,7 @@ Result SpiTransport::select() {
 }
 
 void SpiTransport::deselect() {
-    digitalWrite(csPin_, HIGH);
+    cs_.write(true);
     spi_.endTransaction();
 }
 

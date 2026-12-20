@@ -9,6 +9,7 @@
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/platform/arduino/eeprom_flash.h"
+#include "rf32/platform/arduino/pins.h"
 #include "rf32/platform/arduino/pulse_io.h"
 #include "rf32/platform/arduino/spi.h"
 #include "rf32/platform/esp32/partition_flash.h"

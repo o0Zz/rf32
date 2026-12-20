@@ -15,33 +15,18 @@ constexpr size_t kMaxChunk = 64;               // SPI FIFO size without DMA
 constexpr int64_t kChipReadyTimeoutUs = 5000;  // CHIP_RDYn normally drops in < 1 ms (crystal start-up)
 }  // namespace
 
-SpiTransport::SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, int csPin,
-                                     int clockHz)
-    : host_(host), sckPin_(sckPin), mosiPin_(mosiPin), misoPin_(misoPin), csPin_(csPin), clockHz_(clockHz) {}
-
-void SpiTransport::holdDeselected(int csPin) {
-    if (csPin < 0) {
-        return;
-    }
-    gpio_config_t config{};
-    config.pin_bit_mask = 1ULL << csPin;
-    config.mode = GPIO_MODE_OUTPUT;
-    gpio_config(&config);
-    gpio_set_level(static_cast<gpio_num_t>(csPin), 1);
-}
+SpiTransport::SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, OutputPin &cs, int clockHz)
+    : host_(host), sckPin_(sckPin), mosiPin_(mosiPin), misoPin_(misoPin), cs_(cs), clockHz_(clockHz) {}
 
 Result SpiTransport::init() {
     if (device_) {
         uninit();
     }
 
-    gpio_config_t csConfig{};
-    csConfig.pin_bit_mask = 1ULL << csPin_;
-    csConfig.mode = GPIO_MODE_OUTPUT;
-    if (gpio_config(&csConfig) != ESP_OK) {
-        return kFailSetPin;
+    const Result csRet = cs_.init(true);
+    if (csRet != kSuccess) {
+        return csRet;
     }
-    gpio_set_level(static_cast<gpio_num_t>(csPin_), 1);
 
     spi_bus_config_t bus{};
     bus.mosi_io_num = mosiPin_;
@@ -104,7 +89,7 @@ Result SpiTransport::select() {
     }
     selected_ = true;
 
-    gpio_set_level(static_cast<gpio_num_t>(csPin_), 0);
+    cs_.write(false);
 
     const int64_t start = esp_timer_get_time();
     while (gpio_get_level(static_cast<gpio_num_t>(misoPin_)) != 0) {
@@ -118,7 +103,7 @@ Result SpiTransport::select() {
 }
 
 void SpiTransport::deselect() {
-    gpio_set_level(static_cast<gpio_num_t>(csPin_), 1);
+    cs_.write(true);
     if (selected_) {
         spi_device_release_bus(device_);
         selected_ = false;

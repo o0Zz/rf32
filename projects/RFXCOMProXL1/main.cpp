@@ -59,7 +59,7 @@ static pic24::Uart console(PinName::RB7, PinName::RB6, 38400);  // JP2 T (PIC TX
 static pic24::PulseIo radioData(PinName::RB5, PinName::RB10);    // TH71221 IN_DTA (pin 14), OUT_DTA (pin 21)
 static pic24::Pin sclk(PinName::RB15);                           // TH71221 RE/SCLK (pin 26)
 static pic24::Pin sdta(PinName::RB13);                           // TH71221 TE/SDTA (pin 24)
-static pic24::Pin lockDetect(PinName::RB11, pic24::Pull::Down);  // TH71221 FS1/LD (pin 22)
+static pic24::Pin lockDetect(PinName::RB11, Pull::Down);  // TH71221 FS1/LD (pin 22)
 
 // TH71221 FS0/SDEN: not traced yet (a resistor in series). Found at boot among these free pins:
 // the right one makes the PLL lock (FS1/LD high). Once known, put it first.
