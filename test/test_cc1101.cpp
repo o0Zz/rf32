@@ -27,6 +27,7 @@ public:
     void uninit() override { open = false; }
     Result select() override { return kSuccess; }
     void deselect() override {}
+    bool misoHigh() override { return false; }
 
     Result transfer(uint8_t *buffer, size_t size) override {
         const uint8_t address = buffer[0] & 0x3F;

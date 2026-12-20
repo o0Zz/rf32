@@ -51,6 +51,7 @@ public:
     Result wakeUp();
 
 private:
+    Result select();  // CSn low, then waits for CHIP_RDYn
     Result strobe(uint8_t command);
     Result writeBurst(uint8_t address, const uint8_t *data, size_t size);
     Result readRegister(uint8_t address, uint8_t &value);

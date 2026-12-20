@@ -34,10 +34,11 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           |                                                      |
    PulseRadio                                             PacketRadio
    Cc1101PulseRadio (CC1101 async OOK)                    Cc1101PacketRadio
+   Rfm69PulseRadio (RFM69 continuous OOK)                 Rfm69PacketRadio
    GpioPulseRadio  (FS1000A / RXB6 modules)                      |
    Th71221PulseRadio (TH71221, RFXtrx433XL)                      |
           |                                                      |
-   PulseIo (TX pin, RX edge interrupt)                    radio::Cc1101 (chip driver)
+   PulseIo (TX pin, RX edge interrupt)                    radio::Cc1101, radio::Rfm69 (chip drivers)
           |                                                      |
           |                                               SpiTransport
           +--------------------------+---------------------------+
@@ -64,7 +65,7 @@ src/RF32.h              Arduino entry point: includes everything
 src/rf32/hub.*          registers protocols on radios, send / poll / queue
 src/rf32/core/          Message, JSON, Settings, Pulse, Result
 src/rf32/protocols/     one file pair per protocol
-src/rf32/radio/         CC1101 and TH71221 drivers, pulse and packet radios
+src/rf32/radio/         CC1101, RFM69 and TH71221 drivers, pulse and packet radios
 src/rf32/bridge/        host protocols: RFXtrx (RFXCOM)
 src/rf32/platform/      hardware interfaces, implemented in esp32/, arduino/ and pic24/
 ```
@@ -127,6 +128,15 @@ The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 8
 - Use a CC1101 module matched for its band: a 433 MHz module works badly at 868 MHz and the opposite.
 - Both chips share MISO: drive both CSn high before initialising the first one (`cs.init(true)` on each CSn pin), the example does it.
 - The 433 MHz radio listens on 433.67 MHz with an 812 kHz bandwidth, which covers 433.42 MHz (Somfy) and 433.92 MHz. Each transmission retunes to the protocol frequency.
+
+### RFM69 modules
+
+HopeRF RFM69 (Semtech SX1231) modules work in place of a CC1101, same SPI bus:
+- `Rfm69PacketRadio`: FSK packets, registers computed from the protocol (`format()`, `frequencyHz()`), like the CC1101. Radio CRC and whitening are not supported (the SX1231 CRC is not the CC1101 one): such formats return `kNotSupported`.
+- `Rfm69PulseRadio`: OOK in continuous mode. DIO2 is the data pin in both directions: wire it to one MCU pin and give `PulseIo` that pin as TX and RX (`esp32::PulseIo io(5, 5)`). It is an input while listening, an output while transmitting. Listens on 433.67 MHz with 250 kHz single side bandwidth (the widest of the chip), so 433.42 and 433.92 MHz are both in.
+- `Rfm69(spi, &resetPin, highPower, dBm)`: RESET pin optional. `highPower` for the RFM69HW / HCW (up to +20 dBm, the boost is on during TX only), +13 dBm max for the RFM69W / CW.
+- Use a module matched for its band (433 or 868 MHz), like the CC1101.
+- Not tested on hardware yet.
 
 ## Example ESP32 (ESP-IDF)
 
@@ -384,6 +394,7 @@ They cover:
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
 - RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command, frequency select), packets split across reads, receiving modes saved and loaded, RFY list / erase remotes, long press acknowledged before the transmission.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
+- RFM69 driver on a fake SX1231: bandwidth, power and frequency calculations, Sauter registers, packet sent with its length byte, boost only during TX, packet and RSSI read, OOK pulse radio on one shared data pin.
 - Edge capture: glitch filter, timer wrap-around, overflow. GPIO radio: TX timing, own frame decoded, split pulses merged.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
 

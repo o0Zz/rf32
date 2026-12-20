@@ -10,6 +10,7 @@ namespace esp32 {
 
 // ESP-IDF GPIO: TX by gpio_set_level, RX by an any-edge interrupt timestamped with esp_timer.
 // Edges closer than minPulseUs are treated as noise and dropped.
+// txPin == rxPin: one data pin for both (RFM69 DIO2), an input while capturing, an output otherwise.
 class PulseIo : public rf32::PulseIo {
 public:
     PulseIo(int txPin, int rxPin, uint32_t minPulseUs = 80);

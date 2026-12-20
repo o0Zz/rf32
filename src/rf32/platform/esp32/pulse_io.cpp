@@ -13,7 +13,7 @@ PulseIo::PulseIo(int txPin, int rxPin, uint32_t minPulseUs)
     : txPin_(txPin), rxPin_(rxPin), capture_(minPulseUs) {}
 
 Result PulseIo::init() {
-    if (txPin_ >= 0) {
+    if (txPin_ >= 0 && txPin_ != rxPin_) {
         gpio_config_t tx{};
         tx.pin_bit_mask = 1ULL << txPin_;
         tx.mode = GPIO_MODE_OUTPUT;
@@ -49,7 +49,7 @@ void PulseIo::uninit() {
         gpio_isr_handler_remove(static_cast<gpio_num_t>(rxPin_));
         gpio_reset_pin(static_cast<gpio_num_t>(rxPin_));
     }
-    if (txPin_ >= 0) {
+    if (txPin_ >= 0 && txPin_ != rxPin_) {
         gpio_set_level(static_cast<gpio_num_t>(txPin_), 0);
         gpio_reset_pin(static_cast<gpio_num_t>(txPin_));
     }
@@ -67,10 +67,17 @@ void PulseIo::setCapture(bool enabled) {
     }
     const gpio_num_t pin = static_cast<gpio_num_t>(rxPin_);
     if (enabled) {
+        if (txPin_ == rxPin_) {
+            gpio_set_direction(pin, GPIO_MODE_INPUT);
+        }
         capture_.start(static_cast<uint32_t>(esp_timer_get_time()));
         gpio_intr_enable(pin);
     } else {
         gpio_intr_disable(pin);
+        if (txPin_ == rxPin_) {  // Shared data pin: output, low, until the capture restarts
+            gpio_set_level(pin, 0);
+            gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+        }
     }
 }
 

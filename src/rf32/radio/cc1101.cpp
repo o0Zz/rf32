@@ -14,6 +14,8 @@ constexpr uint8_t kWriteBurst = 0x40;
 constexpr uint8_t kReadSingle = 0x80;
 constexpr uint8_t kReadBurst = 0xC0;
 
+constexpr uint32_t kChipReadyTimeoutUs = 5000;
+
 // Registers
 constexpr uint8_t kRegFreq2 = 0x0D;
 constexpr uint8_t kRegPaTable = 0x3E;
@@ -80,7 +82,7 @@ Result Cc1101::init(const Cc1101Config &config) {
     // Manual power-on reset sequence (datasheet 19.1.2): pulse CSn, then SRES.
     spi_.deselect();
     time_delay_us(5);
-    if (spi_.select() == kSuccess) {
+    if (select() == kSuccess) {
         spi_.deselect();
     }
     time_delay_us(40);
@@ -323,8 +325,24 @@ Result Cc1101::wakeUp() {
 
 // --- Low level ---
 
-Result Cc1101::strobe(uint8_t command) {
+Result Cc1101::select() {
     Result ret = spi_.select();
+    if (ret != kSuccess) {
+        return ret;
+    }
+    // CHIP_RDYn: MISO goes low once the crystal runs, before the first clock edge (< 1 ms)
+    const uint32_t start = time_now_us();
+    while (spi_.misoHigh()) {
+        if (time_now_us() - start > kChipReadyTimeoutUs) {
+            spi_.deselect();
+            return kTimeout;
+        }
+    }
+    return kSuccess;
+}
+
+Result Cc1101::strobe(uint8_t command) {
+    Result ret = select();
     if (ret != kSuccess) {
         return ret;
     }
@@ -341,7 +359,7 @@ Result Cc1101::writeBurst(uint8_t address, const uint8_t *data, size_t size) {
     buffer[0] = address | kWriteBurst;
     memcpy(&buffer[1], data, size);
 
-    Result ret = spi_.select();
+    Result ret = select();
     if (ret != kSuccess) {
         return ret;
     }
@@ -352,7 +370,7 @@ Result Cc1101::writeBurst(uint8_t address, const uint8_t *data, size_t size) {
 
 Result Cc1101::readRegister(uint8_t address, uint8_t &value) {
     uint8_t buffer[2] = {static_cast<uint8_t>(address | kReadSingle), 0x00};
-    Result ret = spi_.select();
+    Result ret = select();
     if (ret != kSuccess) {
         return ret;
     }
@@ -365,7 +383,7 @@ Result Cc1101::readRegister(uint8_t address, uint8_t &value) {
 Result Cc1101::readStatus(uint8_t address, uint8_t &value) {
     // Status registers share addresses with strobes: the burst bit selects the register.
     uint8_t buffer[2] = {static_cast<uint8_t>(address | kReadBurst), 0x00};
-    Result ret = spi_.select();
+    Result ret = select();
     if (ret != kSuccess) {
         return ret;
     }
@@ -383,7 +401,7 @@ Result Cc1101::readBurst(uint8_t address, uint8_t *data, size_t size) {
     memset(buffer, 0, size + 1);
     buffer[0] = address | kReadBurst;
 
-    Result ret = spi_.select();
+    Result ret = select();
     if (ret != kSuccess) {
         return ret;
     }

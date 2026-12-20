@@ -5,10 +5,6 @@
 namespace rf32 {
 namespace arduino {
 
-namespace {
-constexpr uint32_t kChipReadyTimeoutMs = 5;
-}  // namespace
-
 SpiTransport::SpiTransport(SPIClass &spi, OutputPin &cs, uint8_t misoPin, uint32_t clockHz)
     : spi_(spi), cs_(cs), misoPin_(misoPin), settings_(clockHz, MSBFIRST, SPI_MODE0) {}
 
@@ -45,16 +41,10 @@ void SpiTransport::uninit() {
 Result SpiTransport::select() {
     spi_.beginTransaction(settings_);
     cs_.write(false);
-
-    const uint32_t start = millis();
-    while (digitalRead(misoPin_) != LOW) {
-        if (millis() - start > kChipReadyTimeoutMs) {
-            deselect();
-            return kTimeout;
-        }
-    }
     return kSuccess;
 }
+
+bool SpiTransport::misoHigh() { return digitalRead(misoPin_) != LOW; }
 
 void SpiTransport::deselect() {
     cs_.write(true);

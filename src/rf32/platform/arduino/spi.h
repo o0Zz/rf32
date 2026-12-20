@@ -15,7 +15,7 @@ namespace arduino {
 // first radio starts, a floating CSn lets the other chip answer on MISO.
 class SpiTransport : public rf32::SpiTransport {
 public:
-    // Default SPI pins of the board. misoPin is read after CSn goes low to detect CHIP_RDYn.
+    // Default SPI pins of the board. misoPin is read by misoHigh() (CC1101 CHIP_RDYn).
     SpiTransport(SPIClass &spi, OutputPin &cs, uint8_t misoPin = MISO, uint32_t clockHz = 1000000);
 
 #if defined(ESP32)
@@ -28,6 +28,7 @@ public:
     void uninit() override;
     Result select() override;
     void deselect() override;
+    bool misoHigh() override;
     Result transfer(uint8_t *buffer, size_t size) override;
 
 private:

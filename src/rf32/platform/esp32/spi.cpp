@@ -5,14 +5,12 @@
 #include <string.h>
 
 #include "driver/gpio.h"
-#include "esp_timer.h"
 
 namespace rf32 {
 namespace esp32 {
 
 namespace {
-constexpr size_t kMaxChunk = 64;               // SPI FIFO size without DMA
-constexpr int64_t kChipReadyTimeoutUs = 5000;  // CHIP_RDYn normally drops in < 1 ms (crystal start-up)
+constexpr size_t kMaxChunk = 64;  // SPI FIFO size without DMA
 }  // namespace
 
 SpiTransport::SpiTransport(spi_host_device_t host, int sckPin, int mosiPin, int misoPin, OutputPin &cs, int clockHz)
@@ -90,17 +88,10 @@ Result SpiTransport::select() {
     selected_ = true;
 
     cs_.write(false);
-
-    const int64_t start = esp_timer_get_time();
-    while (gpio_get_level(static_cast<gpio_num_t>(misoPin_)) != 0) {
-        if (esp_timer_get_time() - start > kChipReadyTimeoutUs) {
-            deselect();
-            return kTimeout;
-        }
-    }
-
     return kSuccess;
 }
+
+bool SpiTransport::misoHigh() { return gpio_get_level(static_cast<gpio_num_t>(misoPin_)) != 0; }
 
 void SpiTransport::deselect() {
     cs_.write(true);

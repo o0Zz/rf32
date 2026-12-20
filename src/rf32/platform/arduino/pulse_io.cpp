@@ -23,7 +23,7 @@ Result PulseIo::init() {
         return kInvalidState;
     }
     g_instance = this;
-    if (txPin_ >= 0) {
+    if (txPin_ >= 0 && txPin_ != rxPin_) {
         pinMode(txPin_, OUTPUT);
         digitalWrite(txPin_, LOW);
     }
@@ -56,10 +56,17 @@ void PulseIo::setCapture(bool enabled) {
         return;
     }
     if (enabled) {
+        if (txPin_ == rxPin_) {
+            pinMode(rxPin_, INPUT);
+        }
         capture_.start(micros());
         attachInterrupt(digitalPinToInterrupt(rxPin_), &PulseIo::onEdge, CHANGE);
     } else {
         detachInterrupt(digitalPinToInterrupt(rxPin_));
+        if (txPin_ == rxPin_) {  // Shared data pin: output, low, until the capture restarts
+            digitalWrite(rxPin_, LOW);
+            pinMode(rxPin_, OUTPUT);
+        }
     }
 }
 
