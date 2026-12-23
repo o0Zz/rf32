@@ -214,7 +214,7 @@ void codecTests() {
           "18.0 C");
 
     Message humidity;
-    humidity.protocol = ProtocolId::LaCrosse;
+    humidity.protocol = ProtocolId::LaCrosseTx;
     humidity.address = 0x2C;
     humidity.setHumidity(48);
     check(encoded(humidity) == Bytes({0x08, 0x51, 0x01, 0x00, 0x2C, 0x00, 0x30, 0x01, 0x09}), "rfxtrx humidity",

@@ -1,4 +1,4 @@
-#include "rf32/protocols/lacrosse.h"
+#include "rf32/protocols/lacrosse_tx.h"
 
 #include "rf32/protocols/pulse_coding.h"
 
@@ -34,9 +34,9 @@ uint8_t parity(uint32_t value) {
 
 }  // namespace
 
-LaCrosse::LaCrosse() : PulseWidthSensor(kTiming) {}
+LaCrosseTx::LaCrosseTx() : PulseWidthSensor(kTiming) {}
 
-bool LaCrosse::parse(uint64_t row, Message &message) const {
+bool LaCrosseTx::parse(uint64_t row, Message &message) const {
     uint8_t sum = 0;
     for (uint8_t i = 0; i < 10; ++i) {
         sum = static_cast<uint8_t>(sum + nibble(row, i));
@@ -51,7 +51,7 @@ bool LaCrosse::parse(uint64_t row, Message &message) const {
         return false;
     }
     message = Message();
-    message.protocol = ProtocolId::LaCrosse;
+    message.protocol = ProtocolId::LaCrosseTx;
     message.address = static_cast<uint32_t>((row >> 25) & 0x7F);
     const int value = d1 * 100 + d2 * 10 + d3;
     if (type == kTemperature) {
@@ -62,7 +62,7 @@ bool LaCrosse::parse(uint64_t row, Message &message) const {
     return true;
 }
 
-Result LaCrosse::validate(const Message &message) const {
+Result LaCrosseTx::validate(const Message &message) const {
     const bool temperature = message.has(field::kTemperature);
     if (message.address > 0x7F || temperature == message.has(field::kHumidity) ||
         (temperature && (message.temperature < -50.0f || message.temperature > 49.9f)) ||
@@ -72,7 +72,7 @@ Result LaCrosse::validate(const Message &message) const {
     return kSuccess;
 }
 
-void LaCrosse::encode(const Message &message, PulseSink &sink) const {
+void LaCrosseTx::encode(const Message &message, PulseSink &sink) const {
     const bool temperature = message.has(field::kTemperature);
     const int value = temperature ? roundTenths(message.temperature) + 500
                                   : static_cast<int>(message.humidity + 0.5f) * 10;

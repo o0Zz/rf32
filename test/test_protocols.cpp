@@ -9,9 +9,9 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/seamaid.h"
-#include "rf32/protocols/fine_offset.h"
+#include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/homeeasy_eu.h"
-#include "rf32/protocols/lacrosse.h"
+#include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
@@ -440,19 +440,19 @@ Message sensor(ProtocolId protocol, uint8_t id, uint8_t unit) {
 }
 
 Message lacrosseTemperature(uint8_t id, float temperature) {
-    Message m = sensor(ProtocolId::LaCrosse, id, 0);
+    Message m = sensor(ProtocolId::LaCrosseTx, id, 0);
     m.setTemperature(temperature);
     return m;
 }
 
 Message lacrosseHumidity(uint8_t id, float humidity) {
-    Message m = sensor(ProtocolId::LaCrosse, id, 0);
+    Message m = sensor(ProtocolId::LaCrosseTx, id, 0);
     m.setHumidity(humidity);
     return m;
 }
 
 Message fineOffset(uint8_t id, float temperature, int humidity) {
-    Message m = sensor(ProtocolId::FineOffset, id, 0);
+    Message m = sensor(ProtocolId::FineOffsetWh2, id, 0);
     m.setTemperature(temperature);
     if (humidity >= 0) {
         m.setHumidity(static_cast<float>(humidity));
@@ -461,7 +461,7 @@ Message fineOffset(uint8_t id, float temperature, int humidity) {
 }
 
 void testLaCrosse() {
-    protocols::LaCrosse p;
+    protocols::LaCrosseTx p;
     loopback(p, {"lacrosse 21.5", lacrosseTemperature(0x5A, 21.5f), lacrosseTemperature(0x5A, 21.5f)});
     loopback(p, {"lacrosse -7.3", lacrosseTemperature(0x01, -7.3f), lacrosseTemperature(0x01, -7.3f)});
     loopback(p, {"lacrosse humidity", lacrosseHumidity(0x7F, 48), lacrosseHumidity(0x7F, 48)});
@@ -492,7 +492,7 @@ void testLaCrosse() {
 }
 
 void testFineOffset() {
-    protocols::FineOffset p;
+    protocols::FineOffsetWh2 p;
     loopback(p, {"fine offset 21.5", fineOffset(0xA7, 21.5f, 48), fineOffset(0xA7, 21.5f, 48)});
     loopback(p, {"fine offset -12.3", fineOffset(0x01, -12.3f, 91), fineOffset(0x01, -12.3f, 91)});
     loopback(p, {"fine offset temperature only", fineOffset(0x3C, 4.0f, -1), fineOffset(0x3C, 4.0f, -1)});
@@ -633,8 +633,8 @@ void testCrossTalk() {
     protocols::Rs8706w rsP;
     protocols::Pt2262 pt2262P;
     protocols::Oregon oregonP;
-    protocols::LaCrosse lacrosseP;
-    protocols::FineOffset fineOffsetP;
+    protocols::LaCrosseTx lacrosseP;
+    protocols::FineOffsetWh2 fineOffsetP;
     protocols::HomeEasyEu homeEasyP;
     protocols::X10 x10P;
     protocols::ByronSx byronP;

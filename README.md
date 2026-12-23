@@ -15,8 +15,8 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 | `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
 | `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
 | `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
-| `LaCrosse` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
-| `FineOffset` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
+| `LaCrosseTx` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
+| `FineOffsetWh2` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
 | `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
 | `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
 | `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
@@ -34,7 +34,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           |                                                      |
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
    SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
-   Pt2262 Arc Oregon LaCrosse FineOffset
+   Pt2262 Arc Oregon LaCrosseTx FineOffsetWh2
    HomeEasyEu X10 ByronSx
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
@@ -285,7 +285,7 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, Nexus, Rs8706w, LaCrosse, FineOffset | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+| Oregon, Nexus, Rs8706w, LaCrosseTx, FineOffsetWh2 | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
 
 The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 

@@ -1,4 +1,4 @@
-#include "rf32/protocols/fine_offset.h"
+#include "rf32/protocols/fine_offset_wh2.h"
 
 #include "rf32/protocols/pulse_coding.h"
 
@@ -20,9 +20,9 @@ const PulseWidthSensor::Timing kTiming = {48, 300, 950, 1100, 2000, 600, 1500, 2
 
 }  // namespace
 
-FineOffset::FineOffset() : PulseWidthSensor(kTiming) {}
+FineOffsetWh2::FineOffsetWh2() : PulseWidthSensor(kTiming) {}
 
-bool FineOffset::parse(uint64_t row, Message &message) const {
+bool FineOffsetWh2::parse(uint64_t row, Message &message) const {
     uint8_t b[5];
     for (uint8_t i = 0; i < 5; ++i) {
         b[i] = static_cast<uint8_t>(row >> (8 * (4 - i)));
@@ -33,7 +33,7 @@ bool FineOffset::parse(uint64_t row, Message &message) const {
     const uint16_t raw = static_cast<uint16_t>((b[1] & 0x0F) << 8 | b[2]);
     const int temperature = raw & 0x800 ? -(raw & 0x7FF) : raw;  // Sign and magnitude
     message = Message();
-    message.protocol = ProtocolId::FineOffset;
+    message.protocol = ProtocolId::FineOffsetWh2;
     message.address = static_cast<uint32_t>((b[0] & 0x0F) << 4 | b[1] >> 4);
     message.setTemperature(static_cast<float>(temperature) / 10.0f);
     if (b[3] != 0xFF) {
@@ -45,7 +45,7 @@ bool FineOffset::parse(uint64_t row, Message &message) const {
     return true;
 }
 
-Result FineOffset::validate(const Message &message) const {
+Result FineOffsetWh2::validate(const Message &message) const {
     if (message.address > 0xFF || !message.has(field::kTemperature) || message.temperature < -204.7f ||
         message.temperature > 204.7f ||
         (message.has(field::kHumidity) && (message.humidity < 0.0f || message.humidity > 100.0f))) {
@@ -54,7 +54,7 @@ Result FineOffset::validate(const Message &message) const {
     return kSuccess;
 }
 
-void FineOffset::encode(const Message &message, PulseSink &sink) const {
+void FineOffsetWh2::encode(const Message &message, PulseSink &sink) const {
     const int tenths = roundTenths(message.temperature);
     const uint16_t raw = static_cast<uint16_t>(tenths < 0 ? 0x800 | -tenths : tenths);
     uint8_t b[5];

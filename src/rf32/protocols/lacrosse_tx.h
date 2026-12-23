@@ -14,10 +14,10 @@ namespace protocols {
 //
 // Temperature and humidity come in separate messages: address = id (changes when the battery is
 // replaced), temperature or humidity.
-class LaCrosse : public PulseWidthSensor {
+class LaCrosseTx : public PulseWidthSensor {
 public:
-    LaCrosse();
-    ProtocolId id() const override { return ProtocolId::LaCrosse; }
+    LaCrosseTx();
+    ProtocolId id() const override { return ProtocolId::LaCrosseTx; }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 2; }
     Result validate(const Message &message) const override;

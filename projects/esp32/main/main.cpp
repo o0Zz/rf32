@@ -40,9 +40,9 @@
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
-#include "rf32/protocols/fine_offset.h"
+#include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/homeeasy_eu.h"
-#include "rf32/protocols/lacrosse.h"
+#include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
@@ -100,8 +100,8 @@ static protocols::Rs8706w rs8706w;
 static protocols::Oregon oregon;
 static protocols::Arc arc;
 static protocols::Pt2262 pt2262;
-static protocols::LaCrosse lacrosse;
-static protocols::FineOffset fineOffset;
+static protocols::LaCrosseTx lacrosse;
+static protocols::FineOffsetWh2 fineOffset;
 static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
 static protocols::ByronSx byron;

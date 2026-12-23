@@ -11,10 +11,10 @@ namespace protocols {
 // CRC: polynomial 0x31, init 0, over the 4 bytes after 0xFF. Humidity 0xFF: temperature only sensor.
 //
 // Message: address = id (changes when the battery is replaced), temperature, humidity.
-class FineOffset : public PulseWidthSensor {
+class FineOffsetWh2 : public PulseWidthSensor {
 public:
-    FineOffset();
-    ProtocolId id() const override { return ProtocolId::FineOffset; }
+    FineOffsetWh2();
+    ProtocolId id() const override { return ProtocolId::FineOffsetWh2; }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 2; }
     Result validate(const Message &message) const override;
