@@ -225,7 +225,9 @@ idf.py set-target esp32c6
 idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
 idf.py build flash monitor
 ```
-Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+
+`dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. The hub API behind it is `Hub::setPulseCallback`.
 
 "RFXtrx link" in menuconfig makes the gateway speak the RFXtrx protocol, so Home Assistant adds it with the RFXCOM RFXtrx integration:
 - **WiFi, TCP server** (network, password, port 10001): add it as a network device, with the IP printed at boot and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.

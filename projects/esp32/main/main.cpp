@@ -11,6 +11,7 @@
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
+//     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //                                                 any message as JSON, as an MQTT gateway would get it
 // - "RFXtrx link" in menuconfig: the RFXtrx protocol (rf32/bridge/rfxtrx.h) on WiFi (TCP server), on the USB
@@ -26,6 +27,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -134,6 +136,63 @@ static void onMessage(const Message &message, void *context) {
     ESP_LOGI(TAG, "RX %s", json);
 }
 
+// Raw pulse dump: every burst the pulse radios capture, as signed durations in microseconds
+// (+ carrier on, - carrier off), one line per burst. A burst ends at a silence of at least gapUs.
+// Bursts shorter than minPulses are noise. Decoding keeps running.
+struct PulseDump {
+    static constexpr size_t kMaxPulses = 512;
+
+    bool enabled{false};
+    uint32_t gapUs{5000};
+    size_t minPulses{16};
+    int32_t pulses[kMaxPulses]{};
+    size_t count{0};
+    bool overflow{false};  // Longer than kMaxPulses: noise, dropped
+    int64_t lastUs{0};     // When the last pulse was read
+
+    void flush(uint32_t silenceUs) {
+        if (count >= minPulses && !overflow) {
+            printf("RAW %u pulses, gap %lu us:", static_cast<unsigned>(count), static_cast<unsigned long>(silenceUs));
+            for (size_t i = 0; i < count; ++i) {
+                printf(" %+ld", static_cast<long>(pulses[i]));
+            }
+            printf("\n");
+        }
+        count = 0;
+        overflow = false;
+    }
+
+    void add(const Pulse &pulse) {
+        lastUs = esp_timer_get_time();
+        if (!pulse.level && pulse.durationUs >= gapUs) {
+            flush(pulse.durationUs);
+            return;
+        }
+        if (count == 0 && !pulse.level) {
+            return;  // A burst starts with the carrier on
+        }
+        if (count >= kMaxPulses) {
+            overflow = true;
+            return;
+        }
+        const int32_t us = static_cast<int32_t>(pulse.durationUs > static_cast<uint32_t>(INT32_MAX) ? INT32_MAX : pulse.durationUs);
+        pulses[count++] = pulse.level ? us : -us;
+    }
+
+    // The last silence of a transmission has no closing edge: end the burst after gapUs without pulses.
+    void poll() {
+        if (count > 0 && esp_timer_get_time() - lastUs > static_cast<int64_t>(gapUs) + 20000) {
+            flush(gapUs);
+        }
+    }
+};
+static PulseDump dump;
+
+static void onPulse(const radio::PulseRadio &radio, const Pulse &pulse, void *context) {
+    (void) radio;
+    static_cast<PulseDump *>(context)->add(pulse);
+}
+
 static void runCommand(char *line) {
     if (line[0] == '{') {
         Message message;
@@ -182,6 +241,19 @@ static void runCommand(char *line) {
         ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
     }
 #endif
+    if (strcmp(argv[0], "dump") == 0 && argc >= 2) {
+        dump.enabled = strcmp(argv[1], "on") == 0;
+        if (dump.enabled) {
+            dump.gapUs = argc >= 3 ? strtoul(argv[2], nullptr, 10) : 5000;
+            dump.minPulses = argc >= 4 ? strtoul(argv[3], nullptr, 10) : 16;
+            dump.count = 0;
+            dump.overflow = false;
+        }
+        hub.setPulseCallback(dump.enabled ? onPulse : nullptr, &dump);
+        ESP_LOGI(TAG, "dump %s (gap %lu us, min %u pulses)", dump.enabled ? "on" : "off",
+                 static_cast<unsigned long>(dump.gapUs), static_cast<unsigned>(dump.minPulses));
+        return;
+    }
     if (strcmp(argv[0], "settings") == 0) {
         settings.forEach([](const char *key, const char *value, void *) { ESP_LOGI(TAG, "  %s = %s", key, value); },
                          nullptr);
@@ -304,10 +376,14 @@ extern "C" void app_main(void) {
 #endif
 
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "
-                  "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <mode> <temp>, settings");
+                  "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <mode> <temp>, settings, "
+                  "dump on [gap us] [min pulses] | off");
     while (true) {
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();
+        if (dump.enabled) {
+            dump.poll();
+        }
 #if RF32_RFXTRX
         rfxtrx.poll();
 #endif

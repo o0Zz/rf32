@@ -137,6 +137,31 @@ void runHubTests() {
     hub.send(ChaconDio::message(0xC33C12, 3, true));
     check(hub.poll() == 1, "hub dio", "same press later reported");
 
+    // Pulse callback: every captured pulse, decoding unchanged
+    struct PulseCount {
+        const radio::PulseRadio *radio{nullptr};
+        size_t pulses{0};
+        uint32_t lastUs{0};
+    } count;
+    hub.setPulseCallback(
+        [](const radio::PulseRadio &radio, const Pulse &pulse, void *context) {
+            PulseCount &c = *static_cast<PulseCount *>(context);
+            c.radio = &radio;
+            ++c.pulses;
+            c.lastUs = pulse.durationUs;
+        },
+        &count);
+    time_delay_ms(Hub::kDefaultRepeatFilterMs + 1);
+    hub.send(ChaconDio::message(0xC33C12, 3, true));
+    const size_t onAir = ook.queue.size();
+    check(hub.poll() == 1, "hub pulse callback", "message still decoded");
+    check(count.radio == &ook && count.pulses == onAir && count.lastUs == 60000, "hub pulse callback",
+          "every pulse seen");
+    hub.setPulseCallback(nullptr);
+    time_delay_ms(Hub::kDefaultRepeatFilterMs + 1);
+    hub.send(ChaconDio::message(0xC33C12, 3, true));
+    check(hub.poll() == 1 && count.pulses == onAir, "hub pulse callback", "removed");
+
     collector.messages.clear();
     check(hub.send(ChaconDio::groupMessage(0xC33C12, false)) == kSuccess && hub.poll() == 1 &&
               collector.messages[0].group && collector.messages[0].command == Command::Off,

@@ -67,6 +67,11 @@ void Hub::setCallback(MessageCallback callback, void *context) {
     callbackContext_ = context;
 }
 
+void Hub::setPulseCallback(PulseCallback callback, void *context) {
+    pulseCallback_ = callback;
+    pulseCallbackContext_ = context;
+}
+
 bool Hub::supports(ProtocolId id) const {
     for (size_t i = 0; i < pulseCount_; ++i) {
         if (pulse_[i].protocol->id() == id) {
@@ -189,6 +194,9 @@ size_t Hub::poll() {
         radio::PulseRadio *radio = pulse_[i].radio;
         Pulse pulse;
         for (size_t n = 0; n < kMaxPulsesPerPoll && radio->readPulse(pulse); ++n) {
+            if (pulseCallback_) {
+                pulseCallback_(*radio, pulse, pulseCallbackContext_);
+            }
             bool decoded = false;
             for (size_t j = i; j < pulseCount_; ++j) {
                 // Every decoder gets the pulse, the first one that completes a frame reports it
