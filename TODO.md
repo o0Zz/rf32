@@ -38,8 +38,8 @@ Each list changes one field at a time (on/off, unit, house, id): that shows whic
 
 ## Later
 
-- ESP32 web UI: test on the board (first version: status, settings, console, update). Next: Somfy
-  remotes page (list, add, prog), password on the page.
+- ESP32 web UI: test on the board (status, WiFi, MQTT, RFXCOM, hardware, console, system tabs, LED).
+  Next: Somfy remotes page (list, add, prog), password on the page.
 - MQTT Home Assistant discovery (covers, switches, sensors), ESPHome integration.
 - Medium-effort protocols: Dooya / Blinds T, Blyss, LightwaveRF, OWL, UPM, KeeLoq, Meiantech, WH1080.
 - La Crosse IT+ (868 MHz FSK, fixed-length packets): needs a second 868 MHz packet protocol.

@@ -6,10 +6,11 @@
 
 // Web interface on port 80: status, settings, console (logs and commands), firmware update.
 // One static page (web_page.h) that calls a few endpoints:
-//   GET  /api/status    JSON object, shown as a table
-//   GET  /api/settings  JSON array of the web settings (secrets sent empty)
-//   POST /api/settings  "key<TAB>value" lines, then restart (empty secret = unchanged)
-//   GET  /api/logs      the last 16 KB of logs, text
+//   GET  /api/status    {"group": {"name": "value"}}, one card per group
+//   GET  /api/settings  JSON array of the web settings (passwords sent empty), one tab per group
+//   POST /api/settings  "key<TAB>value" lines, then restart (empty password = unchanged)
+//   POST /api/reset     web settings back to their defaults, then restart
+//   GET  /api/logs      the last 32 KB of logs, text
 //   POST /api/command   one console line
 //   POST /api/update    firmware image (build/rf32-esp32.bin), then restart
 //   POST /api/restart
@@ -27,5 +28,6 @@ void logLine(const char *text);
 void appLock();
 void appUnlock();
 
-// Starts the HTTP server. `run` executes a console line (caller of appLock()).
-void webInit(rf32::Settings &settings, void (*run)(char *line));
+// Starts the HTTP server. `run` executes a console line (caller of appLock()). `status` writes the
+// application's own status groups ("Radios": {...}) for /api/status.
+void webInit(rf32::Settings &settings, void (*run)(char *line), void (*status)(char *json, size_t size));

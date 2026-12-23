@@ -15,4 +15,5 @@ void mqttInit(const char *uri, const char *user, const char *password, const cha
 bool mqttReceive(char *line, size_t size);
 // Sent when connected, dropped otherwise. Any task.
 void mqttPublish(const char *json);
+bool mqttEnabled();  // A broker is configured
 bool mqttConnected();

@@ -65,6 +65,7 @@
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/radio/cc1101_radios.h"
+#include "led.h"
 #include "mqtt_link.h"
 #include "network.h"
 #include "web.h"
@@ -90,20 +91,31 @@ static bridge::Rfxtrx rfxtrx(hub, rfxtrxPort);
 static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
 
-#if CONFIG_RF32_RADIO_868
-static esp32::Pin cs868(CONFIG_RF32_PIN_CS_868);
-static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs868);
-static radio::Cc1101 cc868(spi868);
-static radio::Cc1101PacketRadio radio868(cc868);
-static protocols::Sauter sauter;
-#endif
+// Radios: built at boot from the "Hardware" web settings (function-local statics, no heap).
+// Both CC1101 share the SPI bus (SCK, MOSI, MISO), each has its own CSn.
+struct Spi {
+    int sck, mosi, miso;
+};
 
-#if CONFIG_RF32_RADIO_433
-static esp32::Pin cs433(CONFIG_RF32_PIN_CS_433);
-static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs433);
-static radio::Cc1101 cc433(spi433);
-static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
-static radio::Cc1101PulseRadio radio433(cc433, pins433);
+struct Radio868 {
+    esp32::Pin cs;
+    esp32::SpiTransport spi;
+    radio::Cc1101 chip{spi};
+    radio::Cc1101PacketRadio radio{chip};
+    Radio868(const Spi &bus, int csPin) : cs(csPin), spi(SPI2_HOST, bus.sck, bus.mosi, bus.miso, cs) {}
+};
+
+struct Radio433 {
+    esp32::Pin cs;
+    esp32::SpiTransport spi;
+    radio::Cc1101 chip{spi};
+    esp32::PulseIo io;
+    radio::Cc1101PulseRadio radio{chip, io};
+    Radio433(const Spi &bus, int csPin, int gdo0, int gdo2)
+        : cs(csPin), spi(SPI2_HOST, bus.sck, bus.mosi, bus.miso, cs), io(gdo0, gdo2) {}
+};
+
+static protocols::Sauter sauter;
 static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
@@ -127,10 +139,12 @@ static protocols::LaCrosseTx141 tx141;
 static protocols::AmbientF007th f007th;
 static protocols::Livolo livolo;
 static protocols::SelectPlus selectPlus;
-#endif
+
+static uint32_t rxCount = 0;  // Messages received, for the LED
 
 static void onMessage(const Message &message, void *context) {
     (void) context;
+    ++rxCount;
     char json[256];
     toJson(message, json, sizeof(json));
     ESP_LOGI(TAG, "RX %s", json);
@@ -221,7 +235,6 @@ static void runCommand(char *line) {
     }
 
     Result ret = kNotSupported;
-#if CONFIG_RF32_RADIO_433
     if (strcmp(argv[0], "somfy") == 0 && argc == 3) {
         Message message;
         message.protocol = ProtocolId::SomfyRts;
@@ -247,7 +260,6 @@ static void runCommand(char *line) {
     } else if (strcmp(argv[0], "pt2262") == 0 && argc == 2) {
         ret = hub.send(protocols::Pt2262::message(strtoul(argv[1], nullptr, 16)));
     }
-#endif
     if (strcmp(argv[0], "dump") == 0 && argc >= 2) {
         dump.enabled = strcmp(argv[1], "on") == 0;
         if (dump.enabled) {
@@ -269,7 +281,6 @@ static void runCommand(char *line) {
             nullptr);
         return;
     }
-#if CONFIG_RF32_RADIO_868
     if (strcmp(argv[0], "sauter") == 0 && argc >= 2) {
         const float temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
         HeaterMode mode;
@@ -277,7 +288,6 @@ static void runCommand(char *line) {
                   ? hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, mode, temperature))
                   : kInvalidParameters;
     }
-#endif
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
 }
 
@@ -325,54 +335,110 @@ static void readConsole() {
     }
 }
 
+// "Radios" card of the web Status tab (HTTP server task: reads plain values only)
+static const char *radio433State = "not fitted";
+static const char *radio868State = "not fitted";
+
+static void radioStatus(char *json, size_t size) {
+    snprintf(json, size,
+             "\"Radios\":{\"433 MHz\":\"%s\",\"868 MHz\":\"%s\",\"Messages received\":\"%lu\","
+             "\"Raw dump\":\"%s\"}",
+             radio433State, radio868State, static_cast<unsigned long>(rxCount), dump.enabled ? "on" : "off");
+}
+
+static bool mqttOk() {
+    return !mqttEnabled() || mqttConnected();
+}
+
+static int settingInt(const char *key) {
+    char value[16];
+    return atoi(webSetting(settings, key, value, sizeof(value)));
+}
+
+// Status LED: red = a radio failed, blinking blue = setup access point, blue = joining WiFi or MQTT,
+// green = running. Goes dark for a moment on each received message.
+static void updateLed(bool radioError) {
+    static uint32_t lastRxCount = 0;
+    static int64_t rxUntilUs = 0;
+    const int64_t now = esp_timer_get_time();
+    if (rxCount != lastRxCount) {
+        lastRxCount = rxCount;
+        rxUntilUs = now + 80000;
+    }
+    const WifiState wifi = wifiState();
+    if (now < rxUntilUs) {
+        ledSet(0, 0, 0);
+    } else if (radioError) {
+        ledSet(32, 0, 0);
+    } else if (wifi == WifiState::AccessPoint) {
+        ledSet(0, 0, (now / 500000) % 2 ? 32 : 0);
+    } else if (wifi == WifiState::Joining || !mqttOk()) {
+        ledSet(0, 0, 32);
+    } else {
+        ledSet(0, 24, 0);
+    }
+}
+
 extern "C" void app_main(void) {
     logInit();
     consoleInit();
     if (settingsFlash.init() != kSuccess || settings.load() != kSuccess) {
         ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
     }
+    ledInit(settingInt("led_pin"));
 
-    // Both chips share MISO: keep every CSn high before talking to the first one.
-#if CONFIG_RF32_RADIO_868
-    cs868.init(true);
-#endif
-#if CONFIG_RF32_RADIO_433
-    cs433.init(true);
-#endif
-
-#if CONFIG_RF32_RADIO_868
-    hub.add(sauter, radio868);
-#endif
-#if CONFIG_RF32_RADIO_433
-    hub.add(somfy, radio433);
-    hub.add(dio, radio433);
-    hub.add(seamaid, radio433);
-    hub.add(nexus, radio433);
-    hub.add(rs8706w, radio433);
-    hub.add(oregon, radio433);
-    // PT2262 remotes: the most specific formats first, Pt2262 (any code) last
-    hub.add(risingSun, radio433);
-    hub.add(emw200, radio433);
-    hub.add(energenie, radio433);
-    hub.add(impuls, radio433);
-    hub.add(arc, radio433);
-    hub.add(elro, radio433);
-    hub.add(pt2262, radio433);
-    hub.add(lacrosse, radio433);
-    hub.add(fineOffset, radio433);
-    hub.add(homeEasy, radio433);
-    hub.add(x10, radio433);
-    hub.add(byron, radio433);
-    hub.add(selectPlus, radio433);
-    hub.add(hideki, radio433);
-    hub.add(tx141, radio433);
-    hub.add(f007th, radio433);
-    hub.add(livolo, radio433);
-#endif
-    hub.setCallback(onMessage);
-    if (hub.init() != kSuccess) {
-        ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
+    // Radios from the "Hardware" settings. Both chips share MISO: every CSn high before the first transfer.
+    const Spi bus{settingInt("pin_sck"), settingInt("pin_mosi"), settingInt("pin_miso")};
+    Radio868 *r868 = nullptr;
+    Radio433 *r433 = nullptr;
+    if (settingInt("radio_868")) {
+        static Radio868 radio(bus, settingInt("pin_cs_868"));
+        r868 = &radio;
+        r868->cs.init(true);
     }
+    if (settingInt("radio_433")) {
+        static Radio433 radio(bus, settingInt("pin_cs_433"), settingInt("pin_gdo0_433"), settingInt("pin_gdo2_433"));
+        r433 = &radio;
+        r433->cs.init(true);
+    }
+    if (r868) {
+        hub.add(sauter, r868->radio);
+    }
+    if (r433) {
+        radio::PulseRadio &radio = r433->radio;
+        hub.add(somfy, radio);
+        hub.add(dio, radio);
+        hub.add(seamaid, radio);
+        hub.add(nexus, radio);
+        hub.add(rs8706w, radio);
+        hub.add(oregon, radio);
+        // PT2262 remotes: the most specific formats first, Pt2262 (any code) last
+        hub.add(risingSun, radio);
+        hub.add(emw200, radio);
+        hub.add(energenie, radio);
+        hub.add(impuls, radio);
+        hub.add(arc, radio);
+        hub.add(elro, radio);
+        hub.add(pt2262, radio);
+        hub.add(lacrosse, radio);
+        hub.add(fineOffset, radio);
+        hub.add(homeEasy, radio);
+        hub.add(x10, radio);
+        hub.add(byron, radio);
+        hub.add(selectPlus, radio);
+        hub.add(hideki, radio);
+        hub.add(tx141, radio);
+        hub.add(f007th, radio);
+        hub.add(livolo, radio);
+    }
+    hub.setCallback(onMessage);
+    const bool radioError = hub.init() != kSuccess;
+    if (radioError) {
+        ESP_LOGE(TAG, "A radio failed to start, check the wiring and the Hardware settings");
+    }
+    const char *state = radioError ? "fitted, start failed (see the logs)" : "running";
+    radio433State = r433 ? state : radio433State;
+    radio868State = r868 ? state : radio868State;
 
     char ssid[33], password[65], hostname[33];
     wifiInit(webSetting(settings, "wifi_ssid", ssid, sizeof(ssid)),
@@ -380,12 +446,9 @@ extern "C" void app_main(void) {
              webSetting(settings, "hostname", hostname, sizeof(hostname)));
 
     rfxtrx.setSettings(settings);  // Receiving modes saved by the host
-#if CONFIG_RF32_RADIO_433
-    rfxtrx.setSomfy(somfy);  // RFY list / erase remotes
-#endif
-    char value[Settings::kMaxValueLength + 1];
+    rfxtrx.setSomfy(somfy);        // RFY list / erase remotes
 #if CONFIG_RF32_RFXTRX_SERVER
-    rfxtrxPort.setPort(static_cast<uint16_t>(atoi(webSetting(settings, "rfxtrx_port", value, sizeof(value)))));
+    rfxtrxPort.setPort(static_cast<uint16_t>(settingInt("rfxtrx_port")));
     const bool rfxtrxOn = rfxtrxPort.port() != 0;
 #else
     const bool rfxtrxOn = true;
@@ -394,10 +457,10 @@ extern "C" void app_main(void) {
         ESP_LOGE(TAG, "RFXtrx link not started");
     }
 
-    webInit(settings, runLocked);
-    char uri[Settings::kMaxValueLength + 1], user[65], topic[65];
+    webInit(settings, runLocked, radioStatus);
+    char uri[Settings::kMaxValueLength + 1], user[65], topic[65], mqttPassword[65];
     mqttInit(webSetting(settings, "mqtt_uri", uri, sizeof(uri)), webSetting(settings, "mqtt_user", user, sizeof(user)),
-             webSetting(settings, "mqtt_password", value, sizeof(value)),
+             webSetting(settings, "mqtt_password", mqttPassword, sizeof(mqttPassword)),
              webSetting(settings, "mqtt_topic", topic, sizeof(topic)));
 
 #if CONFIG_RF32_SAUTER_SEND_ON_BOOT
@@ -424,6 +487,7 @@ extern "C" void app_main(void) {
             rfxtrx.poll();
         }
         appUnlock();
+        updateLed(radioError);
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

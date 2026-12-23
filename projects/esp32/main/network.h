@@ -11,6 +11,9 @@
 // gateway restarts to try the network again.
 void wifiInit(const char *ssid, const char *password, const char *hostname);
 
+enum class WifiState { Joining, Connected, AccessPoint };
+WifiState wifiState();
+
 // TCP server seen as a serial port: one host at a time, a new connection replaces the previous one.
 // Carries the RFXtrx protocol: Home Assistant adds the gateway as a network RFXCOM (RFXCOM
 // integration, "network" connection, host = the IP printed at boot, port).

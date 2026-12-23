@@ -30,6 +30,7 @@ static void onWifiEvent(void *, esp_event_base_t base, int32_t id, void *data) {
         if (!apMode) {
             esp_wifi_connect();  // Retries until the network is back
         }
+        connected = false;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *event = static_cast<const ip_event_got_ip_t *>(data);
         connected = true;
@@ -63,6 +64,10 @@ static void onTimer(void *) {
             esp_restart();
         }
     }
+}
+
+WifiState wifiState() {
+    return apMode ? WifiState::AccessPoint : connected ? WifiState::Connected : WifiState::Joining;
 }
 
 void wifiInit(const char *ssid, const char *password, const char *hostname) {

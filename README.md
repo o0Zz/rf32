@@ -222,12 +222,20 @@ A full project is in `projects/esp32`: every protocol, a web page, MQTT, JSON ou
 ```
 cd projects/esp32
 idf.py set-target esp32c6
-idf.py menuconfig   # "rf32 example": pins, which radios are fitted, Sauter remote id
+idf.py menuconfig   # "rf32 example": RFXtrx link, Sauter remote id (radios and pins: web page)
 idf.py build flash monitor
 ```
 The first flash after an update of `partitions.csv` must be a full `idf.py flash`: the partition table moves the `rf32` settings, they start empty.
 
-Web page (port 80): **Status** (version, WiFi, IP, MQTT, uptime, restart), **Settings** (WiFi, hostname, MQTT broker, RFXtrx TCP port), **Console** (the logs and a command line, same commands as the USB console) and **Update** (upload `build/rf32-esp32.bin`, two app slots in `partitions.csv`). With no WiFi network configured, or none joined 30 s after boot, the gateway opens the open access point `rf32-setup`: join it and open http://192.168.4.1. The page has no password: keep the gateway on a trusted network. The whole page is `main/web_page.h`, its endpoints are listed in `main/web.h`, and a new setting is one line of `kWebFields` in `main/web.cpp`.
+Web page (port 80), one tab each:
+- **Status**: cards for the gateway (version, uptime, last restart cause), network, MQTT, radios (state, messages received, raw dump) and system (chip, flash, firmware slot, memory). Refreshed every 5 s.
+- **WiFi**, **MQTT**, **RFXCOM** (TCP port of the RFXCOM emulation), **Hardware** (which CC1101 are fitted, SPI and radio GPIOs, status LED GPIO): settings, saved in the `rf32` partition, applied by a restart.
+- **Console**: the last 32 KB of logs, a command line (same commands as the USB console) and raw dump buttons.
+- **System**: firmware update with progress (`build/rf32-esp32.bin`, two app slots in `partitions.csv`), restart, reset of the web settings (Somfy rolling codes are kept).
+
+With no WiFi network configured, or none joined 30 s after boot, the gateway opens the open access point `rf32-setup`: join it and open http://192.168.4.1. The page has no password: keep the gateway on a trusted network. The whole page is `main/web_page.h`, its endpoints are listed in `main/web.h`, and a new setting is one line of `kWebFields` in `main/web.cpp` (its group is its tab).
+
+Status LED (WS2812, GPIO8 on the SuperMini): red = a radio failed to start, blinking blue = setup access point, blue = joining WiFi or MQTT, green = running, a short dark blink for each message received.
 
 MQTT (broker set on the web page): every received message as JSON on `<topic>/rx`, commands on `<topic>/tx` (a JSON message or a console line), `online`/`offline` on `<topic>/status`. No Home Assistant discovery yet.
 

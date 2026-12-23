@@ -80,6 +80,10 @@ bool mqttReceive(char *line, size_t size) {
     return true;
 }
 
+bool mqttEnabled() {
+    return client != nullptr;
+}
+
 bool mqttConnected() {
     return connected;
 }
