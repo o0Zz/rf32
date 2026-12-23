@@ -8,7 +8,7 @@
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/sauter.h"
-#include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/nexus.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
@@ -99,13 +99,13 @@ void runHubTests() {
     LoopbackPacketRadio fsk;
     protocols::ChaconDio dio;
     protocols::SomfyRts somfy;
-    protocols::DigooR8h digoo;
+    protocols::Nexus nexus;
     protocols::Sauter sauter;
 
     Hub hub;
     check(hub.add(dio, ook) == kSuccess, "hub add", "dio");
     check(hub.add(somfy, ook) == kSuccess, "hub add", "somfy");
-    check(hub.add(digoo, ook) == kSuccess, "hub add", "digoo");
+    check(hub.add(nexus, ook) == kSuccess, "hub add", "nexus");
     check(hub.add(sauter, fsk) == kSuccess, "hub add", "sauter");
     check(hub.add(dio, ook) == kInvalidParameters, "hub add", "duplicate rejected");
     protocols::Sauter other;

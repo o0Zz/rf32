@@ -175,17 +175,17 @@ void codecTests() {
           "rfxtrx rfy encode", "remote 0x123452 down");
 
     // Sensors
-    Message digoo;
-    digoo.protocol = ProtocolId::DigooR8h;
-    digoo.address = 0x5A;
-    digoo.unit = 2;
-    digoo.setTemperature(-3.4f);
-    digoo.setHumidity(55.0f);
-    digoo.setBatteryLow(false);
-    check(encoded(digoo) == Bytes({0x0A, 0x52, 0x07, 0x00, 0x5A, 0x02, 0x80, 0x22, 0x37, 0x01, 0x09}),
+    Message nexus;
+    nexus.protocol = ProtocolId::Nexus;
+    nexus.address = 0x5A;
+    nexus.unit = 2;
+    nexus.setTemperature(-3.4f);
+    nexus.setHumidity(55.0f);
+    nexus.setBatteryLow(false);
+    check(encoded(nexus) == Bytes({0x0A, 0x52, 0x0A, 0x00, 0x5A, 0x02, 0x80, 0x22, 0x37, 0x01, 0x09}),
           "rfxtrx temp hum", "-3.4 C, 55 %, battery ok");
-    digoo.setBatteryLow(true);
-    check(encoded(digoo)[10] == 0x00, "rfxtrx battery low", "battery level 0");
+    nexus.setBatteryLow(true);
+    check(encoded(nexus)[10] == 0x00, "rfxtrx battery low", "battery level 0");
 
     Message rain;
     rain.protocol = ProtocolId::Rs8706w;
@@ -221,7 +221,7 @@ void codecTests() {
           "La Crosse 48 %");
 
     Message rubicson;
-    rubicson.protocol = ProtocolId::Rubicson;
+    rubicson.protocol = ProtocolId::Nexus;
     rubicson.address = 0x5A;
     rubicson.unit = 2;
     rubicson.setTemperature(-1.5f);

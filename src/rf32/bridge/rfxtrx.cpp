@@ -25,7 +25,7 @@ struct ModeBit {
 };
 
 constexpr ModeBit kModeBits[] = {
-    {ProtocolId::Rubicson, 0, 1},    // Rubicson
+    {ProtocolId::Nexus, 0, 1},       // Rubicson (Nexus format sensors)
     {ProtocolId::FineOffset, 0, 2},  // FineOffset / Viking
     {ProtocolId::Pt2262, 0, 3},      // Lighting4
     {ProtocolId::ByronSx, 0, 5},     // Byron SX
@@ -59,11 +59,10 @@ struct SensorSubtypes {
 
 constexpr SensorSubtypes kSensorSubtypes[] = {
     {ProtocolId::Oregon, 0x02, 0x03, 0x01, 0x01, 0x02},
-    {ProtocolId::DigooR8h, 0x0B, 0x03, 0x07, 0x03, 0x04},
+    {ProtocolId::Nexus, 0x09, 0x03, 0x0A, 0x03, 0x04},       // RUBiCSON, Rubicson
     {ProtocolId::Rs8706w, 0x0A, 0x03, 0x08, 0x03, 0x04},
     {ProtocolId::LaCrosse, 0x05, 0x01, 0x05, 0x03, 0x04},    // La Crosse TX2/TX3/TX4, LaCrosse TX3
     {ProtocolId::FineOffset, 0x07, 0x03, 0x0D, 0x03, 0x04},  // Viking 02811, Alecto WS1700
-    {ProtocolId::Rubicson, 0x09, 0x03, 0x0A, 0x03, 0x04},    // RUBiCSON
 };
 
 const SensorSubtypes *sensorSubtypes(ProtocolId id) {

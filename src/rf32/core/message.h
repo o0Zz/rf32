@@ -16,14 +16,13 @@ enum class ProtocolId : uint8_t {
     SomfyRts,   // 433.42 MHz blinds, gates, garage doors (rolling code)
     ChaconDio,  // 433.92 MHz Chacon DIO / HomeEasy plugs and switches
     Seamaid,    // 433.92 MHz Seamaid pool light
-    DigooR8h,   // 433.92 MHz Digoo R8H temperature / humidity sensor (Nexus format)
+    Nexus,      // 433.92 MHz Nexus format sensors: Digoo R8H, Rubicson, FreeTec... (temperature, humidity)
     Rs8706w,    // 433.92 MHz RS8706W weather station sensor (temperature, rain)
     Pt2262,     // 433.92 MHz PT2262 / EV1527 fixed code remotes, door and motion sensors
     Arc,        // 433.92 MHz plugs with code wheels (older KlikAanKlikUit, Chacon / DI.O)
     Oregon,     // 433.92 MHz Oregon Scientific weather sensors
     LaCrosse,   // 433.92 MHz La Crosse TX2 / TX3 / TX4 temperature and humidity sensors
     FineOffset, // 433.92 MHz Fine Offset WH2 temperature / humidity sensors (Alecto, TFA, Telldus)
-    Rubicson,   // 433.92 MHz Rubicson temperature sensors
     HomeEasyEu, // 433.92 MHz HomeEasy EU plugs, switches, sensors
     X10,        // 433.92 MHz X10 RF lighting remotes
     ByronSx,    // 433.92 MHz Byron SX doorbells

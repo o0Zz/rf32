@@ -34,10 +34,13 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | Chacon DIO | Lighting2 AC (unit 1..16) | yes | on / off, group on / off |
 | PT2262 / EV1527 | Lighting4 | yes | yes |
 | Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
-| Oregon, Digoo R8H, RS8706W | temperature, temperature + humidity, rain, wind | yes | - |
+| X10 | Lighting1 X10 | yes | on / off, all on / off, dim / bright |
+| HomeEasy EU | Lighting2 HomeEasy EU | yes | on / off, group on / off |
+| Byron SX | Chime Byron SX | yes | yes |
+| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse, Fine Offset, RS8706W | temperature, humidity, temperature + humidity, rain, wind | yes | - |
 | Seamaid | none | not reported | - |
 
-Each command is answered with ACK after the transmission, or NAK (unsupported command, dimming, X10...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes ARC, AC, Lighting4 and Oregon can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
+Each command is answered with ACK after the transmission, or NAK (unsupported command, AC dimming...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes (ARC, AC, HomeEasy EU, X10, Lighting4, Oregon, Rubicson, La Crosse, FineOffset, Byron SX) can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
 
 ### Settings
 

@@ -40,14 +40,13 @@
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
-#include "rf32/protocols/digoo_r8h.h"
 #include "rf32/protocols/fine_offset.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/lacrosse.h"
+#include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
-#include "rf32/protocols/rubicson.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/seamaid.h"
 #include "rf32/protocols/somfy_rts.h"
@@ -96,12 +95,11 @@ static radio::Cc1101PulseRadio radio433(cc433, pins433);
 static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
-static protocols::DigooR8h digoo;
+static protocols::Nexus nexus;
 static protocols::Rs8706w rs8706w;
 static protocols::Oregon oregon;
 static protocols::Arc arc;
 static protocols::Pt2262 pt2262;
-static protocols::Rubicson rubicson;
 static protocols::LaCrosse lacrosse;
 static protocols::FineOffset fineOffset;
 static protocols::HomeEasyEu homeEasy;
@@ -239,8 +237,7 @@ extern "C" void app_main(void) {
     hub.add(somfy, radio433);
     hub.add(dio, radio433);
     hub.add(seamaid, radio433);
-    hub.add(rubicson, radio433);  // Before digoo, which decodes the same rows
-    hub.add(digoo, radio433);
+    hub.add(nexus, radio433);
     hub.add(rs8706w, radio433);
     hub.add(oregon, radio433);
     hub.add(arc, radio433);  // Before pt2262, which decodes the same frames

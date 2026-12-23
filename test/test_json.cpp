@@ -83,13 +83,13 @@ void runJsonTests() {
     roundTrip("json round trip sauter", sauter);
 
     Message sensor;
-    sensor.protocol = ProtocolId::DigooR8h;
+    sensor.protocol = ProtocolId::Nexus;
     sensor.address = 0x5A;
     sensor.unit = 2;
     sensor.setTemperature(21.4f);
     sensor.setHumidity(55.0f);
     sensor.setBatteryLow(true);
-    roundTrip("json round trip digoo", sensor);
+    roundTrip("json round trip nexus", sensor);
 
     const Message code = protocols::Pt2262::message(0xABCDE2, 420);
     roundTrip("json round trip pt2262", code);

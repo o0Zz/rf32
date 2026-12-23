@@ -10,14 +10,13 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 | `SomfyRts` | 433.42 MHz OOK | Somfy RTS blinds, gates, garage doors | yes | yes | Written from the public protocol description, not tested on hardware yet |
 | `ChaconDio` | 433.92 MHz OOK | Chacon DIO / HomeEasy plugs, switches | yes | yes | Ported from ozHardware `drv_chacon_dio` |
 | `Seamaid` | 433.92 MHz OOK | Seamaid pool light | yes | yes | Ported from ozHardware `drv_light_seamaid` |
-| `DigooR8h` | 433.92 MHz OOK | Digoo R8H temperature / humidity (Nexus format) | yes | (tests) | Ported from ozHardware `drv_digoo_r8h` |
+| `Nexus` | 433.92 MHz OOK | Nexus format sensors: temperature / humidity (Digoo DG-R8H, Nexus, FreeTec NC-7345, Sencor, TFA 30.3209), temperature with CRC (Rubicson, InFactory, TFA 30.3197) | yes | (tests) | Digoo R8H ported from ozHardware `drv_digoo_r8h`, CRC variant from rtl_433 `rubicson.c` |
 | `Rs8706w` | 433.92 MHz OOK | RS8706W weather station sensor | yes | (tests) | Ported from ozHardware `drv_rs8706w_weatherlink` |
 | `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
 | `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
 | `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
 | `LaCrosse` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
 | `FineOffset` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
-| `Rubicson` | 433.92 MHz OOK | Rubicson, InFactory, TFA 30.3197 temperature sensors | yes | (tests) | Written from rtl_433 `rubicson.c`, not tested on hardware yet |
 | `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
 | `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
 | `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
@@ -34,8 +33,8 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           +--------------------------+---------------------------+
           |                                                      |
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
-   SomfyRts ChaconDio Seamaid DigooR8h Rs8706w            Sauter
-   Pt2262 Arc Oregon LaCrosse FineOffset Rubicson
+   SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
+   Pt2262 Arc Oregon LaCrosse FineOffset
    HomeEasyEu X10 ByronSx
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
@@ -103,7 +102,7 @@ struct Message {
 `toJson(message, buffer, size)` gives one line ready for MQTT:
 ```json
 {"protocol":"somfy_rts","address":"0x1A2B3C","unit":0,"command":"up","raw":2,"rolling_code":42}
-{"protocol":"digoo_r8h","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
+{"protocol":"nexus","address":"0x5A","unit":1,"temperature":21.5,"humidity":48,"battery_low":false}
 {"protocol":"pt2262","address":"0xABCDE","unit":0,"command":"raw","raw":2,"pulse_us":350}
 {"protocol":"arc","address":"0x2","unit":3,"command":"on","raw":1}
 ```
@@ -235,7 +234,7 @@ radio::Cc1101 cc433(spi433);
 arduino::PulseIo pins433(/*tx=*/6, /*rx=*/7);
 radio::Cc1101PulseRadio radio433(cc433, pins433);
 protocols::ChaconDio dio;
-protocols::DigooR8h digoo;
+protocols::Nexus nexus;
 Hub hub;
 
 void onMessage(const Message &message, void *) {
@@ -247,7 +246,7 @@ void onMessage(const Message &message, void *) {
 void setup() {
     Serial.begin(115200);
     hub.add(dio, radio433);
-    hub.add(digoo, radio433);
+    hub.add(nexus, radio433);
     hub.setCallback(onMessage);
     hub.init();
 }
@@ -284,8 +283,9 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | HomeEasyEu | 0x11 Lighting2 HomeEasy EU, 32-bit address, unit = channel as sent (0..63) |
 | Pt2262 | 0x13 Lighting4 |
 | ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
+| Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, DigooR8h, Rs8706w, LaCrosse, FineOffset, Rubicson | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+| Oregon, Nexus, Rs8706w, LaCrosse, FineOffset | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
 
 The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 
@@ -342,12 +342,12 @@ How it works:
 - `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
 - ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
 
-## Weather sensors (La Crosse, Fine Offset, Rubicson)
+## Weather sensors (Nexus, La Crosse, Fine Offset)
 
 - Receive only in practice (encoders exist for the tests). `address` is the id of the sensor: it changes when the battery is replaced.
 - La Crosse sends temperature and humidity in two messages, each with one value.
 - Fine Offset sensors without humidity send 0xFF: the message has the temperature only.
-- Rubicson rows have the Nexus format of the Digoo R8H, with a CRC in place of the humidity: `DigooR8h` decodes them too. Add `Rubicson` to the hub before `DigooR8h`.
+- `Nexus` covers one row format used by many brands. Its last byte is the humidity (Digoo DG-R8H, Nexus, FreeTec...) or a CRC on temperature only sensors (Rubicson, InFactory, TFA 30.3197): a row whose last byte is its CRC is reported without humidity. One humidity reading in 256 can look like a CRC and lose its humidity; the next reading has it again.
 
 ## HomeEasy EU, X10, Byron SX
 
@@ -414,7 +414,7 @@ They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; PT2262 pulse lengths from 250 to 500 us; validation errors.
 - Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation, the HomeEasy EU command words of RFLink's examples, a Byron SX capture.
-- La Crosse, Fine Offset, Rubicson, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.
+- Nexus (humidity and CRC variants, old Digoo driver timings), La Crosse, Fine Offset, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
@@ -427,6 +427,6 @@ They cover:
 The library also compiles without warnings for an Arduino Uno (avr-gcc, `-Wall -Wextra`) and in the ESP-IDF example.
 
 ## Next steps
-- ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Digoo / RS8706W / Oregon, climate for Sauter).
+- ESPHome external component: a `rf32` hub component, with Home Assistant entities (cover for Somfy, switch for DIO, light for Seamaid, sensors for Nexus / RS8706W / Oregon, climate for Sauter).
 - Or an MQTT gateway publishing `toJson()` and sending what `fromJson()` reads from a command topic.
 - Until then, Home Assistant reaches the 433 MHz protocols through its RFXCOM integration (RFXtrx bridge).

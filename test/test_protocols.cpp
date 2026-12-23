@@ -9,15 +9,14 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/seamaid.h"
-#include "rf32/protocols/digoo_r8h.h"
 #include "rf32/protocols/fine_offset.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/lacrosse.h"
+#include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
-#include "rf32/protocols/rubicson.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
 #include "test_common.h"
@@ -90,9 +89,9 @@ Message seamaid(uint16_t address, Command command, uint8_t raw) {
     return m;
 }
 
-Message digoo(uint8_t id, uint8_t channel, float temperature, float humidity, bool batteryLow) {
+Message nexus(uint8_t id, uint8_t channel, float temperature, float humidity, bool batteryLow) {
     Message m;
-    m.protocol = ProtocolId::DigooR8h;
+    m.protocol = ProtocolId::Nexus;
     m.address = id;
     m.unit = channel;
     m.setTemperature(temperature);
@@ -200,22 +199,50 @@ void testSeamaid() {
     loopback(p, {"seamaid blink", seamaid(0x1234, Command::Raw, 0x29), seamaid(0x1234, Command::Raw, 0x29)});
 }
 
-void testDigoo() {
-    protocols::DigooR8h p;
-    loopback(p, {"digoo 21.5", digoo(0x5A, 1, 21.5f, 48, false), digoo(0x5A, 1, 21.5f, 48, false)});
-    loopback(p, {"digoo negative", digoo(0xC3, 3, -7.3f, 91, true), digoo(0xC3, 3, -7.3f, 91, true)});
+Message nexusTemperature(uint8_t id, uint8_t channel, float temperature, bool batteryLow) {
+    Message m;
+    m.protocol = ProtocolId::Nexus;
+    m.address = id;
+    m.unit = channel;
+    m.setTemperature(temperature);
+    m.setBatteryLow(batteryLow);
+    return m;
+}
 
-    // Old driver timings: 550 / 890 / 1880, a single row is not enough (no checksum)
-    protocols::DigooR8h single;
+std::vector<Pulse> digooRows(uint64_t row, int rows) {  // Old ozHardware driver timings: 550 / 890 / 1880
     std::vector<Pulse> v;
     push(v, false, 3900);
-    for (int i = 0; i < 36; ++i) {
+    for (int r = 0; r < rows; ++r) {
+        for (int i = 35; i >= 0; --i) {
+            push(v, true, 550);
+            push(v, false, ((row >> i) & 1u) ? 1880 : 890);
+        }
         push(v, true, 550);
-        push(v, false, (i % 3) ? 890 : 1880);
+        push(v, false, 3900);
     }
-    push(v, true, 550);
-    push(v, false, 3900);
-    check(decodeAll(single, v).empty(), "digoo single row", "not reported");
+    return v;
+}
+
+void testNexus() {
+    protocols::Nexus p;
+    // Humidity sensors (Digoo R8H, Nexus...)
+    loopback(p, {"nexus 21.5", nexus(0x5A, 1, 21.5f, 48, false), nexus(0x5A, 1, 21.5f, 48, false)});
+    loopback(p, {"nexus negative", nexus(0xC3, 3, -7.3f, 91, true), nexus(0xC3, 3, -7.3f, 91, true)});
+    // Temperature only sensors with a CRC (Rubicson)
+    loopback(p, {"nexus crc 21.5", nexusTemperature(0x5A, 1, 21.5f, false), nexusTemperature(0x5A, 1, 21.5f, false)});
+    loopback(p, {"nexus crc negative", nexusTemperature(0xC3, 4, -17.8f, true),
+                 nexusTemperature(0xC3, 4, -17.8f, true)});
+
+    // Digoo R8H as seen by the old driver: id 0x5A, battery ok, channel 1, 21.5 C, 48 %
+    const uint64_t row = 0x5Aull << 28 | 1ull << 27 | 0ull << 24 | 215ull << 12 | 0xFull << 8 | 48;
+    protocols::Nexus digoo;
+    const std::vector<Message> got = decodeAll(digoo, digooRows(row, 2));
+    check(got.size() == 1 && sameContent(got[0], nexus(0x5A, 1, 21.5f, 48, false)), "nexus digoo timings",
+          "two rows decoded");
+    digoo.reset();
+    check(decodeAll(digoo, digooRows(row, 1)).empty(), "nexus single row", "not reported");
+    digoo.reset();
+    check(decodeAll(digoo, digooRows(row | 0x7F, 2)).empty(), "nexus bad row", "humidity 127 without CRC");
 }
 
 void testRs8706w() {
@@ -433,13 +460,6 @@ Message fineOffset(uint8_t id, float temperature, int humidity) {
     return m;
 }
 
-Message rubicson(uint8_t id, uint8_t channel, float temperature, bool batteryLow) {
-    Message m = sensor(ProtocolId::Rubicson, id, channel);
-    m.setTemperature(temperature);
-    m.setBatteryLow(batteryLow);
-    return m;
-}
-
 void testLaCrosse() {
     protocols::LaCrosse p;
     loopback(p, {"lacrosse 21.5", lacrosseTemperature(0x5A, 21.5f), lacrosseTemperature(0x5A, 21.5f)});
@@ -480,18 +500,6 @@ void testFineOffset() {
     // CRC-8/NRSC-5 (poly 0x31, init 0xFF, MSB first): check value of "123456789" is 0xF7
     const uint8_t digits[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     check(protocols::crc8(digits, sizeof(digits), 0x31, 0xFF) == 0xF7, "crc8", "poly 0x31, MSB first");
-}
-
-void testRubicson() {
-    protocols::Rubicson p;
-    loopback(p, {"rubicson 21.5", rubicson(0x5A, 1, 21.5f, false), rubicson(0x5A, 1, 21.5f, false)});
-    loopback(p, {"rubicson negative", rubicson(0xC3, 4, -17.8f, true), rubicson(0xC3, 4, -17.8f, true)});
-
-    // Digoo rows have humidity in place of the CRC: not reported as Rubicson
-    protocols::Rubicson other;
-    protocols::DigooR8h digooP;
-    check(decodeAll(other, withNoise(encode(digooP, digoo(0x5A, 1, 21.5f, 48, false)))).empty(), "rubicson",
-          "digoo row rejected by the CRC");
 }
 
 void sendHomeEasyFrame(std::vector<Pulse> &v, uint32_t address, uint16_t word) {
@@ -621,30 +629,28 @@ void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
     protocols::Seamaid seamaidP;
-    protocols::DigooR8h digooP;
+    protocols::Nexus nexusP;
     protocols::Rs8706w rsP;
     protocols::Pt2262 pt2262P;
     protocols::Oregon oregonP;
     protocols::LaCrosse lacrosseP;
     protocols::FineOffset fineOffsetP;
-    protocols::Rubicson rubicsonP;
     protocols::HomeEasyEu homeEasyP;
     protocols::X10 x10P;
     protocols::ByronSx byronP;
-    PulseProtocol *all[] = {&dioP,        &somfyP,      &seamaidP,  &digooP,     &rsP,  &pt2262P, &oregonP,
-                            &lacrosseP,   &fineOffsetP, &rubicsonP, &homeEasyP,  &x10P, &byronP};
+    PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,  &nexusP, &rsP,   &pt2262P,
+                            &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P, &byronP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
         encode(somfyP, somfy(0x1A2B3C, Command::Up, 0, 42)),
         encode(seamaidP, seamaid(0x800E, Command::On, 0)),
-        encode(digooP, digoo(0x5A, 1, 21.5f, 48, false)),
+        encode(nexusP, nexus(0x5A, 1, 21.5f, 48, false)),
         encode(rsP, rs(0x42, 12.3f, 7)),
         encode(pt2262P, protocols::Pt2262::message(0xABCDE2)),
         oregon(2, "1D20485C480882835"),
         encode(lacrosseP, lacrosseTemperature(0x5A, 21.5f)),
         encode(fineOffsetP, fineOffset(0xA7, 21.5f, 48)),
-        encode(rubicsonP, rubicson(0x5A, 1, 21.5f, false)),
         encode(homeEasyP, protocols::HomeEasyEu::message(0x79B2A5C3, 11, true)),
         encode(x10P, protocols::X10::message('C', 3, true)),
         encode(byronP, protocols::ByronSx::message(0x5A, 13)),
@@ -654,9 +660,6 @@ void testCrossTalk() {
         for (size_t j = 0; j < kCount; ++j) {
             all[j]->reset();
             const size_t count = decodeAll(*all[j], pulses).size();
-            if (all[j] == &digooP && all[i] == &rubicsonP) {
-                continue;  // Same row format: the hub gives Rubicson rows to Rubicson first
-            }
             if (i == j) {
                 check(count > 0, all[j]->name(), "own frame decoded");
             } else {
@@ -674,14 +677,13 @@ void runProtocolTests() {
     testChaconDio();
     testSomfy();
     testSeamaid();
-    testDigoo();
+    testNexus();
     testRs8706w();
     testPt2262();
     testArc();
     testOregon();
     testLaCrosse();
     testFineOffset();
-    testRubicson();
     testHomeEasyEu();
     testX10();
     testByronSx();
@@ -693,14 +695,14 @@ void runProtocolTests() {
                                 "\"raw\":2,\"rolling_code\":42}") == 0,
           "json", json);
     Message sensor;
-    sensor.protocol = ProtocolId::DigooR8h;
+    sensor.protocol = ProtocolId::Nexus;
     sensor.address = 0x5A;
     sensor.unit = 1;
     sensor.setTemperature(-0.4f);
     sensor.setHumidity(55.4f);
     sensor.setRain(12.35f);
     toJson(sensor, json, sizeof(json));
-    check(strcmp(json, "{\"protocol\":\"digoo_r8h\",\"address\":\"0x5A\",\"unit\":1,\"temperature\":-0.4,"
+    check(strcmp(json, "{\"protocol\":\"nexus\",\"address\":\"0x5A\",\"unit\":1,\"temperature\":-0.4,"
                        "\"humidity\":55,\"rain_mm\":12.4}") == 0,
           "json numbers", json);
     sensor.setTemperature(-12.0f);
