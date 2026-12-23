@@ -38,9 +38,9 @@ Each list changes one field at a time (on/off, unit, house, id): that shows whic
 
 ## Later
 
-- ESP32 web UI for configuration (Home Assistant/MQTT, Somfy, live pulse dump). Needs a bigger app
-  partition (about 2 MB on the 4 MB ESP32-C6 SuperMini).
-- MQTT / ESPHome integration for Home Assistant.
+- ESP32 web UI: test on the board (first version: status, settings, console, update). Next: Somfy
+  remotes page (list, add, prog), password on the page.
+- MQTT Home Assistant discovery (covers, switches, sensors), ESPHome integration.
 - Medium-effort protocols: Dooya / Blinds T, Blyss, LightwaveRF, OWL, UPM, KeeLoq, Meiantech, WH1080.
 - La Crosse IT+ (868 MHz FSK, fixed-length packets): needs a second 868 MHz packet protocol.
 - Hardware tests: the Lighting1 plugs, Hideki, TX141, F007TH, Livolo, SelectPlus and the dump mode are not tested on air yet.

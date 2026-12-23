@@ -1,9 +1,10 @@
 // rf32 ESP-IDF example: a 433 + 868 MHz gateway on the SuperMini carrier.
 //
-// - Registers every protocol on its radio and prints each received message as JSON
-//   (the same line could be published to MQTT).
+// - Registers every protocol on its radio and logs each received message as JSON (also sent to MQTT).
+// - Web page on port 80 (web.h): status, settings (WiFi, MQTT, RFXtrx port), console, firmware update.
+//   No WiFi configured or joined: access point "rf32-setup", page on http://192.168.4.1.
 // - Optionally sends a Sauter comfort command on boot (menuconfig "rf32 example").
-// - Commands from the serial console, one per line:
+// - Commands from the serial console, the web console or MQTT <topic>/tx, one per line:
 //     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle (gate)
 //     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
 //     seamaid on|off|<code hex>                   e.g. seamaid 21
@@ -14,8 +15,8 @@
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //                                                 any message as JSON, as an MQTT gateway would get it
-// - "RFXtrx link" in menuconfig: the RFXtrx protocol (rf32/bridge/rfxtrx.h) on WiFi (TCP server), on the USB
-//   port or on UART pins. Home Assistant adds the gateway as an RFXCOM (network or serial) and gets the ARC,
+// - "RFXtrx link" in menuconfig: the RFXtrx protocol (rf32/bridge/rfxtrx.h) on WiFi (TCP server, port set
+//   on the web page), on the USB port or on UART pins. Home Assistant adds the gateway as an RFXCOM (network or serial) and gets the ARC,
 //   AC, Lighting4, RFY and sensor messages.
 
 #include <stdio.h>
@@ -64,7 +65,9 @@
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/radio/cc1101_radios.h"
-#include "tcp_server_port.h"
+#include "mqtt_link.h"
+#include "network.h"
+#include "web.h"
 
 using namespace rf32;
 
@@ -73,7 +76,7 @@ static const char *TAG = "rf32";
 static Hub hub;
 
 #if CONFIG_RF32_RFXTRX_SERVER
-static TcpServerPort rfxtrxPort(CONFIG_RF32_RFXTRX_PORT);
+static TcpServerPort rfxtrxPort;  // Port from the web settings
 #elif CONFIG_RF32_RFXTRX_USB
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG || CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG
 #error "RFXtrx on USB: move the console to UART0 (SDKCONFIG_DEFAULTS=\"sdkconfig.defaults;sdkconfig.usb.defaults\")"
@@ -82,11 +85,8 @@ static esp32::UsbSerial rfxtrxPort;
 #elif CONFIG_RF32_RFXTRX_UART
 static esp32::Uart rfxtrxPort(UART_NUM_1, CONFIG_RF32_RFXTRX_UART_TX, CONFIG_RF32_RFXTRX_UART_RX, 38400);
 #endif
-#if !CONFIG_RF32_RFXTRX_NONE
-#define RF32_RFXTRX 1
 static bridge::Rfxtrx rfxtrx(hub, rfxtrxPort);
-#endif
-// Settings (Somfy rolling codes) in the "rf32" partition of partitions.csv
+// Settings (Somfy rolling codes, web settings) in the "rf32" partition of partitions.csv
 static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
 
@@ -134,6 +134,7 @@ static void onMessage(const Message &message, void *context) {
     char json[256];
     toJson(message, json, sizeof(json));
     ESP_LOGI(TAG, "RX %s", json);
+    mqttPublish(json);
 }
 
 // Raw pulse dump: every burst the pulse radios capture, as signed durations in microseconds
@@ -152,11 +153,13 @@ struct PulseDump {
 
     void flush(uint32_t silenceUs) {
         if (count >= minPulses && !overflow) {
-            printf("RAW %u pulses, gap %lu us:", static_cast<unsigned>(count), static_cast<unsigned long>(silenceUs));
+            static char line[40 + kMaxPulses * 8];
+            int length = snprintf(line, sizeof(line), "RAW %u pulses, gap %lu us:", static_cast<unsigned>(count),
+                                  static_cast<unsigned long>(silenceUs));
             for (size_t i = 0; i < count; ++i) {
-                printf(" %+ld", static_cast<long>(pulses[i]));
+                length += snprintf(line + length, sizeof(line) - length, " %+ld", static_cast<long>(pulses[i]));
             }
-            printf("\n");
+            logLine(line);
         }
         count = 0;
         overflow = false;
@@ -195,7 +198,7 @@ static void onPulse(const radio::PulseRadio &radio, const Pulse &pulse, void *co
 
 static void runCommand(char *line) {
     if (line[0] == '#') {
-        printf("%s\n", line);  // Comment: labels a capture in the dump output
+        logLine(line);  // Comment: labels a capture in the dump output
         return;
     }
     if (line[0] == '{') {
@@ -259,8 +262,11 @@ static void runCommand(char *line) {
         return;
     }
     if (strcmp(argv[0], "settings") == 0) {
-        settings.forEach([](const char *key, const char *value, void *) { ESP_LOGI(TAG, "  %s = %s", key, value); },
-                         nullptr);
+        settings.forEach(
+            [](const char *key, const char *value, void *) {
+                ESP_LOGI(TAG, "  %s = %s", key, strstr(key, "password") ? "***" : value);
+            },
+            nullptr);
         return;
     }
 #if CONFIG_RF32_RADIO_868
@@ -273,6 +279,13 @@ static void runCommand(char *line) {
     }
 #endif
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
+}
+
+// Commands from the web page: HTTP server task, the hub and the settings under the lock
+static void runLocked(char *line) {
+    appLock();
+    runCommand(line);
+    appUnlock();
 }
 
 // The SuperMini has no USB-UART chip: its USB port is the USB-Serial-JTAG console (sdkconfig.defaults),
@@ -313,6 +326,7 @@ static void readConsole() {
 }
 
 extern "C" void app_main(void) {
+    logInit();
     consoleInit();
     if (settingsFlash.init() != kSuccess || settings.load() != kSuccess) {
         ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
@@ -356,22 +370,35 @@ extern "C" void app_main(void) {
     hub.add(livolo, radio433);
 #endif
     hub.setCallback(onMessage);
-#if CONFIG_RF32_RFXTRX_SERVER
-    wifiInit(CONFIG_RF32_WIFI_SSID, CONFIG_RF32_WIFI_PASSWORD);
-#endif
-#if RF32_RFXTRX
+    if (hub.init() != kSuccess) {
+        ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
+    }
+
+    char ssid[33], password[65], hostname[33];
+    wifiInit(webSetting(settings, "wifi_ssid", ssid, sizeof(ssid)),
+             webSetting(settings, "wifi_password", password, sizeof(password)),
+             webSetting(settings, "hostname", hostname, sizeof(hostname)));
+
     rfxtrx.setSettings(settings);  // Receiving modes saved by the host
 #if CONFIG_RF32_RADIO_433
     rfxtrx.setSomfy(somfy);  // RFY list / erase remotes
 #endif
-    if (rfxtrx.init() != kSuccess) {
+    char value[Settings::kMaxValueLength + 1];
+#if CONFIG_RF32_RFXTRX_SERVER
+    rfxtrxPort.setPort(static_cast<uint16_t>(atoi(webSetting(settings, "rfxtrx_port", value, sizeof(value)))));
+    const bool rfxtrxOn = rfxtrxPort.port() != 0;
+#else
+    const bool rfxtrxOn = true;
+#endif
+    if (rfxtrxOn && rfxtrx.init() != kSuccess) {
         ESP_LOGE(TAG, "RFXtrx link not started");
     }
-#endif
 
-    if (hub.init() != kSuccess) {
-        ESP_LOGE(TAG, "A radio failed to start, check the wiring (the others keep running)");
-    }
+    webInit(settings, runLocked);
+    char uri[Settings::kMaxValueLength + 1], user[65], topic[65];
+    mqttInit(webSetting(settings, "mqtt_uri", uri, sizeof(uri)), webSetting(settings, "mqtt_user", user, sizeof(user)),
+             webSetting(settings, "mqtt_password", value, sizeof(value)),
+             webSetting(settings, "mqtt_topic", topic, sizeof(topic)));
 
 #if CONFIG_RF32_SAUTER_SEND_ON_BOOT
     const Result sent = hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, HeaterMode::Comfort,
@@ -383,14 +410,20 @@ extern "C" void app_main(void) {
                   "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <mode> <temp>, settings, "
                   "dump on [gap us] [min pulses] | off");
     while (true) {
+        appLock();
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();
+        char line[192];
+        while (mqttReceive(line, sizeof(line))) {
+            runCommand(line);
+        }
         if (dump.enabled) {
             dump.poll();
         }
-#if RF32_RFXTRX
-        rfxtrx.poll();
-#endif
+        if (rfxtrxOn) {
+            rfxtrx.poll();
+        }
+        appUnlock();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

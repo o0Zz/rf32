@@ -1,5 +1,8 @@
-# Name,   Type, SubType, Offset,  Size
-nvs,      data, nvs,     0x9000,  0x6000
-phy_init, data, phy,     0xf000,  0x1000
-factory,  app,  factory, 0x10000, 1M
-rf32,     data, 0x40,    ,        0x2000
+# Name,   Type, SubType, Offset,   Size
+# 4 MB flash: two 1984 KB app slots for the firmware update of the web page
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+otadata,  data, ota,     0x10000,  0x2000
+rf32,     data, 0x40,    0x12000,  0x2000
+ota_0,    app,  ota_0,   0x20000,  0x1F0000
+ota_1,    app,  ota_1,   0x210000, 0x1F0000

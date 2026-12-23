@@ -61,18 +61,16 @@ menu "rf32 example"
 
     choice RF32_RFXTRX_LINK
         prompt "RFXtrx link (Home Assistant RFXCOM integration)"
-        default RF32_RFXTRX_NONE
+        default RF32_RFXTRX_SERVER
         help
             The gateway speaks the RFXtrx protocol of the RFXCOM transceivers on this link: Home
             Assistant, Domoticz... drive it through their RFXCOM integration.
 
-        config RF32_RFXTRX_NONE
-            bool "None (text console only)"
-
         config RF32_RFXTRX_SERVER
             bool "WiFi, TCP server"
             help
-                Add the gateway in Home Assistant as a network RFXCOM (host = IP printed at boot, port).
+                Add the gateway in Home Assistant as a network RFXCOM (host = gateway IP, port).
+                The port is set on the web page (0 = off).
 
         config RF32_RFXTRX_USB
             bool "USB port (USB Serial/JTAG)"
@@ -87,22 +85,6 @@ menu "rf32 example"
             help
                 UART1 at 38400 8N1 on two GPIOs, for a USB-UART adapter.
     endchoice
-
-    config RF32_WIFI_SSID
-        string "WiFi network"
-        depends on RF32_RFXTRX_SERVER
-        default ""
-
-    config RF32_WIFI_PASSWORD
-        string "WiFi password"
-        depends on RF32_RFXTRX_SERVER
-        default ""
-
-    config RF32_RFXTRX_PORT
-        int "RFXtrx TCP port"
-        depends on RF32_RFXTRX_SERVER
-        range 1 65535
-        default 10001
 
     config RF32_RFXTRX_UART_TX
         int "RFXtrx UART TX GPIO"
