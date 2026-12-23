@@ -20,6 +20,16 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 | `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
 | `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
 | `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
+| `ElroAb400d` | 433.92 MHz OOK | ELRO AB400D plugs with DIP switches: Flamingo, Sartano, Brennenstuhl, SilverCrest, Phenix | yes | yes | Written from rc-switch and pilight, RFXCOM switch tables, not tested on hardware yet |
+| `Impuls` | 433.92 MHz OOK | IMPULS plugs with DIP switches (Action) | yes | yes | Written from pilight `impuls.c`, not tested on hardware yet |
+| `ChaconEmw200` | 433.92 MHz OOK | Chacon EMW200 plugs (channel A..C, buttons 1..4) | yes | yes | Written from rfcontroljs, not tested on hardware yet |
+| `RisingSun` | 433.92 MHz OOK | Rising Sun RSL366, Conrad, PROmax, COCO GDR2 / Chacon 54660, Maplin plugs (rc-switch "type B") | yes | yes | Written from rc-switch and rfcontroljs, not tested on hardware yet |
+| `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
+| `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
+| `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
+| `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
+| `LaCrosseTx141` | 433.92 MHz OOK | La Crosse TX141TH-Bv2, TX141-Bv2 / Bv3, TX141W, TX145wsdth, TFA 30.3221, ThermoPro | yes | (tests) | Written from rtl_433 `lacrosse_tx141x.c`, decodes rtl_433 test captures, not tested on hardware yet |
+| `AmbientF007th` | 433.92 MHz OOK | Ambient Weather F007TH / F012TH, TFA 30.3208.02, SwitchDoc F016TH | yes | (tests) | Written from rtl_433 `ambient_weather.c`, decodes rtl_433 test captures, not tested on hardware yet |
 
 The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
 
@@ -34,8 +44,10 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           |                                                      |
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
    SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
-   Pt2262 Arc Oregon LaCrosseTx FineOffsetWh2
-   HomeEasyEu X10 ByronSx
+   Pt2262 Arc ElroAb400d Impuls ChaconEmw200
+   RisingSun Energenie5 HomeEasyEu X10 Livolo
+   ByronSx SelectPlus Oregon LaCrosseTx
+   LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio
@@ -283,9 +295,13 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | HomeEasyEu | 0x11 Lighting2 HomeEasy EU, 32-bit address, unit = channel as sent (0..63) |
 | Pt2262 | 0x13 Lighting4 |
 | ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
+| SelectPlus | 0x16 Chime SelectPlus, id1 / id2 = 13-bit address (rf32's choice: RFXCOM does not document it), sound ignored |
+| ElroAb400d, Impuls | 0x10 Lighting1 AB400D / IMPULS, house and unit from the DIP switches as in the RFXCOM user guide |
+| ChaconEmw200, RisingSun, Energenie5 | 0x10 Lighting1 EMW200 / RisingSun / Energenie5. Sent from the host: COCO GDR2 as RisingSun, Waveman as ARC |
+| Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, Nexus, Rs8706w, LaCrosseTx, FineOffsetWh2 | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
 
 The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 
@@ -341,12 +357,23 @@ How it works:
 - `Pt2262` reports any 24-bit fixed code: `address` is the first 20 bits, `raw` the last 4, `pulse_us` the pulse length of that remote. To copy a remote, press it, then send the same JSON back, or `Pt2262::message(0xABCDE2, pulseUs)`. Some receivers only accept a pulse length close to the one of their remote.
 - `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
 - ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
+- The other plugs with a PT2262 give a meaning to the same codes. Add the most specific first: `RisingSun`, `ChaconEmw200`, `Energenie5`, `Impuls`, `Arc`, `ElroAb400d`, then `Pt2262`. Some codes are valid in two formats (an EMW200 "off" is also a RisingSun "off"): the first one reports them.
+- `ElroAb400d::message(system, device, on)` and `Impuls::message(...)`: the DIP switches, switch 1 / A = bit 4, 1 = switch on. The usual remotes have one device switch on: A = 16, B = 8, C = 4, D = 2, E = 1.
+- `RisingSun::message(system 0..3, unit 1..4, on)`, `ChaconEmw200::message('A'..'C', 1..4, on)`, `Energenie5::message(jumpers, button 1..5, on)`.
 
-## Weather sensors (Nexus, La Crosse, Fine Offset)
+## Livolo, SelectPlus
+
+- `Livolo::message(remote, button)` toggles the switches paired with that button (1..10 of the full remote). All off: `Command::Off`. Scenes and the mini remote keys: `Command::Raw` with the key code. To pair, hold the switch button until it beeps, then send. Made-up remote ids work too (Livolo Arduino library).
+- `SelectPlus::message(address)` rings a bell set to that address: copy it from a received push of its button.
+
+## Weather sensors (Nexus, La Crosse, Fine Offset, Hideki, F007TH)
 
 - Receive only in practice (encoders exist for the tests). `address` is the id of the sensor: it changes when the battery is replaced.
 - La Crosse sends temperature and humidity in two messages, each with one value.
 - Fine Offset sensors without humidity send 0xFF: the message has the temperature only.
+- `Hideki` reports thermo-hygrometers, thermometers, rain gauges (mm) and anemometers (m/s). `unit` is the channel; rain gauges and anemometers use 4.
+- `LaCrosseTx141`: the TX141TH and TX141W have a check value, one packet is enough. The TX141-Bv2 / Bv3 thermometers have none: they are reported when two packets match, and cannot be sent.
+- `AmbientF007th` reports Celsius; the sensor sends Fahrenheit tenths, so the value is rounded to 0.1 C.
 - `Nexus` covers one row format used by many brands. Its last byte is the humidity (Digoo DG-R8H, Nexus, FreeTec...) or a CRC on temperature only sensors (Rubicson, InFactory, TFA 30.3197): a row whose last byte is its CRC is reported without humidity. One humidity reading in 256 can look like a CRC and lose its humidity; the next reading has it again.
 
 ## HomeEasy EU, X10, Byron SX
@@ -415,6 +442,8 @@ They cover:
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; PT2262 pulse lengths from 250 to 500 us; validation errors.
 - Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation, the HomeEasy EU command words of RFLink's examples, a Byron SX capture.
 - Nexus (humidity and CRC variants, old Digoo driver timings), La Crosse, Fine Offset, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.
+- Hideki, La Crosse TX141 (TH, Bv2, W), F007TH: captures from the rtl_433_tests repository decode to rtl_433's values; Hideki encodes the Cresta document example bit for bit. Livolo and the short pulse PT2262 plugs (Impuls) are tested with ±40 µs distortion, TX141 with ±60 µs.
+- PT2262 plugs: rc-switch symbols, Etekcity captures, which protocol reports each code in the hub order. SelectPlus: the RFLink capture.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.

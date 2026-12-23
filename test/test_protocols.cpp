@@ -1,6 +1,7 @@
 // Pulse protocols: encode -> pulses -> decode loopback, with receiver distortion and noise,
 // plus decoding with the receive timings of the original ozHardware drivers.
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <string>
@@ -19,6 +20,16 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/ambient_f007th.h"
+#include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/elro_ab400d.h"
+#include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/hideki.h"
+#include "rf32/protocols/impuls.h"
+#include "rf32/protocols/lacrosse_tx141.h"
+#include "rf32/protocols/livolo.h"
+#include "rf32/protocols/rising_sun.h"
+#include "rf32/protocols/select_plus.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -40,12 +51,12 @@ std::vector<Pulse> encode(const PulseProtocol &protocol, const Message &message)
     return sink.pulses;
 }
 
-void loopback(PulseProtocol &protocol, const Case &c) {
+void loopback(PulseProtocol &protocol, const Case &c, int maxSkew = 110) {
     check(protocol.validate(c.sent) == kSuccess, c.label, "validate");
     const std::vector<Pulse> clean = encode(protocol, c.sent);
     check(!clean.empty(), c.label, "encode produced pulses");
 
-    const int skews[] = {0, 110, -110};
+    const int skews[] = {0, maxSkew, -maxSkew};
     for (int skew : skews) {
         protocol.reset();
         const std::vector<Message> got = decodeAll(protocol, withNoise(distort(clean, skew)));
@@ -625,6 +636,376 @@ void testByronSx() {
 }
 
 // A frame of one protocol must not decode as another.
+// --- PT2262 remote families (RFXCOM Lighting1) ---
+
+// PT2262 code as received from `protocol`'s frames: what a plain PT2262 decoder reads.
+uint32_t pt2262Code(const PulseProtocol &protocol, const Message &message) {
+    protocols::Pt2262 raw;
+    const std::vector<Message> got = decodeAll(raw, withNoise(encode(protocol, message)));
+    return got.empty() ? 0xFFFFFFFF : protocols::Pt2262::codeFor(got[0]);
+}
+
+std::vector<Pulse> pt2262Frames(uint32_t code, uint32_t pulseUs) {
+    std::vector<Pulse> v;
+    for (int r = 0; r < 4; ++r) {
+        for (int i = 23; i >= 0; --i) {
+            const bool bit = (code >> i) & 1u;
+            push(v, true, bit ? 3 * pulseUs : pulseUs);
+            push(v, false, bit ? pulseUs : 3 * pulseUs);
+        }
+        push(v, true, pulseUs);
+        push(v, false, 31 * pulseUs);
+    }
+    return v;
+}
+
+void testLighting1Family() {
+    using protocols::ChaconEmw200;
+    using protocols::ElroAb400d;
+    using protocols::Energenie5;
+    using protocols::Impuls;
+    using protocols::RisingSun;
+    ElroAb400d elro;
+    Impuls impuls;
+    ChaconEmw200 emw200;
+    RisingSun risingSun;
+    Energenie5 energenie;
+
+    loopback(elro, {"elro on", ElroAb400d::message(0x16, 0x10, true), ElroAb400d::message(0x16, 0x10, true)});
+    loopback(elro, {"elro off", ElroAb400d::message(0x01, 0x03, false), ElroAb400d::message(0x01, 0x03, false)});
+    loopback(impuls, {"impuls on", Impuls::message(0x13, 0x02, true), Impuls::message(0x13, 0x02, true)}, 40);
+    loopback(impuls, {"impuls off", Impuls::message(0x01, 0x10, false), Impuls::message(0x01, 0x10, false)}, 40);
+    loopback(emw200, {"emw200 B3 on", ChaconEmw200::message('B', 3, true), ChaconEmw200::message('B', 3, true)});
+    loopback(emw200, {"emw200 C1 off", ChaconEmw200::message('C', 1, false), ChaconEmw200::message('C', 1, false)});
+    loopback(risingSun, {"risingsun on", RisingSun::message(2, 4, true), RisingSun::message(2, 4, true)});
+    loopback(risingSun, {"risingsun off", RisingSun::message(0, 1, false), RisingSun::message(0, 1, false)});
+    loopback(energenie, {"energenie on", Energenie5::message(21, 3, true), Energenie5::message(21, 3, true)});
+    loopback(energenie, {"energenie off", Energenie5::message(0, 5, false), Energenie5::message(0, 5, false)});
+
+    // Symbols as rc-switch sends them ('0' = 00, 'F' = 01, '1' = 11)
+    check(pt2262Code(elro, ElroAb400d::message(0x1F, 0x10, true)) == 0x000551, "elro symbols",
+          "switchOn(\"11111\", \"10000\") = 000000FFFF0F");
+    check(pt2262Code(risingSun, RisingSun::message(0, 1, true)) == 0x151555, "risingsun symbols",
+          "type B switchOn(1, 1) = 0FFF0FFFFFFF");
+    check(pt2262Code(emw200, ChaconEmw200::message('A', 1, true)) == 0x145557, "emw200 symbols", "0FF0FFFFFFF1");
+
+    // Etekcity remote codes captured by users: 4478259 / 4478268 = F0F0F FFF01 01 / 10
+    std::vector<Message> got = decodeAll(energenie, pt2262Frames(4478259, 190));
+    check(!got.empty() && sameContent(got[0], Energenie5::message(21, 1, true)), "energenie capture", "on");
+    energenie.reset();
+    got = decodeAll(energenie, pt2262Frames(4478268, 190));
+    check(!got.empty() && sameContent(got[0], Energenie5::message(21, 1, false)), "energenie capture", "off");
+
+    check(impuls.validate(Impuls::message(0, 1, true)) == kInvalidParameters, "impuls validate", "system 0");
+    check(emw200.validate(ChaconEmw200::message('D', 1, true)) == kInvalidParameters, "emw200 validate", "channel D");
+
+    // Hub order: the most specific format first, PT2262 (any code) last
+    protocols::Arc arc;
+    protocols::Pt2262 pt2262;
+    PulseProtocol *order[] = {&risingSun, &emw200, &energenie, &impuls, &arc, &elro, &pt2262};
+    struct Sent {
+        const PulseProtocol *by;
+        Message message;
+    };
+    const Sent sent[] = {
+        {&risingSun, RisingSun::message(1, 2, false)},
+        {&emw200, ChaconEmw200::message('A', 1, false)},
+        {&emw200, ChaconEmw200::message('C', 4, true)},
+        {&energenie, Energenie5::message(7, 2, false)},
+        {&impuls, Impuls::message(0x10, 0x04, true)},
+        {&arc, protocols::Arc::message('D', 7, false)},
+        {&elro, ElroAb400d::message(0x0A, 0x08, true)},
+        {&pt2262, protocols::Pt2262::message(0xABCDE2)},
+    };
+    for (const Sent &s : sent) {
+        const std::vector<Pulse> pulses = withNoise(encode(*s.by, s.message));
+        const PulseProtocol *first = nullptr;
+        for (PulseProtocol *p : order) {
+            p->reset();
+            if (!decodeAll(*p, pulses).empty()) {
+                first = p;
+                break;
+            }
+        }
+        check(first == s.by, s.by->name(), "reported by its own protocol first");
+    }
+}
+
+// --- Hideki ---
+
+// Pulses of an rtl_433 row ("{bits}hex", raw differential Manchester bits, carrier on first)
+std::vector<Pulse> dmcRow(const char *hex, int bits) {
+    std::vector<Pulse> v;
+    push(v, false, 20000);
+    bool level = true;
+    for (int i = 0; i < bits; ++i) {
+        char digit[2] = {hex[i / 4], 0};
+        const bool one = (strtoul(digit, nullptr, 16) >> (3 - i % 4)) & 1u;
+        if (one) {
+            push(v, level, 488);
+            push(v, !level, 488);
+        } else {
+            push(v, level, 976);
+            level = !level;
+        }
+    }
+    if (!level) {
+        push(v, true, 100);
+    }
+    push(v, false, 20000);
+    return v;
+}
+
+Message hideki(uint8_t id, uint8_t channel, float temperature, bool batteryLow) {
+    Message m;
+    m.protocol = ProtocolId::Hideki;
+    m.address = id;
+    m.unit = channel;
+    m.setTemperature(temperature);
+    m.setBatteryLow(batteryLow);
+    return m;
+}
+
+void testHideki() {
+    protocols::Hideki p;
+    Message th = hideki(0x14, 1, 22.3f, false);
+    th.setHumidity(73);
+    loopback(p, {"hideki 22.3 73", th, th});
+    Message cold = hideki(0x03, 5, -4.4f, true);
+    cold.setHumidity(38);
+    loopback(p, {"hideki -4.4", cold, cold});
+    loopback(p, {"hideki thermometer", hideki(0x0E, 3, 8.8f, false), hideki(0x0E, 3, 8.8f, false)});
+
+    // rtl_433_tests captures
+    struct Row {
+        const char *label;
+        const char *hex;
+        int bits;
+        Message expected;
+    };
+    Message rain;
+    rain.protocol = ProtocolId::Hideki;
+    rain.unit = 4;
+    rain.setRain(663.6f);
+    rain.setBatteryLow(false);
+    Message wind = hideki(0x02, 4, 17.5f, false);
+    wind.setWind(0, 0, 315);
+    const Row rows[] = {
+        {"hideki capture 22.3", "06e9a310a3b5e0c5a0bc54c0", 90, th},
+        {"hideki capture -4.4", "069da310addfeb8cc1915a40", 90, [] {
+             Message m = hideki(0x03, 1, -4.4f, false);
+             m.setHumidity(38);
+             return m;
+         }()},
+        {"hideki capture thermometer", "06c4ab20beefe4c905", 72, hideki(0x0E, 3, 8.8f, false)},
+        {"hideki capture rain", "06ff3331bd29fe6668ed80", 81, rain},
+        {"hideki capture wind", "06df6519a513e144f8fffffffe7ebb54", 126, wind},
+    };
+    for (const Row &row : rows) {
+        p.reset();
+        const std::vector<Message> got = decodeAll(p, dmcRow(row.hex, row.bits));
+        check(got.size() == 1 && sameContent(got[0], row.expected), row.label, "decoded");
+    }
+
+    // Cresta example (channel 2, id 0, 28.0 C, 51 %): first packet = rtl_433 row 06fea310afe5e1d401c3b540
+    Message cresta = hideki(0, 2, 28.0f, false);
+    cresta.setHumidity(51);
+    cresta.repeat = 1;
+    std::vector<Pulse> expected = dmcRow("06fea310afe5e1d401c3b540", 90);
+    expected.erase(expected.begin());
+    expected.pop_back();
+    const std::vector<Pulse> sent = encode(p, cresta);
+    bool same = sent.size() >= expected.size();
+    for (size_t i = 0; same && i < expected.size(); ++i) {
+        same = sent[i].level == expected[i].level && sent[i].durationUs == expected[i].durationUs;
+    }
+    check(same, "hideki encode", "same bits as the Cresta example");
+}
+
+// --- La Crosse TX141 ---
+
+// Packets of logical bits with the given timings: sync pulse / gap, short / long pulse, bit period
+std::vector<Pulse> tx141Packets(const uint8_t *bytes, int bits, int packets, uint32_t syncHigh, uint32_t syncLow,
+                                uint32_t shortUs, uint32_t longUs, uint32_t periodUs, uint32_t lastGapUs) {
+    std::vector<Pulse> v;
+    push(v, false, 20000);
+    for (int p = 0; p < packets; ++p) {
+        for (int s = 0; s < 4; ++s) {
+            push(v, true, syncHigh);
+            push(v, false, syncLow);
+        }
+        for (int i = 0; i < bits; ++i) {
+            const bool one = (bytes[i / 8] >> (7 - i % 8)) & 1u;
+            const uint32_t high = one ? longUs : shortUs;
+            push(v, true, high);
+            push(v, false, i == bits - 1 ? lastGapUs : periodUs - high);
+        }
+    }
+    push(v, false, 20000);
+    return v;
+}
+
+void testLaCrosseTx141() {
+    protocols::LaCrosseTx141 p;
+    Message th = sensor(ProtocolId::LaCrosseTx141, 67, 0);
+    th.setTemperature(9.3f);
+    th.setHumidity(73);
+    th.setBatteryLow(false);
+    loopback(p, {"tx141th 9.3", th, th}, 60);
+    Message w = sensor(ProtocolId::LaCrosseTx141, 0, 2);
+    w.address = 0x15641;
+    w.setTemperature(-6.7f);
+    w.setHumidity(81);
+    w.setBatteryLow(true);
+    loopback(p, {"tx141w", w, w}, 60);
+
+    // rtl_433_tests captures, with their measured timings
+    const uint8_t thBytes[] = {0x43, 0x02, 0x51, 0x49, 0xD8};
+    p.reset();
+    std::vector<Message> got = decodeAll(p, tx141Packets(thBytes, 40, 12, 745, 930, 145, 360, 700, 600));
+    check(!got.empty() && sameContent(got[0], th), "tx141th capture", "id 67, 9.3 C, 73 %");
+
+    const uint8_t bv2[] = {0x75, 0x92, 0xBD, 0x1C, 0xC0};
+    Message bv2Expected = sensor(ProtocolId::LaCrosseTx141, 117, 1);
+    bv2Expected.setTemperature(20.1f);
+    bv2Expected.setBatteryLow(false);
+    p.reset();
+    got = decodeAll(p, tx141Packets(bv2, 37, 3, 968, 980, 224, 468, 732, 1228));
+    check(!got.empty() && sameContent(got[0], bv2Expected), "tx141-bv2 capture", "id 117, 20.1 C");
+    p.reset();
+    check(decodeAll(p, tx141Packets(bv2, 37, 1, 968, 980, 224, 468, 732, 1228)).empty(), "tx141-bv2 single",
+          "not reported");
+
+    const uint8_t w1[] = {0x09, 0x56, 0x41, 0x01, 0x23, 0x70, 0x51, 0x48, 0x00};
+    Message w1Expected = sensor(ProtocolId::LaCrosseTx141, 0, 0);
+    w1Expected.address = 0x15641;
+    w1Expected.setTemperature(6.7f);
+    w1Expected.setHumidity(81);
+    w1Expected.setBatteryLow(false);
+    p.reset();
+    got = decodeAll(p, tx141Packets(w1, 65, 4, 736, 728, 244, 488, 732, 530));
+    check(!got.empty() && sameContent(got[0], w1Expected), "tx141w capture", "6.7 C, 81 %");
+
+    const uint8_t w2[] = {0x09, 0x56, 0x41, 0x02, 0x02, 0x90, 0x00, 0xD2, 0x00};
+    p.reset();
+    got = decodeAll(p, tx141Packets(w2, 65, 4, 736, 728, 244, 488, 732, 530));
+    check(!got.empty() && got[0].has(field::kWind) && got[0].windSpeed > 1.13f && got[0].windSpeed < 1.15f &&
+              got[0].windDirection == 0,
+          "tx141w wind capture", "4.1 km/h");
+}
+
+// --- Ambient Weather F007TH ---
+
+// Three repeats as measured on the rtl_433_tests captures: high halves 450 us, low halves 520 us
+std::vector<Pulse> f007thBurst(const uint8_t *bytes) {
+    std::vector<bool> halves;
+    auto bit = [&halves](bool one) {
+        halves.push_back(one);
+        halves.push_back(!one);
+    };
+    for (int r = 0; r < 3; ++r) {
+        for (int i = 0; i < 11; ++i) {
+            bit(true);
+        }
+        bit(false);
+        bit(true);
+        for (int i = 0; i < 48; ++i) {
+            bit((bytes[i / 8] >> (7 - i % 8)) & 1u);
+        }
+        for (int i = 0; i < 4; ++i) {
+            bit(false);
+        }
+    }
+    std::vector<Pulse> v;
+    push(v, false, 20000);
+    for (size_t i = 0; i < halves.size();) {
+        size_t n = 1;
+        while (i + n < halves.size() && halves[i + n] == halves[i]) {
+            ++n;
+        }
+        push(v, halves[i], static_cast<uint32_t>(n * (halves[i] ? 450 : 520)));
+        i += n;
+    }
+    push(v, false, 20000);
+    return v;
+}
+
+Message f007th(uint8_t id, uint8_t channel, float temperature, float humidity, bool batteryLow) {
+    Message m = sensor(ProtocolId::AmbientF007th, id, channel);
+    m.setTemperature(temperature);
+    m.setHumidity(humidity);
+    m.setBatteryLow(batteryLow);
+    return m;
+}
+
+void testAmbientF007th() {
+    protocols::AmbientF007th p;
+    loopback(p, {"f007th 21.5", f007th(0x25, 5, 21.5f, 35, true), f007th(0x25, 5, 21.5f, 35, true)});
+    loopback(p, {"f007th -20.3", f007th(0xA9, 1, -20.3f, 19, false), f007th(0xA9, 1, -20.3f, 19, false)});
+
+    const uint8_t a[] = {0x45, 0x25, 0xC4, 0x36, 0x23, 0xC4};  // 67.8 F
+    std::vector<Message> got = decodeAll(p, f007thBurst(a));
+    check(!got.empty() && sameContent(got[0], f007th(37, 5, 19.9f, 35, true)), "f007th capture", "67.8 F");
+    const uint8_t b[] = {0x45, 0xA9, 0x01, 0x62, 0x13, 0x7A};  // -4.6 F
+    p.reset();
+    got = decodeAll(p, f007thBurst(b));
+    check(!got.empty() && sameContent(got[0], f007th(169, 1, -20.3f, 19, false)), "f007th capture", "-4.6 F");
+    uint8_t bad[6];
+    memcpy(bad, b, sizeof(bad));
+    bad[4] ^= 0x01;
+    p.reset();
+    check(decodeAll(p, f007thBurst(bad)).empty(), "f007th digest", "bad digest rejected");
+}
+
+// --- Livolo, SelectPlus ---
+
+void testLivolo() {
+    using protocols::Livolo;
+    Livolo p;
+    loopback(p, {"livolo button 1", Livolo::message(6400, 1), Livolo::message(6400, 1)}, 40);
+    loopback(p, {"livolo button 10", Livolo::message(19303, 10), Livolo::message(19303, 10)}, 40);
+    Message off = Livolo::message(6400, 1);
+    off.command = Command::Off;
+    off.unit = 0;
+    off.rawCommand = Livolo::kAllOff;
+    loopback(p, {"livolo all off", off, off}, 40);
+    Message mini = Livolo::message(15417, 0);
+    mini.command = Command::Raw;
+    mini.rawCommand = 8;
+    loopback(p, {"livolo mini A", mini, mini}, 40);
+    Message even = Livolo::message(15417, 1);  // Even number of 1 bits: the frame ends high
+    loopback(p, {"livolo even parity", even, even}, 40);
+
+    Message once = Livolo::message(6400, 2);
+    once.repeat = 1;
+    p.reset();
+    check(decodeAll(p, withNoise(encode(p, once))).empty(), "livolo single frame", "not reported");
+    check(p.validate(Livolo::message(6400, 11)) == kInvalidParameters, "livolo validate", "button 11");
+}
+
+void testSelectPlus() {
+    using protocols::SelectPlus;
+    SelectPlus p;
+    loopback(p, {"selectplus 0x1C33", SelectPlus::message(0x1C33), SelectPlus::message(0x1C33)});
+    loopback(p, {"selectplus 0x0001", SelectPlus::message(0x0001), SelectPlus::message(0x0001)});
+
+    // RFLink Plugin_070 capture "B" (black button): sync, then 17 gap / pulse pairs -> 1C33
+    const uint32_t capture[] = {1000, 1000, 225, 1000, 225, 1000, 225, 300, 900, 300, 900, 300, 900, 300, 900, 1000,
+                                225,  1000, 225, 300,  925, 300,  900, 1000, 225, 1000, 225, 275, 900, 300, 900, 300,
+                                900,  300,  900};
+    std::vector<Pulse> v;
+    for (int frame = 0; frame < 3; ++frame) {
+        push(v, false, 5824);
+        for (size_t i = 0; i < sizeof(capture) / sizeof(capture[0]); ++i) {
+            push(v, i % 2 == 0, capture[i]);
+        }
+    }
+    push(v, false, 5824);
+    const std::vector<Message> got = decodeAll(p, v);
+    check(!got.empty() && sameContent(got[0], SelectPlus::message(0x1C33)), "selectplus capture", "1C33");
+    check(p.validate(SelectPlus::message(0x2000)) == kInvalidParameters, "selectplus validate", "14-bit address");
+}
+
 void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
@@ -638,8 +1019,14 @@ void testCrossTalk() {
     protocols::HomeEasyEu homeEasyP;
     protocols::X10 x10P;
     protocols::ByronSx byronP;
-    PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,  &nexusP, &rsP,   &pt2262P,
-                            &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P, &byronP};
+    protocols::Hideki hidekiP;
+    protocols::LaCrosseTx141 tx141P;
+    protocols::AmbientF007th f007thP;
+    protocols::Livolo livoloP;
+    protocols::SelectPlus selectPlusP;
+    PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
+                            &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -654,6 +1041,20 @@ void testCrossTalk() {
         encode(homeEasyP, protocols::HomeEasyEu::message(0x79B2A5C3, 11, true)),
         encode(x10P, protocols::X10::message('C', 3, true)),
         encode(byronP, protocols::ByronSx::message(0x5A, 13)),
+        encode(hidekiP, [] {
+            Message m = hideki(0x14, 1, 22.3f, false);
+            m.setHumidity(73);
+            return m;
+        }()),
+        encode(tx141P, [] {
+            Message m = sensor(ProtocolId::LaCrosseTx141, 67, 0);
+            m.setTemperature(9.3f);
+            m.setHumidity(73);
+            return m;
+        }()),
+        encode(f007thP, f007th(0x25, 5, 21.5f, 35, true)),
+        encode(livoloP, protocols::Livolo::message(6400, 1)),
+        encode(selectPlusP, protocols::SelectPlus::message(0x1C33)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -687,6 +1088,12 @@ void runProtocolTests() {
     testHomeEasyEu();
     testX10();
     testByronSx();
+    testLighting1Family();
+    testHideki();
+    testLaCrosseTx141();
+    testAmbientF007th();
+    testLivolo();
+    testSelectPlus();
     testCrossTalk();
 
     char json[256];

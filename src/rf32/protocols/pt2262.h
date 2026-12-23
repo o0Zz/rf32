@@ -34,6 +34,15 @@ protected:
     virtual bool parse(uint32_t code, uint16_t pulseUs, Message &message) const;
     static void sendCode(PulseSink &sink, uint32_t code, uint32_t pulseUs, uint8_t repeat);
 
+    // The 24 bits as the 12 tri-state inputs of the chip, first sent first: '0' (bits 00),
+    // 'F' (floating, 01), '1' (11). '?' for 10, which no PT2262 sends.
+    static char symbolAt(uint32_t code, uint8_t index);
+    static uint32_t withSymbol(uint32_t code, uint8_t index, char symbol);
+    // Code of 12 symbols, e.g. "0FFF0FFF0FF1"
+    static uint32_t codeOf(const char *symbols);
+    // Position of the only '0' among `count` symbols from `first`, the others 'F'. -1 otherwise.
+    static int selectedSymbol(uint32_t code, uint8_t first, uint8_t count);
+
 private:
     void startRow(bool started);
 

@@ -26,6 +26,16 @@ enum class ProtocolId : uint8_t {
     HomeEasyEu, // 433.92 MHz HomeEasy EU plugs, switches, sensors
     X10,        // 433.92 MHz X10 RF lighting remotes
     ByronSx,    // 433.92 MHz Byron SX doorbells
+    ElroAb400d, // 433.92 MHz ELRO AB400D plugs with DIP switches (Flamingo, Sartano, Brennenstuhl)
+    Impuls,     // 433.92 MHz IMPULS plugs with DIP switches
+    ChaconEmw200, // 433.92 MHz Chacon EMW200 plugs (channel A..C, button 1..4)
+    RisingSun,  // 433.92 MHz Rising Sun RSL366, COCO GDR2, PROmax plugs (system I..IV, unit 1..4)
+    Energenie5, // 433.92 MHz Energenie 5-gang, Etekcity ZAP plugs
+    Hideki,     // 433.92 MHz Hideki weather sensors (Cresta, TFA, Bresser, Auriol)
+    LaCrosseTx141, // 433.92 MHz La Crosse TX141 sensors (TX141TH-Bv2, TX141W, ThermoPro, TFA 30.3221)
+    AmbientF007th, // 433.92 MHz Ambient Weather F007TH thermo-hygrometers (TFA 30.3208)
+    Livolo,     // 433.92 MHz Livolo wall switches
+    SelectPlus, // 433.92 MHz SelectPlus doorbells (Quhwa, 1 by One)
 };
 
 enum class Command : uint8_t {

@@ -6,8 +6,16 @@
 
 #include "rf32/core/settings.h"
 #include "rf32/platform/system.h"
+#include "rf32/protocols/arc.h"
 #include "rf32/protocols/byron_sx.h"
+#include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/elro_ab400d.h"
+#include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/impuls.h"
+#include "rf32/protocols/livolo.h"
+#include "rf32/protocols/rising_sun.h"
+#include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
 
@@ -29,9 +37,17 @@ constexpr ModeBit kModeBits[] = {
     {ProtocolId::FineOffsetWh2, 0, 2},  // FineOffset / Viking
     {ProtocolId::Pt2262, 0, 3},      // Lighting4
     {ProtocolId::ByronSx, 0, 5},     // Byron SX
+    {ProtocolId::SelectPlus, 0, 5},  // Byron SX mode, SelectPlus included
+    {ProtocolId::Hideki, 1, 2},      // Hideki
     {ProtocolId::LaCrosseTx, 1, 3},    // La Crosse
+    {ProtocolId::LaCrosseTx141, 1, 3},  // La Crosse
     {ProtocolId::X10, 2, 0},         // X10
-    {ProtocolId::Arc, 2, 1},         // ARC
+    {ProtocolId::Arc, 2, 1},         // ARC, with the other Lighting1 plugs:
+    {ProtocolId::ElroAb400d, 2, 1},
+    {ProtocolId::Impuls, 2, 1},
+    {ProtocolId::ChaconEmw200, 2, 1},
+    {ProtocolId::RisingSun, 2, 1},
+    {ProtocolId::Energenie5, 2, 1},
     {ProtocolId::ChaconDio, 2, 2},   // AC
     {ProtocolId::HomeEasyEu, 2, 3},  // HomeEasy EU
     {ProtocolId::Oregon, 2, 5},      // Oregon Scientific
@@ -63,6 +79,9 @@ constexpr SensorSubtypes kSensorSubtypes[] = {
     {ProtocolId::Rs8706w, 0x0A, 0x03, 0x08, 0x03, 0x04},
     {ProtocolId::LaCrosseTx, 0x05, 0x01, 0x05, 0x03, 0x04},    // La Crosse TX2/TX3/TX4, LaCrosse TX3
     {ProtocolId::FineOffsetWh2, 0x07, 0x03, 0x0D, 0x03, 0x04},  // Viking 02811, Alecto WS1700
+    {ProtocolId::Hideki, 0x06, 0x03, 0x07, 0x03, 0x04},         // TS15C, TFA TS34C / Cresta, TFA
+    {ProtocolId::LaCrosseTx141, 0x08, 0x01, 0x0E, 0x05, 0x06},  // La Crosse WS2300
+    {ProtocolId::AmbientF007th, 0x0A, 0x03, 0x0B, 0x03, 0x04},  // TFA 30.3133, EW109
 };
 
 const SensorSubtypes *sensorSubtypes(ProtocolId id) {
@@ -266,6 +285,107 @@ size_t encodeSensor(const Message &message, uint8_t *p) {
     return 0;
 }
 
+// Lighting1 plugs with ten DIP switches (ELRO AB400D, IMPULS), RFXtrx User Guide: house = system
+// switches 1..4, unit - 1 = switch 5 (bit 3), A (bit 2), B (bit 1), C (bit 0), D (bit 4), E (bit 5).
+void rfxcomDip(uint8_t system, uint8_t device, uint8_t &house, uint8_t &unit) {
+    house = static_cast<uint8_t>(system >> 1);
+    unit = static_cast<uint8_t>(((system & 1u) << 3 | ((device >> 4) & 1u) << 2 | ((device >> 3) & 1u) << 1 |
+                                 ((device >> 2) & 1u) | ((device >> 1) & 1u) << 4 | (device & 1u) << 5) + 1);
+}
+
+void dipSwitches(uint8_t house, uint8_t unit, uint8_t &system, uint8_t &device) {
+    const uint8_t u = static_cast<uint8_t>(unit - 1);
+    system = static_cast<uint8_t>(house << 1 | ((u >> 3) & 1u));
+    device = static_cast<uint8_t>(((u >> 2) & 1u) << 4 | ((u >> 1) & 1u) << 3 | (u & 1u) << 2 | ((u >> 4) & 1u) << 1 |
+                                  ((u >> 5) & 1u));
+}
+
+size_t encodeLighting1(const Message &message, uint8_t *p) {
+    if ((message.command != Command::On && message.command != Command::Off) || message.address > 31) {
+        return 0;
+    }
+    uint8_t subtype;
+    uint8_t house = static_cast<uint8_t>(message.address);
+    uint8_t unit = message.unit;
+    switch (message.protocol) {
+    case ProtocolId::ElroAb400d:
+    case ProtocolId::Impuls:
+        if (message.unit > 31) {
+            return 0;
+        }
+        subtype = message.protocol == ProtocolId::ElroAb400d ? 0x02 : 0x05;
+        rfxcomDip(static_cast<uint8_t>(message.address), message.unit, house, unit);
+        break;
+    case ProtocolId::ChaconEmw200:
+        subtype = 0x04;
+        break;
+    case ProtocolId::RisingSun:
+        subtype = 0x06;
+        break;
+    case ProtocolId::Energenie5:  // Jumper 5 open: buttons 6..10
+        subtype = 0x09;
+        house = static_cast<uint8_t>(message.address >> 1);
+        unit = static_cast<uint8_t>(message.unit + ((message.address & 1u) ? 5 : 0));
+        break;
+    default:
+        return 0;
+    }
+    if (house > 15 || unit < 1 || unit > 64) {
+        return 0;
+    }
+    p[0] = 0x07;
+    p[1] = Rfxtrx::kLighting1;
+    p[2] = subtype;
+    p[4] = static_cast<uint8_t>('A' + house);
+    p[5] = unit;
+    p[6] = message.command == Command::On ? 0x01 : 0x00;
+    p[7] = signalByte(message, false);
+    return 8;
+}
+
+// Livolo in Lighting5 subtype 0x0A ("Livolo 1-10"): commands of the RFXtrx SDK. The key code
+// behind each command is not documented: buttons 1..10 of the full remote are assumed.
+struct LivoloCommand {
+    uint8_t command;
+    uint8_t button;  // 0: key code instead
+    uint8_t key;
+};
+
+constexpr LivoloCommand kLivoloCommands[] = {
+    {0x00, 0, protocols::Livolo::kAllOff},
+    {0x01, 1, 0}, {0x02, 2, 0}, {0x03, 3, 0}, {0x04, 4, 0}, {0x05, 5, 0}, {0x06, 6, 0}, {0x07, 7, 0},
+    {0x0A, 8, 0}, {0x0B, 9, 0}, {0x0E, 10, 0},
+    {0x0F, 0, 90}, {0x10, 0, 114}, {0x11, 0, 10}, {0x12, 0, 18},  // Scenes 1..4
+};
+
+size_t encodeLivolo(const Message &message, uint8_t *p) {
+    const LivoloCommand *found = nullptr;
+    for (const LivoloCommand &command : kLivoloCommands) {
+        const bool match = message.command == Command::Toggle ? command.button == message.unit && command.button != 0
+                           : message.command == Command::Off  ? command.key == protocols::Livolo::kAllOff
+                           : message.command == Command::Raw  ? command.button == 0 && command.key == message.rawCommand
+                                                              : false;
+        if (match) {
+            found = &command;
+            break;
+        }
+    }
+    if (!found || message.address > 0xFFFF) {
+        return 0;  // Mini remote keys and unknown codes: no RFXCOM command
+    }
+    p[0] = 0x0A;
+    p[1] = Rfxtrx::kLighting5;
+    p[2] = 0x0A;  // Livolo 1-10
+    p[4] = 0;
+    p[5] = static_cast<uint8_t>(message.address >> 8);
+    p[6] = static_cast<uint8_t>(message.address);
+    p[7] = found->button;
+    p[8] = found->command;
+    p[9] = 0;  // Level
+    p[10] = signalByte(message, false);
+    return 11;
+}
+
 }  // namespace
 
 Rfxtrx::Rfxtrx(Hub &hub, SerialPort &port) : hub_(hub), port_(&port), write_(writePort), context_(&port) {}
@@ -424,6 +544,29 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
     case ProtocolId::SomfyRts:
         length = encodeSomfy(message, p);
         break;
+    case ProtocolId::ElroAb400d:
+    case ProtocolId::Impuls:
+    case ProtocolId::ChaconEmw200:
+    case ProtocolId::RisingSun:
+    case ProtocolId::Energenie5:
+        length = encodeLighting1(message, p);
+        break;
+    case ProtocolId::Livolo:
+        length = encodeLivolo(message, p);
+        break;
+    case ProtocolId::SelectPlus:  // The 13-bit address in id1 / id2, as rf32 chose (not documented by RFXCOM)
+        if (message.address > 0x1FFF) {
+            return 0;
+        }
+        p[0] = 0x07;
+        p[1] = kChime;
+        p[2] = 0x02;  // SelectPlus
+        p[4] = static_cast<uint8_t>(message.address >> 8);
+        p[5] = static_cast<uint8_t>(message.address);
+        p[6] = 0x01;  // Sound: none on this bell
+        p[7] = signalByte(message, false);
+        length = 8;
+        break;
     default:
         length = encodeSensor(message, p);
         break;
@@ -474,14 +617,91 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
                 return kNotSupported;
             }
         }
-        if (subtype != 0x01 || p[4] < 'A' || p[4] > 'P' || p[5] < 1 || p[5] > 16 || p[6] > 0x01) {
-            return kNotSupported;  // Only X10 and ARC on / off
+        if (p[4] < 'A' || p[4] > 'P' || p[6] > 0x01) {
+            return kNotSupported;  // The other Lighting1 types: on / off only
         }
-        message.protocol = ProtocolId::Arc;
-        message.address = static_cast<uint32_t>(p[4] - 'A');
-        message.unit = p[5];
-        message.command = p[6] == 0x01 ? Command::On : Command::Off;
-        return kSuccess;
+        const uint8_t house = static_cast<uint8_t>(p[4] - 'A');
+        const uint8_t unit = p[5];
+        const bool on = p[6] == 0x01;
+        switch (subtype) {
+        case 0x01:  // ARC
+        case 0x03:  // Waveman: same codes as ARC
+            if (unit < 1 || unit > 16) {
+                return kNotSupported;
+            }
+            message = protocols::Arc::message(static_cast<char>(p[4]), unit, on);
+            return kSuccess;
+        case 0x02:  // ELRO AB400D
+        case 0x05: {  // IMPULS
+            if (unit < 1 || unit > 64) {
+                return kNotSupported;
+            }
+            uint8_t system;
+            uint8_t device;
+            dipSwitches(house, unit, system, device);
+            message = subtype == 0x02 ? protocols::ElroAb400d::message(system, device, on)
+                                      : protocols::Impuls::message(system, device, on);
+            return kSuccess;
+        }
+        case 0x04:  // Chacon EMW200
+            if (house > 2 || unit < 1 || unit > 4) {
+                return kNotSupported;
+            }
+            message = protocols::ChaconEmw200::message(static_cast<char>(p[4]), unit, on);
+            return kSuccess;
+        case 0x06:  // RisingSun
+        case 0x0A:  // COCO GDR2: same codes
+            if (house > 3 || unit < 1 || unit > 4) {
+                return kNotSupported;
+            }
+            message = protocols::RisingSun::message(house, unit, on);
+            return kSuccess;
+        case 0x09:  // Energenie 5-gang: units 6..10 = jumper 5 open
+            if (unit < 1 || unit > 10) {
+                return kNotSupported;
+            }
+            message = protocols::Energenie5::message(static_cast<uint8_t>(house << 1 | (unit > 5 ? 1 : 0)),
+                                                     static_cast<uint8_t>(unit > 5 ? unit - 5 : unit), on);
+            return kSuccess;
+        default:
+            return kNotSupported;  // Philips SBC, Energenie ENER010, HQ COCO-20: codes unknown
+        }
+    }
+    if (type == kLighting5) {
+        if (size < 11) {
+            return kInvalidData;
+        }
+        if ((subtype != 0x05 && subtype != 0x0A) || p[4] != 0) {
+            return kNotSupported;  // Only Livolo
+        }
+        const uint16_t remote = static_cast<uint16_t>(p[5] << 8 | p[6]);
+        const uint8_t command = p[8];
+        if (subtype == 0x05) {  // Livolo: all off, gang 1..10 toggle
+            if (command > 0x0A) {
+                return kNotSupported;
+            }
+            if (command == 0x00) {
+                message = protocols::Livolo::message(remote, 1);
+                message.command = Command::Off;
+                message.unit = 0;
+            } else {
+                message = protocols::Livolo::message(remote, command);
+            }
+            return kSuccess;
+        }
+        for (const LivoloCommand &entry : kLivoloCommands) {
+            if (entry.command != command) {
+                continue;
+            }
+            message = protocols::Livolo::message(remote, entry.button);
+            if (entry.button == 0) {
+                message.unit = 0;
+                message.command = entry.key == protocols::Livolo::kAllOff ? Command::Off : Command::Raw;
+                message.rawCommand = entry.key;
+            }
+            return kSuccess;
+        }
+        return kNotSupported;  // Dimming
     }
     if (type == kLighting2) {
         if (size < 12) {
@@ -535,8 +755,16 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         if (size < 8) {
             return kInvalidData;
         }
+        if (subtype == 0x02) {  // SelectPlus: the address in id1 / id2, sound ignored
+            const uint16_t address = static_cast<uint16_t>(p[4] << 8 | p[5]);
+            if (address < 1 || address > 0x1FFF) {
+                return kNotSupported;
+            }
+            message = protocols::SelectPlus::message(address);
+            return kSuccess;
+        }
         if (subtype != 0x00 || p[4] != 0 || p[6] > 0x0F) {
-            return kNotSupported;  // Only Byron SX
+            return kNotSupported;  // Only Byron SX and SelectPlus
         }
         message = protocols::ByronSx::message(p[5], p[6]);
         return kSuccess;

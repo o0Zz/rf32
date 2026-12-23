@@ -23,6 +23,16 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::HomeEasyEu: return "homeeasy_eu";
         case ProtocolId::X10:       return "x10";
         case ProtocolId::ByronSx:   return "byron_sx";
+        case ProtocolId::ElroAb400d: return "elro_ab400d";
+        case ProtocolId::Impuls:    return "impuls";
+        case ProtocolId::ChaconEmw200: return "chacon_emw200";
+        case ProtocolId::RisingSun: return "rising_sun";
+        case ProtocolId::Energenie5: return "energenie5";
+        case ProtocolId::Hideki:    return "hideki";
+        case ProtocolId::LaCrosseTx141: return "lacrosse_tx141";
+        case ProtocolId::AmbientF007th: return "ambient_f007th";
+        case ProtocolId::Livolo:    return "livolo";
+        case ProtocolId::SelectPlus: return "select_plus";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }

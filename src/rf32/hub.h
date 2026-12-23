@@ -32,7 +32,7 @@ using MessageCallback = void (*)(const Message &message, void *context);
 // (e.g. an MQTT callback).
 class Hub {
 public:
-    static constexpr size_t kMaxProtocols = 16;
+    static constexpr size_t kMaxProtocols = 32;
     static constexpr size_t kMaxListeners = 8;
     static constexpr uint32_t kDefaultRepeatFilterMs = 600;
     static constexpr size_t kRecentMessages = 8;  // Messages remembered by the repeat filter

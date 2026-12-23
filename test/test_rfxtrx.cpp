@@ -11,6 +11,13 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/elro_ab400d.h"
+#include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/impuls.h"
+#include "rf32/protocols/livolo.h"
+#include "rf32/protocols/rising_sun.h"
+#include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
@@ -122,6 +129,77 @@ void codecTests() {
           "rfxtrx byron decode", "0xFF sound 1");
     check(decoded({0x07, 0x16, 0x01, 0x00, 0x00, 0xFF, 0x01, 0x00}, message) == kNotSupported, "rfxtrx chime",
           "Byron MP001 is not supported");
+
+    // Lighting1 plugs with DIP switches, RFXtrx User Guide examples: N2 = switches 1101 000100 (C on),
+    // N11 = 1101 101000 (switch 5 and B on)
+    check(encoded(protocols::ElroAb400d::message(0x1A, 0x04, true)) ==
+              Bytes({0x07, 0x10, 0x02, 0x00, 'N', 0x02, 0x01, 0x00}),
+          "rfxtrx elro encode", "N2 on");
+    check(decoded({0x07, 0x10, 0x02, 0x00, 'N', 11, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::ElroAb400d::message(0x1B, 0x08, false)),
+          "rfxtrx elro decode", "N11 off");
+    check(decoded({0x07, 0x10, 0x02, 0x00, 'A', 33, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::ElroAb400d::message(0x00, 0x01, true)),
+          "rfxtrx elro decode", "A33 = switch E");
+    for (uint8_t unit = 1; unit <= 64; ++unit) {
+        Message impuls;
+        const bool ok = decoded({0x07, 0x10, 0x05, 0x00, 'K', unit, 0x01, 0x00}, impuls) == kSuccess;
+        check(ok && encoded(impuls) == Bytes({0x07, 0x10, 0x05, 0x00, 'K', unit, 0x01, 0x00}), "rfxtrx impuls",
+              "unit round trip");
+    }
+    check(encoded(protocols::ChaconEmw200::message('C', 4, false)) ==
+              Bytes({0x07, 0x10, 0x04, 0x00, 'C', 0x04, 0x00, 0x00}),
+          "rfxtrx emw200 encode", "C4 off");
+    check(encoded(protocols::RisingSun::message(3, 2, true)) == Bytes({0x07, 0x10, 0x06, 0x00, 'D', 0x02, 0x01, 0x00}),
+          "rfxtrx risingsun encode", "D2 on");
+    check(decoded({0x07, 0x10, 0x0A, 0x00, 'B', 0x03, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::RisingSun::message(1, 3, true)),
+          "rfxtrx gdr2 decode", "same codes as RisingSun");
+    check(decoded({0x07, 0x10, 0x03, 0x00, 'B', 0x03, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::Arc::message('B', 3, true)),
+          "rfxtrx waveman decode", "same codes as ARC");
+    // Energenie 5-gang: jumpers 10001 button 1 = I6 (guide example)
+    check(decoded({0x07, 0x10, 0x09, 0x00, 'I', 0x06, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::Energenie5::message(0x11, 1, true)),
+          "rfxtrx energenie decode", "I6");
+    check(encoded(protocols::Energenie5::message(0x10, 1, true)) == Bytes({0x07, 0x10, 0x09, 0x00, 'I', 0x01, 0x01, 0x00}),
+          "rfxtrx energenie encode", "I1");
+    check(decoded({0x07, 0x10, 0x07, 0x00, 'A', 0x01, 0x01, 0x00}, message) == kNotSupported, "rfxtrx philips",
+          "not supported");
+
+    // Lighting5 Livolo
+    check(encoded(protocols::Livolo::message(0x1234, 8)) ==
+              Bytes({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x08, 0x0A, 0x00, 0x00}),
+          "rfxtrx livolo encode", "button 8");
+    check(decoded({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              message.protocol == ProtocolId::Livolo && message.address == 0x1234 && message.command == Command::Off,
+          "rfxtrx livolo decode", "all off");
+    check(decoded({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x00, 0x10, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Raw && message.rawCommand == 114,
+          "rfxtrx livolo decode", "scene 2");
+    check(decoded({0x0A, 0x14, 0x05, 0x00, 0x00, 0x12, 0x34, 0x00, 0x01, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::Livolo::message(0x1234, 1)),
+          "rfxtrx livolo decode", "gang 1 toggle");
+    check(decoded({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x00, 0x08, 0x00, 0x00}, message) == kNotSupported,
+          "rfxtrx livolo", "dimming is not supported");
+
+    // Chime SelectPlus
+    check(encoded(protocols::SelectPlus::message(0x1C33)) == Bytes({0x07, 0x16, 0x02, 0x00, 0x1C, 0x33, 0x01, 0x00}),
+          "rfxtrx selectplus encode", "0x1C33");
+    check(decoded({0x07, 0x16, 0x02, 0x00, 0x1C, 0x33, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::SelectPlus::message(0x1C33)),
+          "rfxtrx selectplus decode", "0x1C33");
+
+    // Hideki thermo-hygrometer: TFA TS34C / Cresta subtype
+    Message hideki;
+    hideki.protocol = ProtocolId::Hideki;
+    hideki.address = 0x14;
+    hideki.unit = 1;
+    hideki.setTemperature(22.3f);
+    hideki.setHumidity(73);
+    const Bytes hidekiPacket = encoded(hideki);
+    check(hidekiPacket.size() == 11 && hidekiPacket[1] == 0x52 && hidekiPacket[2] == 0x07, "rfxtrx hideki",
+          "0x52 subtype 0x07");
 
     // Lighting2 AC: unit 1..16 = rf32 unit + 1
     check(encoded(protocols::ChaconDio::message(0x3C33C12, 2, true)) ==

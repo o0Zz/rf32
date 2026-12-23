@@ -1,6 +1,6 @@
 #include "rf32/protocols/pt2262.h"
 
-// On air, T = 150..650 us depending on the remote:
+// On air, T = 120..650 us depending on the remote:
 //   bit 0   high T,  low 3T
 //   bit 1   high 3T, low T
 //   gap     high T,  low 31T      between the rows (before the first one on EV1527)
@@ -14,7 +14,7 @@ namespace {
 constexpr uint8_t kBits = 24;
 constexpr uint32_t kMinGap = 3000;  // Longer than any bit
 constexpr uint32_t kMinPart = 80;
-constexpr uint16_t kMinPulse = 150;
+constexpr uint16_t kMinPulse = 120;
 constexpr uint16_t kMaxPulse = 650;
 
 }  // namespace
@@ -106,6 +106,42 @@ Result Pt2262::validate(const Message &message) const {
 void Pt2262::encode(const Message &message, PulseSink &sink) const {
     sendCode(sink, codeFor(message), message.has(field::kPulse) ? message.pulseUs : kDefaultPulseUs,
              repeatCount(message));
+}
+
+char Pt2262::symbolAt(uint32_t code, uint8_t index) {
+    switch ((code >> (22 - 2 * index)) & 3u) {
+    case 0: return '0';
+    case 1: return 'F';
+    case 3: return '1';
+    default: return '?';
+    }
+}
+
+uint32_t Pt2262::withSymbol(uint32_t code, uint8_t index, char symbol) {
+    const uint8_t shift = static_cast<uint8_t>(22 - 2 * index);
+    const uint32_t bits = symbol == '1' ? 3u : symbol == 'F' ? 1u : 0u;
+    return (code & ~(3ul << shift)) | (bits << shift);
+}
+
+uint32_t Pt2262::codeOf(const char *symbols) {
+    uint32_t code = 0;
+    for (uint8_t i = 0; i < 12 && symbols[i]; ++i) {
+        code = withSymbol(code, i, symbols[i]);
+    }
+    return code;
+}
+
+int Pt2262::selectedSymbol(uint32_t code, uint8_t first, uint8_t count) {
+    int found = -1;
+    for (uint8_t i = 0; i < count; ++i) {
+        const char symbol = symbolAt(code, static_cast<uint8_t>(first + i));
+        if (symbol == '0' && found < 0) {
+            found = i;
+        } else if (symbol != 'F') {
+            return -1;
+        }
+    }
+    return found;
 }
 
 void Pt2262::sendCode(PulseSink &sink, uint32_t code, uint32_t pulseUs, uint8_t repeat) {

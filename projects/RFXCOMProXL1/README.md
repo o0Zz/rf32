@@ -37,10 +37,13 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | X10 | Lighting1 X10 | yes | on / off, all on / off, dim / bright |
 | HomeEasy EU | Lighting2 HomeEasy EU | yes | on / off, group on / off |
 | Byron SX | Chime Byron SX | yes | yes |
-| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse, Fine Offset, RS8706W | temperature, humidity, temperature + humidity, rain, wind | yes | - |
+| SelectPlus doorbells | Chime SelectPlus | yes | yes |
+| ELRO AB400D, IMPULS, Chacon EMW200, RisingSun, Energenie 5-gang | Lighting1 | yes | on / off (also COCO GDR2 and Waveman, sent as RisingSun and ARC) |
+| Livolo | Lighting5 Livolo | yes | all off, toggle 1..10, scenes |
+| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse TX and TX141, Fine Offset, Hideki, Ambient F007TH, RS8706W | temperature, humidity, temperature + humidity, rain, wind | yes | - |
 | Seamaid | none | not reported | - |
 
-Each command is answered with ACK after the transmission, or NAK (unsupported command, AC dimming...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes (ARC, AC, HomeEasy EU, X10, Lighting4, Oregon, Rubicson, La Crosse, FineOffset, Byron SX) can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
+Each command is answered with ACK after the transmission, or NAK (unsupported command, AC dimming...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes (ARC and the other Lighting1 plugs, AC, HomeEasy EU, X10, Lighting4, Oregon, Rubicson, La Crosse, FineOffset, Hideki, Byron SX with SelectPlus) can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
 
 ### Settings
 

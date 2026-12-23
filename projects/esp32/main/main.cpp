@@ -37,18 +37,28 @@
 #include "rf32/platform/esp32/pulse_io.h"
 #include "rf32/platform/esp32/serial.h"
 #include "rf32/platform/esp32/spi.h"
+#include "rf32/protocols/ambient_f007th.h"
 #include "rf32/protocols/arc.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
+#include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/elro_ab400d.h"
+#include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/fine_offset_wh2.h"
+#include "rf32/protocols/hideki.h"
 #include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx.h"
+#include "rf32/protocols/lacrosse_tx141.h"
+#include "rf32/protocols/livolo.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
+#include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/sauter.h"
 #include "rf32/protocols/seamaid.h"
+#include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/radio/cc1101_radios.h"
@@ -105,6 +115,16 @@ static protocols::FineOffsetWh2 fineOffset;
 static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
 static protocols::ByronSx byron;
+static protocols::ElroAb400d elro;
+static protocols::Impuls impuls;
+static protocols::ChaconEmw200 emw200;
+static protocols::RisingSun risingSun;
+static protocols::Energenie5 energenie;
+static protocols::Hideki hideki;
+static protocols::LaCrosseTx141 tx141;
+static protocols::AmbientF007th f007th;
+static protocols::Livolo livolo;
+static protocols::SelectPlus selectPlus;
 #endif
 
 static void onMessage(const Message &message, void *context) {
@@ -240,13 +260,24 @@ extern "C" void app_main(void) {
     hub.add(nexus, radio433);
     hub.add(rs8706w, radio433);
     hub.add(oregon, radio433);
-    hub.add(arc, radio433);  // Before pt2262, which decodes the same frames
+    // PT2262 remotes: the most specific formats first, Pt2262 (any code) last
+    hub.add(risingSun, radio433);
+    hub.add(emw200, radio433);
+    hub.add(energenie, radio433);
+    hub.add(impuls, radio433);
+    hub.add(arc, radio433);
+    hub.add(elro, radio433);
     hub.add(pt2262, radio433);
     hub.add(lacrosse, radio433);
     hub.add(fineOffset, radio433);
     hub.add(homeEasy, radio433);
     hub.add(x10, radio433);
     hub.add(byron, radio433);
+    hub.add(selectPlus, radio433);
+    hub.add(hideki, radio433);
+    hub.add(tx141, radio433);
+    hub.add(f007th, radio433);
+    hub.add(livolo, radio433);
 #endif
     hub.setCallback(onMessage);
 #if CONFIG_RF32_RFXTRX_SERVER
