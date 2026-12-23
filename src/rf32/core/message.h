@@ -21,6 +21,12 @@ enum class ProtocolId : uint8_t {
     Pt2262,     // 433.92 MHz PT2262 / EV1527 fixed code remotes, door and motion sensors
     Arc,        // 433.92 MHz plugs with code wheels (older KlikAanKlikUit, Chacon / DI.O)
     Oregon,     // 433.92 MHz Oregon Scientific weather sensors
+    LaCrosse,   // 433.92 MHz La Crosse TX2 / TX3 / TX4 temperature and humidity sensors
+    FineOffset, // 433.92 MHz Fine Offset WH2 temperature / humidity sensors (Alecto, TFA, Telldus)
+    Rubicson,   // 433.92 MHz Rubicson temperature sensors
+    HomeEasyEu, // 433.92 MHz HomeEasy EU plugs, switches, sensors
+    X10,        // 433.92 MHz X10 RF lighting remotes
+    ByronSx,    // 433.92 MHz Byron SX doorbells
 };
 
 enum class Command : uint8_t {

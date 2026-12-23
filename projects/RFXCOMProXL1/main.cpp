@@ -36,13 +36,19 @@
 #include "rf32/platform/pic24/uart.h"
 #include "rf32/platform/system.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/fine_offset.h"
+#include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/lacrosse.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rs8706w.h"
+#include "rf32/protocols/rubicson.h"
 #include "rf32/protocols/seamaid.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "rf32/protocols/x10.h"
 #include "rf32/radio/th71221.h"
 
 // Configuration words: 8 MHz FRC x 4 PLL = 32 MHz (Fcy 16 MHz), no watchdog, JTAG off (its pins
@@ -83,6 +89,12 @@ static protocols::Rs8706w rs8706w;
 static protocols::Oregon oregon;
 static protocols::Arc arc;
 static protocols::Pt2262 pt2262;
+static protocols::Rubicson rubicson;
+static protocols::LaCrosse lacrosse;
+static protocols::FineOffset fineOffset;
+static protocols::HomeEasyEu homeEasy;
+static protocols::X10 x10;
+static protocols::ByronSx byron;
 
 #if defined(RF32_TEXT_CONSOLE)
 static void consoleWrite(const char *text, size_t size) {
@@ -213,11 +225,17 @@ int main() {
     hub.add(somfy, radio433);
     hub.add(dio, radio433);
     hub.add(seamaid, radio433);
+    hub.add(rubicson, radio433);  // Before digoo, which decodes the same rows
     hub.add(digoo, radio433);
     hub.add(rs8706w, radio433);
     hub.add(oregon, radio433);
     hub.add(arc, radio433);  // Before pt2262, which decodes the same frames
     hub.add(pt2262, radio433);
+    hub.add(lacrosse, radio433);
+    hub.add(fineOffset, radio433);
+    hub.add(homeEasy, radio433);
+    hub.add(x10, radio433);
+    hub.add(byron, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

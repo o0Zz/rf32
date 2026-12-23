@@ -47,7 +47,7 @@ void runJsonTests() {
           "json in", "raw implies Raw, unknown key ignored");
 
     check(fromJson("{\"address\":\"0x1\"}", m) == kInvalidData, "json in", "protocol required");
-    check(fromJson("{\"protocol\":\"x10\"}", m) == kInvalidData, "json in", "unknown protocol");
+    check(fromJson("{\"protocol\":\"nexa\"}", m) == kInvalidData, "json in", "unknown protocol");
     check(fromJson("{\"protocol\":\"somfy_rts\",\"command\":\"jump\"}", m) == kInvalidData, "json in",
           "unknown command");
     check(fromJson("{\"protocol\":\"somfy_rts\",\"unit\":300}", m) == kInvalidData, "json in", "unit out of range");

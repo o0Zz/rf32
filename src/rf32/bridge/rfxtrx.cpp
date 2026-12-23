@@ -6,7 +6,10 @@
 
 #include "rf32/core/settings.h"
 #include "rf32/platform/system.h"
+#include "rf32/protocols/byron_sx.h"
+#include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "rf32/protocols/x10.h"
 
 namespace rf32 {
 namespace bridge {
@@ -22,10 +25,16 @@ struct ModeBit {
 };
 
 constexpr ModeBit kModeBits[] = {
-    {ProtocolId::Pt2262, 0, 3},     // Lighting4
-    {ProtocolId::Arc, 2, 1},        // ARC
-    {ProtocolId::ChaconDio, 2, 2},  // AC
-    {ProtocolId::Oregon, 2, 5},     // Oregon Scientific
+    {ProtocolId::Rubicson, 0, 1},    // Rubicson
+    {ProtocolId::FineOffset, 0, 2},  // FineOffset / Viking
+    {ProtocolId::Pt2262, 0, 3},      // Lighting4
+    {ProtocolId::ByronSx, 0, 5},     // Byron SX
+    {ProtocolId::LaCrosse, 1, 3},    // La Crosse
+    {ProtocolId::X10, 2, 0},         // X10
+    {ProtocolId::Arc, 2, 1},         // ARC
+    {ProtocolId::ChaconDio, 2, 2},   // AC
+    {ProtocolId::HomeEasyEu, 2, 3},  // HomeEasy EU
+    {ProtocolId::Oregon, 2, 5},      // Oregon Scientific
 };
 
 const ModeBit *modeBit(ProtocolId id) {
@@ -42,15 +51,19 @@ const ModeBit *modeBit(ProtocolId id) {
 struct SensorSubtypes {
     ProtocolId id;
     uint8_t temperature;  // 0x50
+    uint8_t humidity;     // 0x51
     uint8_t tempHumidity; // 0x52
     uint8_t rain;         // 0x55
     uint8_t wind;         // 0x56
 };
 
 constexpr SensorSubtypes kSensorSubtypes[] = {
-    {ProtocolId::Oregon, 0x02, 0x01, 0x01, 0x02},
-    {ProtocolId::DigooR8h, 0x0B, 0x07, 0x03, 0x04},
-    {ProtocolId::Rs8706w, 0x0A, 0x08, 0x03, 0x04},
+    {ProtocolId::Oregon, 0x02, 0x03, 0x01, 0x01, 0x02},
+    {ProtocolId::DigooR8h, 0x0B, 0x03, 0x07, 0x03, 0x04},
+    {ProtocolId::Rs8706w, 0x0A, 0x03, 0x08, 0x03, 0x04},
+    {ProtocolId::LaCrosse, 0x05, 0x01, 0x05, 0x03, 0x04},    // La Crosse TX2/TX3/TX4, LaCrosse TX3
+    {ProtocolId::FineOffset, 0x07, 0x03, 0x0D, 0x03, 0x04},  // Viking 02811, Alecto WS1700
+    {ProtocolId::Rubicson, 0x09, 0x03, 0x0A, 0x03, 0x04},    // RUBiCSON
 };
 
 const SensorSubtypes *sensorSubtypes(ProtocolId id) {
@@ -233,6 +246,16 @@ size_t encodeSensor(const Message &message, uint8_t *p) {
         p[10] = signalByte(message, true);
         return 11;
     }
+    if (message.has(field::kHumidity) && !temperature) {
+        p[0] = 0x08;
+        p[1] = Rfxtrx::kHumidity;
+        p[2] = subtypes->humidity;
+        const float humidity = message.humidity < 0 ? 0 : message.humidity > 100 ? 100 : message.humidity;
+        p[6] = static_cast<uint8_t>(humidity + 0.5f);
+        p[7] = humidityStatus(humidity);
+        p[8] = signalByte(message, true);
+        return 9;
+    }
     if (temperature) {
         p[0] = 0x08;
         p[1] = Rfxtrx::kTemperature;
@@ -303,6 +326,66 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
         p[7] = signalByte(message, false);
         length = 8;
         break;
+    case ProtocolId::X10: {
+        if (message.address > 15) {
+            return 0;
+        }
+        const bool group = message.has(field::kGroup) && message.group;
+        uint8_t command;
+        if (message.command == Command::Raw) {
+            if (message.rawCommand != protocols::X10::kDim && message.rawCommand != protocols::X10::kBright) {
+                return 0;
+            }
+            command = message.rawCommand == protocols::X10::kDim ? 0x02 : 0x03;
+        } else if (message.command == Command::On || message.command == Command::Off) {
+            command = group ? (message.command == Command::On ? 0x06 : 0x05)
+                            : (message.command == Command::On ? 0x01 : 0x00);
+        } else {
+            return 0;
+        }
+        p[0] = 0x07;
+        p[1] = kLighting1;
+        p[2] = 0x00;  // X10 lighting
+        p[4] = static_cast<uint8_t>('A' + message.address);
+        p[5] = command <= 0x01 ? message.unit : 0;
+        p[6] = command;
+        p[7] = signalByte(message, false);
+        length = 8;
+        break;
+    }
+    case ProtocolId::HomeEasyEu: {
+        if (message.unit > 63 || (message.command != Command::On && message.command != Command::Off)) {
+            return 0;
+        }
+        const bool on = message.command == Command::On;
+        const bool group = message.has(field::kGroup) && message.group;
+        p[0] = 0x0B;
+        p[1] = kLighting2;
+        p[2] = 0x01;  // HomeEasy EU
+        p[4] = static_cast<uint8_t>(message.address >> 24);
+        p[5] = static_cast<uint8_t>(message.address >> 16);
+        p[6] = static_cast<uint8_t>(message.address >> 8);
+        p[7] = static_cast<uint8_t>(message.address);
+        p[8] = message.unit;  // Channel as sent, 0..63
+        p[9] = group ? (on ? 0x04 : 0x03) : (on ? 0x01 : 0x00);
+        p[10] = 0;
+        p[11] = signalByte(message, false);
+        length = 12;
+        break;
+    }
+    case ProtocolId::ByronSx:
+        if (message.address > 0xFF || message.unit > 0x0F) {
+            return 0;
+        }
+        p[0] = 0x07;
+        p[1] = kChime;
+        p[2] = 0x00;  // Byron SX
+        p[4] = 0;
+        p[5] = static_cast<uint8_t>(message.address);
+        p[6] = message.unit;  // Sound
+        p[7] = signalByte(message, false);
+        length = 8;
+        break;
     case ProtocolId::ChaconDio: {
         if (message.unit > 15 || (message.command != Command::On && message.command != Command::Off)) {
             return 0;
@@ -366,8 +449,34 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         if (size < 8) {
             return kInvalidData;
         }
+        if (subtype == 0x00 && p[4] >= 'A' && p[4] <= 'P') {  // X10
+            message.protocol = ProtocolId::X10;
+            message.address = static_cast<uint32_t>(p[4] - 'A');
+            switch (p[6]) {
+            case 0x00:
+            case 0x01:
+                if (p[5] < 1 || p[5] > 16) {
+                    return kNotSupported;
+                }
+                message.unit = p[5];
+                message.command = p[6] == 0x01 ? Command::On : Command::Off;
+                return kSuccess;
+            case 0x02:
+            case 0x03:
+                message.command = Command::Raw;
+                message.rawCommand = p[6] == 0x02 ? protocols::X10::kDim : protocols::X10::kBright;
+                return kSuccess;
+            case 0x05:
+            case 0x06:
+                message.command = p[6] == 0x06 ? Command::On : Command::Off;
+                message.setGroup(true);
+                return kSuccess;
+            default:
+                return kNotSupported;
+            }
+        }
         if (subtype != 0x01 || p[4] < 'A' || p[4] > 'P' || p[5] < 1 || p[5] > 16 || p[6] > 0x01) {
-            return kNotSupported;  // Only ARC on / off
+            return kNotSupported;  // Only X10 and ARC on / off
         }
         message.protocol = ProtocolId::Arc;
         message.address = static_cast<uint32_t>(p[4] - 'A');
@@ -380,6 +489,16 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
             return kInvalidData;
         }
         const uint8_t command = p[9];
+        if (subtype == 0x01) {  // HomeEasy EU
+            if (p[8] > 63 || (command != 0x00 && command != 0x01 && command != 0x03 && command != 0x04)) {
+                return kNotSupported;
+            }
+            message = protocols::HomeEasyEu::message(
+                static_cast<uint32_t>(p[4]) << 24 | static_cast<uint32_t>(p[5]) << 16 |
+                    static_cast<uint32_t>(p[6]) << 8 | p[7],
+                p[8], command == 0x01 || command == 0x04, command >= 0x03);
+            return kSuccess;
+        }
         if (subtype != 0x00 || p[4] > 0x03 || p[8] < 1 || p[8] > 16 ||
             (command != 0x00 && command != 0x01 && command != 0x03 && command != 0x04)) {
             return kNotSupported;  // Only AC on / off / group on / group off, no dimming
@@ -411,6 +530,16 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         if (pulse != 0) {
             message.setPulse(pulse);
         }
+        return kSuccess;
+    }
+    if (type == kChime) {
+        if (size < 8) {
+            return kInvalidData;
+        }
+        if (subtype != 0x00 || p[4] != 0 || p[6] > 0x0F) {
+            return kNotSupported;  // Only Byron SX
+        }
+        message = protocols::ByronSx::message(p[5], p[6]);
         return kSuccess;
     }
     if (type == kRfy) {

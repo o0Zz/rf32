@@ -18,6 +18,12 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::Pt2262:    return "pt2262";
         case ProtocolId::Arc:       return "arc";
         case ProtocolId::Oregon:    return "oregon";
+        case ProtocolId::LaCrosse:  return "lacrosse";
+        case ProtocolId::FineOffset: return "fine_offset";
+        case ProtocolId::Rubicson:  return "rubicson";
+        case ProtocolId::HomeEasyEu: return "homeeasy_eu";
+        case ProtocolId::X10:       return "x10";
+        case ProtocolId::ByronSx:   return "byron_sx";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }

@@ -8,6 +8,9 @@
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/byron_sx.h"
+#include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/x10.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
@@ -86,8 +89,39 @@ void codecTests() {
               message.protocol == ProtocolId::Arc && message.address == 15 && message.unit == 16 &&
               message.command == Command::Off,
           "rfxtrx arc decode", "P16 off");
-    check(decoded({0x07, 0x10, 0x00, 0x00, 0x41, 0x01, 0x01, 0x00}, message) == kNotSupported, "rfxtrx x10",
-          "X10 is not supported");
+    // Lighting1 X10
+    check(decoded({0x07, 0x10, 0x00, 0x00, 0x41, 0x01, 0x01, 0x00}, message) == kSuccess &&
+              message.protocol == ProtocolId::X10 && message.address == 0 && message.unit == 1 &&
+              message.command == Command::On,
+          "rfxtrx x10 decode", "A1 on");
+    check(decoded({0x07, 0x10, 0x00, 0x00, 0x42, 0x00, 0x05, 0x00}, message) == kSuccess &&
+              message.protocol == ProtocolId::X10 && message.address == 1 && message.group &&
+              message.command == Command::Off,
+          "rfxtrx x10 decode", "B all off");
+    check(decoded({0x07, 0x10, 0x00, 0x00, 0x43, 0x00, 0x02, 0x00}, message) == kSuccess &&
+              message.command == Command::Raw && message.rawCommand == protocols::X10::kDim,
+          "rfxtrx x10 decode", "C dim");
+    check(encoded(protocols::X10::message('P', 16, false)) == Bytes({0x07, 0x10, 0x00, 0x00, 0x50, 0x10, 0x00, 0x00}),
+          "rfxtrx x10 encode", "P16 off");
+    check(decoded({0x07, 0x10, 0x00, 0x00, 0x41, 0x01, 0x07, 0x00}, message) == kNotSupported, "rfxtrx x10",
+          "chime command is not supported");
+
+    // Lighting2 HomeEasy EU: 32-bit address, channel as sent
+    check(encoded(protocols::HomeEasyEu::message(0x79B2A5C3, 11, true, true)) ==
+              Bytes({0x0B, 0x11, 0x01, 0x00, 0x79, 0xB2, 0xA5, 0xC3, 0x0B, 0x04, 0x00, 0x00}),
+          "rfxtrx homeeasy encode", "group on");
+    check(decoded({0x0B, 0x11, 0x01, 0x00, 0x79, 0xB2, 0xA5, 0xC3, 0x0B, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::HomeEasyEu::message(0x79B2A5C3, 11, false)),
+          "rfxtrx homeeasy decode", "channel 11 off");
+
+    // Chime Byron SX
+    check(encoded(protocols::ByronSx::message(0x5A, 13)) == Bytes({0x07, 0x16, 0x00, 0x00, 0x00, 0x5A, 0x0D, 0x00}),
+          "rfxtrx byron encode", "0x5A sound 13");
+    check(decoded({0x07, 0x16, 0x00, 0x00, 0x00, 0xFF, 0x01, 0x00}, message) == kSuccess &&
+              sameContent(message, protocols::ByronSx::message(0xFF, 1)),
+          "rfxtrx byron decode", "0xFF sound 1");
+    check(decoded({0x07, 0x16, 0x01, 0x00, 0x00, 0xFF, 0x01, 0x00}, message) == kNotSupported, "rfxtrx chime",
+          "Byron MP001 is not supported");
 
     // Lighting2 AC: unit 1..16 = rf32 unit + 1
     check(encoded(protocols::ChaconDio::message(0x3C33C12, 2, true)) ==
@@ -178,6 +212,22 @@ void codecTests() {
     temperature.setTemperature(18.0f);
     check(encoded(temperature) == Bytes({0x08, 0x50, 0x02, 0x00, 0x12, 0x04, 0x00, 0xB4, 0x09}), "rfxtrx temp",
           "18.0 C");
+
+    Message humidity;
+    humidity.protocol = ProtocolId::LaCrosse;
+    humidity.address = 0x2C;
+    humidity.setHumidity(48);
+    check(encoded(humidity) == Bytes({0x08, 0x51, 0x01, 0x00, 0x2C, 0x00, 0x30, 0x01, 0x09}), "rfxtrx humidity",
+          "La Crosse 48 %");
+
+    Message rubicson;
+    rubicson.protocol = ProtocolId::Rubicson;
+    rubicson.address = 0x5A;
+    rubicson.unit = 2;
+    rubicson.setTemperature(-1.5f);
+    rubicson.setBatteryLow(true);
+    check(encoded(rubicson) == Bytes({0x08, 0x50, 0x09, 0x00, 0x5A, 0x02, 0x80, 0x0F, 0x00}), "rfxtrx temp",
+          "Rubicson -1.5 C, battery low");
 
     Message heater;
     heater.protocol = ProtocolId::Sauter;

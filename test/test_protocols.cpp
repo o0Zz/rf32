@@ -6,13 +6,20 @@
 #include <string>
 
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/seamaid.h"
 #include "rf32/protocols/digoo_r8h.h"
+#include "rf32/protocols/fine_offset.h"
+#include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/lacrosse.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
+#include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
+#include "rf32/protocols/rubicson.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "rf32/protocols/x10.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -397,6 +404,218 @@ void testOregon() {
     check(p.validate(m) == kNotSupported, "oregon validate", "receive only");
 }
 
+Message sensor(ProtocolId protocol, uint8_t id, uint8_t unit) {
+    Message m;
+    m.protocol = protocol;
+    m.address = id;
+    m.unit = unit;
+    return m;
+}
+
+Message lacrosseTemperature(uint8_t id, float temperature) {
+    Message m = sensor(ProtocolId::LaCrosse, id, 0);
+    m.setTemperature(temperature);
+    return m;
+}
+
+Message lacrosseHumidity(uint8_t id, float humidity) {
+    Message m = sensor(ProtocolId::LaCrosse, id, 0);
+    m.setHumidity(humidity);
+    return m;
+}
+
+Message fineOffset(uint8_t id, float temperature, int humidity) {
+    Message m = sensor(ProtocolId::FineOffset, id, 0);
+    m.setTemperature(temperature);
+    if (humidity >= 0) {
+        m.setHumidity(static_cast<float>(humidity));
+    }
+    return m;
+}
+
+Message rubicson(uint8_t id, uint8_t channel, float temperature, bool batteryLow) {
+    Message m = sensor(ProtocolId::Rubicson, id, channel);
+    m.setTemperature(temperature);
+    m.setBatteryLow(batteryLow);
+    return m;
+}
+
+void testLaCrosse() {
+    protocols::LaCrosse p;
+    loopback(p, {"lacrosse 21.5", lacrosseTemperature(0x5A, 21.5f), lacrosseTemperature(0x5A, 21.5f)});
+    loopback(p, {"lacrosse -7.3", lacrosseTemperature(0x01, -7.3f), lacrosseTemperature(0x01, -7.3f)});
+    loopback(p, {"lacrosse humidity", lacrosseHumidity(0x7F, 48), lacrosseHumidity(0x7F, 48)});
+
+    // Row of rtl_433's layout built by hand: id 0x2C, 23.5 C -> value 735 (odd: parity bit 1)
+    const uint64_t row = 0x0A0ull << 32 | (0x2Cull << 1 | 1u) << 24 | 0x735ull << 12 | 0x73ull << 4;
+    uint64_t sum = 0;
+    for (int i = 0; i < 10; ++i) {
+        sum += (row >> (4 * (10 - i))) & 0xF;
+    }
+    std::vector<Pulse> v;
+    push(v, false, 30000);
+    for (int i = 43; i >= 0; --i) {
+        push(v, true, (((row | (sum & 0xF)) >> i) & 1u) ? 550 : 1400);
+        push(v, false, i ? 1000 : 30000);
+    }
+    std::vector<Message> got = decodeAll(p, v);
+    check(got.size() == 1 && got[0].address == 0x2C && got[0].temperature > 23.49f && got[0].temperature < 23.51f,
+          "lacrosse row", "id and temperature (odd parity bit set)");
+    v[2 * (44 - 20) + 1].durationUs = 550 + 1400 - v[2 * (44 - 20) + 1].durationUs;  // Flip one value bit
+    p.reset();
+    check(decodeAll(p, v).empty(), "lacrosse row", "parity error rejected");
+
+    Message both = lacrosseTemperature(1, 20);
+    both.setHumidity(50);
+    check(p.validate(both) == kInvalidParameters, "lacrosse validate", "one value per message");
+    check(p.validate(lacrosseTemperature(1, 50)) == kInvalidParameters, "lacrosse validate", "temperature range");
+}
+
+void testFineOffset() {
+    protocols::FineOffset p;
+    loopback(p, {"fine offset 21.5", fineOffset(0xA7, 21.5f, 48), fineOffset(0xA7, 21.5f, 48)});
+    loopback(p, {"fine offset -12.3", fineOffset(0x01, -12.3f, 91), fineOffset(0x01, -12.3f, 91)});
+    loopback(p, {"fine offset temperature only", fineOffset(0x3C, 4.0f, -1), fineOffset(0x3C, 4.0f, -1)});
+
+    // CRC-8/NRSC-5 (poly 0x31, init 0xFF, MSB first): check value of "123456789" is 0xF7
+    const uint8_t digits[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    check(protocols::crc8(digits, sizeof(digits), 0x31, 0xFF) == 0xF7, "crc8", "poly 0x31, MSB first");
+}
+
+void testRubicson() {
+    protocols::Rubicson p;
+    loopback(p, {"rubicson 21.5", rubicson(0x5A, 1, 21.5f, false), rubicson(0x5A, 1, 21.5f, false)});
+    loopback(p, {"rubicson negative", rubicson(0xC3, 4, -17.8f, true), rubicson(0xC3, 4, -17.8f, true)});
+
+    // Digoo rows have humidity in place of the CRC: not reported as Rubicson
+    protocols::Rubicson other;
+    protocols::DigooR8h digooP;
+    check(decodeAll(other, withNoise(encode(digooP, digoo(0x5A, 1, 21.5f, 48, false)))).empty(), "rubicson",
+          "digoo row rejected by the CRC");
+}
+
+void sendHomeEasyFrame(std::vector<Pulse> &v, uint32_t address, uint16_t word) {
+    const uint64_t frame = 0x63Cull << 46 | static_cast<uint64_t>(address) << 14 | word;
+    for (int i = 56; i >= 0; --i) {
+        push(v, true, 275);
+        push(v, false, ((frame >> i) & 1u) ? 1375 : 275);
+    }
+    push(v, true, 275);
+    push(v, false, 7150);
+}
+
+void testHomeEasyEu() {
+    using protocols::HomeEasyEu;
+    HomeEasyEu p;
+    loopback(p, {"homeeasy on", HomeEasyEu::message(0x79B2A5C3, 11, true), HomeEasyEu::message(0x79B2A5C3, 11, true)});
+    loopback(p, {"homeeasy off", HomeEasyEu::message(0x00000001, 0, false), HomeEasyEu::message(0x00000001, 0, false)});
+    loopback(p, {"homeeasy group on", HomeEasyEu::message(0xBC7723E3, 7, true, true),
+                 HomeEasyEu::message(0xBC7723E3, 7, true, true)});
+    loopback(p, {"homeeasy group off", HomeEasyEu::message(0xFFFFFFFF, 63, false, true),
+                 HomeEasyEu::message(0xFFFFFFFF, 63, false, true)});
+
+    // Command words of the RFLink Plugin_015 examples (two frames each: no checksum)
+    struct Example {
+        const char *label;
+        uint32_t address;
+        uint16_t word;
+        Message expected;
+    } examples[] = {
+        {"HE842 off", 0x7A7322C7, 0x23CB, HomeEasyEu::message(0x7A7322C7, 0x0B, false)},
+        {"HE842 on", 0x7A7322C7, 0x25CB, HomeEasyEu::message(0x7A7322C7, 0x0B, true)},
+        {"HE844 all on", 0x78F664C7, 0x22C7, HomeEasyEu::message(0x78F664C7, 0x07, true, true)},
+        {"HE844 all off", 0x78F664C7, 0x21C7, HomeEasyEu::message(0x78F664C7, 0x07, false, true)},
+        {"HE301 group on", 0xBC7723E3, 0x32C7, HomeEasyEu::message(0xBC7723E3, 0x07, true, true)},
+        {"HE301 group off", 0xBC7723E3, 0x31C7, HomeEasyEu::message(0xBC7723E3, 0x07, false, true)},
+    };
+    for (const Example &e : examples) {
+        std::vector<Pulse> v;
+        push(v, false, 20000);
+        sendHomeEasyFrame(v, e.address, e.word);
+        sendHomeEasyFrame(v, e.address, e.word);
+        p.reset();
+        const std::vector<Message> got = decodeAll(p, v);
+        check(got.size() == 1 && sameContent(got[0], e.expected), "homeeasy rflink", e.label);
+    }
+
+    std::vector<Pulse> once;
+    push(once, false, 20000);
+    sendHomeEasyFrame(once, 0x7A7322C7, 0x23CB);
+    p.reset();
+    check(decodeAll(p, once).empty(), "homeeasy single frame", "not reported");
+    check(p.validate(HomeEasyEu::message(1, 64, true)) == kInvalidParameters, "homeeasy validate", "channel");
+}
+
+void testX10() {
+    using protocols::X10;
+    X10 p;
+    for (char house : {'A', 'C', 'M', 'P'}) {
+        for (uint8_t unit : {1, 2, 5, 9, 16}) {
+            for (bool on : {true, false}) {
+                const Message m = X10::message(house, unit, on);
+                loopback(p, {"x10", m, m});
+            }
+        }
+    }
+    Message all = X10::message('B', 0, true);
+    all.setGroup(true);
+    loopback(p, {"x10 all lights on", all, all});
+    all.command = Command::Off;
+    loopback(p, {"x10 all units off", all, all});
+    Message dim = X10::message('D', 0, true);
+    dim.command = Command::Raw;
+    dim.rawCommand = X10::kDim;
+    loopback(p, {"x10 dim", dim, dim});
+
+    // A1 on is 0x609F00FF, A1 off 0x609F20DF (house A = 0110, unit 1 = all unit bits 0)
+    std::vector<Pulse> v;
+    push(v, false, 40000);
+    push(v, true, 9000);
+    push(v, false, 4500);
+    for (int i = 31; i >= 0; --i) {
+        push(v, true, 562);
+        push(v, false, ((0x609F20DFu >> i) & 1u) ? 1687 : 562);
+    }
+    push(v, true, 562);
+    push(v, false, 40000);
+    const std::vector<Message> got = decodeAll(p, v);
+    check(got.size() == 1 && got[0].address == 0 && got[0].unit == 1 && got[0].command == Command::Off, "x10 code",
+          "A1 off");
+    v[4 + 2 * 20].durationUs = 1687;  // Bit 3 of byte 3 set: no longer the complement of byte 4
+    p.reset();
+    check(decodeAll(p, v).empty(), "x10 code", "bad complement rejected");
+    check(p.validate(X10::message('A', 17, true)) == kInvalidParameters, "x10 validate", "unit");
+}
+
+void testByronSx() {
+    using protocols::ByronSx;
+    ByronSx p;
+    loopback(p, {"byron 0xFF 1", ByronSx::message(0xFF, 1), ByronSx::message(0xFF, 1)});
+    loopback(p, {"byron 0x01 1", ByronSx::message(0x01, 1), ByronSx::message(0x01, 1)});
+    loopback(p, {"byron 0x5A 13", ByronSx::message(0x5A, 13), ByronSx::message(0x5A, 13)});
+
+    // Capture of the RFLink Plugin_072 comments: 250 / 550 us, 111111110001 -> 0xFF, sound 1
+    std::vector<Pulse> v;
+    for (int frame = 0; frame < 3; ++frame) {
+        push(v, false, 2825);
+        push(v, true, 250);
+        for (int i = 11; i >= 0; --i) {
+            const bool one = (0xFF1 >> i) & 1u;
+            push(v, false, one ? 550 : 250);
+            push(v, true, one ? 250 : 550);
+        }
+    }
+    push(v, false, 2825);
+    const std::vector<Message> got = decodeAll(p, v);
+    check(!got.empty() && sameContent(got[0], ByronSx::message(0xFF, 1)), "byron capture", "0xFF sound 1");
+
+    Message once = ByronSx::message(0x12, 3);
+    once.repeat = 1;
+    p.reset();
+    check(decodeAll(p, withNoise(encode(p, once))).empty(), "byron single frame", "not reported");
+    check(p.validate(ByronSx::message(0, 0)) == kInvalidParameters, "byron validate", "zero frame");
+}
+
 // A frame of one protocol must not decode as another.
 void testCrossTalk() {
     protocols::ChaconDio dioP;
@@ -406,7 +625,14 @@ void testCrossTalk() {
     protocols::Rs8706w rsP;
     protocols::Pt2262 pt2262P;
     protocols::Oregon oregonP;
-    PulseProtocol *all[] = {&dioP, &somfyP, &seamaidP, &digooP, &rsP, &pt2262P, &oregonP};
+    protocols::LaCrosse lacrosseP;
+    protocols::FineOffset fineOffsetP;
+    protocols::Rubicson rubicsonP;
+    protocols::HomeEasyEu homeEasyP;
+    protocols::X10 x10P;
+    protocols::ByronSx byronP;
+    PulseProtocol *all[] = {&dioP,        &somfyP,      &seamaidP,  &digooP,     &rsP,  &pt2262P, &oregonP,
+                            &lacrosseP,   &fineOffsetP, &rubicsonP, &homeEasyP,  &x10P, &byronP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -416,12 +642,21 @@ void testCrossTalk() {
         encode(rsP, rs(0x42, 12.3f, 7)),
         encode(pt2262P, protocols::Pt2262::message(0xABCDE2)),
         oregon(2, "1D20485C480882835"),
+        encode(lacrosseP, lacrosseTemperature(0x5A, 21.5f)),
+        encode(fineOffsetP, fineOffset(0xA7, 21.5f, 48)),
+        encode(rubicsonP, rubicson(0x5A, 1, 21.5f, false)),
+        encode(homeEasyP, protocols::HomeEasyEu::message(0x79B2A5C3, 11, true)),
+        encode(x10P, protocols::X10::message('C', 3, true)),
+        encode(byronP, protocols::ByronSx::message(0x5A, 13)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
         for (size_t j = 0; j < kCount; ++j) {
             all[j]->reset();
             const size_t count = decodeAll(*all[j], pulses).size();
+            if (all[j] == &digooP && all[i] == &rubicsonP) {
+                continue;  // Same row format: the hub gives Rubicson rows to Rubicson first
+            }
             if (i == j) {
                 check(count > 0, all[j]->name(), "own frame decoded");
             } else {
@@ -444,6 +679,12 @@ void runProtocolTests() {
     testPt2262();
     testArc();
     testOregon();
+    testLaCrosse();
+    testFineOffset();
+    testRubicson();
+    testHomeEasyEu();
+    testX10();
+    testByronSx();
     testCrossTalk();
 
     char json[256];

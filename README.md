@@ -15,6 +15,12 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 | `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
 | `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
 | `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
+| `LaCrosse` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
+| `FineOffset` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
+| `Rubicson` | 433.92 MHz OOK | Rubicson, InFactory, TFA 30.3197 temperature sensors | yes | (tests) | Written from rtl_433 `rubicson.c`, not tested on hardware yet |
+| `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
+| `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
+| `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
 
 The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
 
@@ -29,7 +35,8 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
           |                                                      |
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
    SomfyRts ChaconDio Seamaid DigooR8h Rs8706w            Sauter
-   Pt2262 Arc Oregon
+   Pt2262 Arc Oregon LaCrosse FineOffset Rubicson
+   HomeEasyEu X10 ByronSx
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio
@@ -272,10 +279,15 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | rf32 | RFXtrx packet |
 |---|---|
 | Arc | 0x10 Lighting1 ARC |
+| X10 | 0x10 Lighting1 X10: on, off, dim, bright, all off, all on |
 | ChaconDio | 0x11 Lighting2 AC, unit 1..16 = rf32 unit + 1 |
+| HomeEasyEu | 0x11 Lighting2 HomeEasy EU, 32-bit address, unit = channel as sent (0..63) |
 | Pt2262 | 0x13 Lighting4 |
+| ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, DigooR8h, Rs8706w | 0x50 temperature, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+| Oregon, DigooR8h, Rs8706w, LaCrosse, FineOffset, Rubicson | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+
+The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 
 Sauter and Seamaid have no RFXtrx equivalent and are not reported. The packet layouts come from the public behaviour of the hosts (pyRFXtrx, the library of the Home Assistant integration); no RFXCOM code or header is used.
 
@@ -329,6 +341,19 @@ How it works:
 - `Pt2262` reports any 24-bit fixed code: `address` is the first 20 bits, `raw` the last 4, `pulse_us` the pulse length of that remote. To copy a remote, press it, then send the same JSON back, or `Pt2262::message(0xABCDE2, pulseUs)`. Some receivers only accept a pulse length close to the one of their remote.
 - `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
 - ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
+
+## Weather sensors (La Crosse, Fine Offset, Rubicson)
+
+- Receive only in practice (encoders exist for the tests). `address` is the id of the sensor: it changes when the battery is replaced.
+- La Crosse sends temperature and humidity in two messages, each with one value.
+- Fine Offset sensors without humidity send 0xFF: the message has the temperature only.
+- Rubicson rows have the Nexus format of the Digoo R8H, with a CRC in place of the humidity: `DigooR8h` decodes them too. Add `Rubicson` to the hub before `DigooR8h`.
+
+## HomeEasy EU, X10, Byron SX
+
+- `HomeEasyEu::message(address, channel, on, group)`: put the receiver in learning mode, then send "on". Command words are those of RFLink, which it says both the HE3xx and HE8xx receivers accept.
+- `X10::message('A', 1, on)`. All lights on / all units off: `group`. Dim / bright: `Command::Raw` with `X10::kDim` / `X10::kBright`.
+- `ByronSx::message(address, sound)`: rings the doorbell with that sound.
 
 ## Oregon Scientific
 
@@ -388,7 +413,8 @@ cmake -S test -B build-test && cmake --build build-test && ctest --test-dir buil
 They cover:
 - Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; PT2262 pulse lengths from 250 to 500 us; validation errors.
-- Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation.
+- Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation, the HomeEasy EU command words of RFLink's examples, a Byron SX capture.
+- La Crosse, Fine Offset, Rubicson, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
