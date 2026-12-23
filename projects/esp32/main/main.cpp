@@ -194,6 +194,10 @@ static void onPulse(const radio::PulseRadio &radio, const Pulse &pulse, void *co
 }
 
 static void runCommand(char *line) {
+    if (line[0] == '#') {
+        printf("%s\n", line);  // Comment: labels a capture in the dump output
+        return;
+    }
     if (line[0] == '{') {
         Message message;
         Result ret = fromJson(line, message);
