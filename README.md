@@ -227,7 +227,7 @@ idf.py build flash monitor
 ```
 The first flash after an update of `partitions.csv` must be a full `idf.py flash`: the partition table moves the `rf32` settings, they start empty.
 
-Web page (port 80), one tab each:
+Web page "rf32 Gateway" (port 80), one tab each:
 - **Status**: cards for the gateway (version, uptime, last restart cause), network, MQTT, radios (state, messages received, raw dump) and system (chip, flash, firmware slot, memory). Refreshed every 5 s.
 - **WiFi**, **MQTT**, **RFXCOM** (TCP port of the RFXCOM emulation): settings, saved in the `rf32` partition, applied by a restart.
 - **Protocols**: the protocols to support. Only the enabled ones are registered in the hub (received, sent, reported to MQTT and the RFXCOM link), like the receiver modes of an RFXCOM; a radio starts only when one of its protocols is enabled. Protocols that command a device (remotes, plugs, Somfy, Sauter heaters, doorbells; not the sensors) have a **Test** form: address, unit, heater mode and setpoint, raw code, and one button per command, all built from the protocol's `capabilities()`. The **Somfy RTS remotes** card lists the virtual remotes (name, address, next rolling code) with up / my / down / prog buttons, and adds or removes remotes.

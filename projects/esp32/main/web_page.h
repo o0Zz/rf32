@@ -4,7 +4,7 @@
 // Settings tabs come from the setting groups of web.cpp.
 static const char kWebPage[] = R"html(<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>rf32</title>
+<title>rf32 Gateway</title>
 <style>
 :root{--bg:#f2f4f7;--card:#fff;--text:#1d2433;--muted:#6b7385;--line:#e3e6ec;--accent:#2563eb;--danger:#dc2626;--ok:#16a34a}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c24;--text:#e6e9ef;--muted:#8d95a6;--line:#2a303c;--accent:#4f8cff}}
@@ -45,7 +45,7 @@ pre{background:#0b0e13;color:#d5dae3;height:58vh;overflow:auto;padding:10px;marg
 progress{width:100%;height:10px;margin-top:12px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px}
 </style></head><body>
-<header><div class=top><span class=logo>rf32</span><span id=sub></span></div><nav id=nav></nav></header>
+<header><div class=top><span class=logo>rf32 Gateway</span><span id=sub></span></div><nav id=nav></nav></header>
 <main id=main>
 <section id=Status><div class=grid id=cards></div></section>
 <section id=Protocols>
