@@ -36,7 +36,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::Seamaid; }
     Capabilities capabilities() const override {
-        return {0, 0xFFFF, 0, 0, commandBit(Command::On) | commandBit(Command::Off) | commandBit(Command::Raw), 0};
+        return {0, 0xFFFF, 0, 0, commandBit(Command::On) | commandBit(Command::Off) | commandBit(Command::Raw)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     bool decode(const Pulse &pulse, Message &message) override;

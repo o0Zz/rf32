@@ -22,7 +22,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::Arc; }
     Capabilities capabilities() const override {
-        return {0, 15, 1, 16, commandBit(Command::On) | commandBit(Command::Off), 0};
+        return {0, 15, 1, 16, commandBit(Command::On) | commandBit(Command::Off)};
     }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;

@@ -422,18 +422,6 @@ static void protocolJson(const protocols::Protocol &protocol, char *json, size_t
             separator = ",";
         }
     }
-    static const struct {
-        uint32_t bit;
-        const char *name;  // JSON key of the value (message_json.cpp)
-    } kValues[] = {{field::kTemperature, "temperature"}, {field::kHumidity, "humidity"}, {field::kSetpoint, "setpoint"}};
-    append(json, size, "],\"values\":[");
-    separator = "";
-    for (const auto &value : kValues) {
-        if (caps.values & value.bit) {
-            append(json, size, "%s\"%s\"", separator, value.name);
-            separator = ",";
-        }
-    }
     append(json, size, "]}");
 }
 

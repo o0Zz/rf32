@@ -33,7 +33,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::Sauter; }
     Capabilities capabilities() const override {
-        return {0, 0xFFFFFF, 0, 0, commandBit(Command::SetHeater), field::kSetpoint};
+        return {0, 0xFFFFFF, 0, 0, commandBit(Command::SetHeater)};
     }
     uint32_t frequencyHz() const override { return 868252259; }  // 868.25 MHz, exact value of the original remote
     PacketFormat format() const override;

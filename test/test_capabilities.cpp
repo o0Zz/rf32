@@ -1,5 +1,5 @@
 // Capabilities: every command a protocol lists passes its own validation at the range limits,
-// and an address past the range fails.
+// and an address past the range fails. Sensors list no command.
 
 #include "RF32.h"
 #include "test_common.h"
@@ -12,7 +12,6 @@ namespace test {
 namespace {
 
 Message sample(const Protocol &protocol, uint32_t address, uint8_t unit, Command command) {
-    const Capabilities caps = protocol.capabilities();
     Message message;
     message.protocol = protocol.id();
     message.address = address;
@@ -20,15 +19,7 @@ Message sample(const Protocol &protocol, uint32_t address, uint8_t unit, Command
     message.command = command;
     message.rawCommand = 1;
     message.heaterMode = HeaterMode::Comfort;
-    if (caps.values & field::kTemperature) {
-        message.setTemperature(20.5f);
-    }
-    if (caps.values & field::kHumidity) {
-        message.setHumidity(50.0f);
-    }
-    if (caps.values & field::kSetpoint) {
-        message.setSetpoint(20.0f);
-    }
+    message.setSetpoint(20.0f);
     return message;
 }
 
@@ -70,12 +61,8 @@ void runCapabilityTests() {
     checkProtocol(SomfyRts());
     checkProtocol(ChaconDio());
     checkProtocol(Seamaid());
-    checkProtocol(Nexus());
-    checkProtocol(Rs8706w());
     checkProtocol(Pt2262());
     checkProtocol(Arc());
-    checkProtocol(LaCrosseTx());
-    checkProtocol(FineOffsetWh2());
     checkProtocol(HomeEasyEu());
     checkProtocol(X10());
     checkProtocol(ByronSx());
@@ -84,12 +71,16 @@ void runCapabilityTests() {
     checkProtocol(ChaconEmw200());
     checkProtocol(RisingSun());
     checkProtocol(Energenie5());
-    checkProtocol(Hideki());
-    checkProtocol(LaCrosseTx141());
-    checkProtocol(AmbientF007th());
     checkProtocol(Livolo());
     checkProtocol(SelectPlus());
-    check(Oregon().capabilities().commands == 0, "oregon", "receive only");
+    const Oregon oregon;
+    const Nexus nexus;
+    const Hideki hideki;
+    const LaCrosseTx141 tx141;
+    const Protocol *const sensors[] = {&oregon, &nexus, &hideki, &tx141};
+    for (const Protocol *sensor : sensors) {
+        check(sensor->capabilities().commands == 0, sensor->name(), "sensor: no command");
+    }
 }
 
 }  // namespace test

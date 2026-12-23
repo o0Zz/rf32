@@ -24,7 +24,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::ElroAb400d; }
     Capabilities capabilities() const override {
-        return {0, 31, 0, 31, commandBit(Command::On) | commandBit(Command::Off), 0};
+        return {0, 31, 0, 31, commandBit(Command::On) | commandBit(Command::Off)};
     }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;

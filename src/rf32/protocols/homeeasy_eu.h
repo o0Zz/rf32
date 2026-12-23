@@ -20,7 +20,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::HomeEasyEu; }
     Capabilities capabilities() const override {
-        return {0, 0xFFFFFFFF, 0, 63, commandBit(Command::On) | commandBit(Command::Off), 0};
+        return {0, 0xFFFFFFFF, 0, 63, commandBit(Command::On) | commandBit(Command::Off)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }

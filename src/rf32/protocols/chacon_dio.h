@@ -22,7 +22,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::ChaconDio; }
     Capabilities capabilities() const override {
-        return {0, 0x3FFFFFF, 0, 15, commandBit(Command::On) | commandBit(Command::Off), 0};
+        return {0, 0x3FFFFFF, 0, 15, commandBit(Command::On) | commandBit(Command::Off)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     bool decode(const Pulse &pulse, Message &message) override;

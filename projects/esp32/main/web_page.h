@@ -99,12 +99,12 @@ function testForm(p){
   const card=$('test'),f=el('form',{onsubmit:e=>e.preventDefault()}),get={};
   const [address,a]=input(`Address, hex (${hex(p.minAddress)} to ${hex(p.maxAddress)})`,{type:'text',value:hex(p.minAddress)});f.append(a);
   if(p.maxUnit){const [u,d]=input(`Unit (${p.minUnit} to ${p.maxUnit})`,{type:'number',min:p.minUnit,max:p.maxUnit,value:p.minUnit});get.unit=()=>+u.value;f.append(d)}
-  for(const v of p.values){const [i,d]=input(v,{type:'number',step:'0.1',value:v=='humidity'?50:20});get[v]=()=>+i.value;f.append(d)}
   if(p.commands.includes('set_heater')){const m=el('select',{},...['off','comfort','eco','boost'].map(x=>el('option',{textContent:x})));
-    get.mode=()=>m.value;f.append(el('div',{},el('label',{textContent:'Mode'}),m))}
+    const [t,d]=input('Setpoint (C)',{type:'number',step:'0.5',value:20});
+    get.mode=()=>m.value;get.setpoint=()=>+t.value;f.append(el('div',{},el('label',{textContent:'Mode'}),m),d)}
   if(p.commands.includes('raw')){const [r,d]=input('Raw code (protocol specific)',{type:'number',min:0,max:255,value:1});get.raw=()=>+r.value;f.append(d)}
   const buttons=el('div',{style:'grid-column:1/-1'});
-  for(const c of p.commands)buttons.append(el('button',{className:'btn',textContent:c=='none'||c=='set_heater'?'Send':c,onclick:()=>{
+  for(const c of p.commands)buttons.append(el('button',{className:'btn',textContent:c=='set_heater'?'Send':c,onclick:()=>{
     const m={protocol:p.name,address:'0x'+address.value,command:c};
     for(const k in get)if(k!='raw'||c=='raw')m[k]=get[k]();
     send(JSON.stringify(m))}}));

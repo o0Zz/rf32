@@ -23,7 +23,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::X10; }
     Capabilities capabilities() const override {
-        return {0, 15, 1, 16, commandBit(Command::On) | commandBit(Command::Off) | commandBit(Command::Raw), 0};
+        return {0, 15, 1, 16, commandBit(Command::On) | commandBit(Command::Off) | commandBit(Command::Raw)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 5; }

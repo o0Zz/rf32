@@ -19,7 +19,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::ByronSx; }
     Capabilities capabilities() const override {
-        return {1, 0xFF, 0, 15, commandBit(Command::On), 0};  // Address 0 with unit 0 is not sent
+        return {1, 0xFF, 0, 15, commandBit(Command::On)};  // Address 0 with unit 0 is not sent
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 20; }

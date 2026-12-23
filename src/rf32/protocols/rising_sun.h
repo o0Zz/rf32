@@ -20,7 +20,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::RisingSun; }
     Capabilities capabilities() const override {
-        return {0, 3, 1, 4, commandBit(Command::On) | commandBit(Command::Off), 0};
+        return {0, 3, 1, 4, commandBit(Command::On) | commandBit(Command::Off)};
     }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;

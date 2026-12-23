@@ -24,9 +24,6 @@ namespace protocols {
 class Hideki : public PulseProtocol {
 public:
     ProtocolId id() const override { return ProtocolId::Hideki; }
-    Capabilities capabilities() const override {
-        return {0, 0x1F, 1, 5, commandBit(Command::None), field::kTemperature | field::kHumidity};
-    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 3; }
     bool decode(const Pulse &pulse, Message &message) override;

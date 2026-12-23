@@ -19,7 +19,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::SelectPlus; }
     Capabilities capabilities() const override {
-        return {1, 0x1FFF, 0, 0, commandBit(Command::On), 0};
+        return {1, 0x1FFF, 0, 0, commandBit(Command::On)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 17; }

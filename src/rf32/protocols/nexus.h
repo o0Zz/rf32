@@ -24,9 +24,6 @@ public:
 
     Nexus();
     ProtocolId id() const override { return ProtocolId::Nexus; }
-    Capabilities capabilities() const override {
-        return {0, 0xFF, 1, 4, commandBit(Command::None), field::kTemperature | field::kHumidity};
-    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;  // Sensor emulation, for tests

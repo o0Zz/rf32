@@ -26,7 +26,7 @@ public:
 
     ProtocolId id() const override { return ProtocolId::Livolo; }
     Capabilities capabilities() const override {
-        return {0, 0xFFFF, 1, 10, commandBit(Command::Toggle) | commandBit(Command::Off) | commandBit(Command::Raw), 0};
+        return {0, 0xFFFF, 1, 10, commandBit(Command::Toggle) | commandBit(Command::Off) | commandBit(Command::Raw)};
     }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 150; }
