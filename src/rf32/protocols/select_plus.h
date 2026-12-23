@@ -18,6 +18,9 @@ public:
     static Message message(uint16_t address);
 
     ProtocolId id() const override { return ProtocolId::SelectPlus; }
+    Capabilities capabilities() const override {
+        return {1, 0x1FFF, 0, 0, commandBit(Command::On), 0};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 17; }
     bool decode(const Pulse &pulse, Message &message) override;

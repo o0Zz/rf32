@@ -222,14 +222,15 @@ A full project is in `projects/esp32`: every protocol, a web page, MQTT, JSON ou
 ```
 cd projects/esp32
 idf.py set-target esp32c6
-idf.py menuconfig   # "rf32 example": RFXtrx link, Sauter remote id (radios and pins: web page)
+idf.py menuconfig   # "rf32 example": pins, RFXtrx link, Sauter remote id
 idf.py build flash monitor
 ```
 The first flash after an update of `partitions.csv` must be a full `idf.py flash`: the partition table moves the `rf32` settings, they start empty.
 
 Web page (port 80), one tab each:
 - **Status**: cards for the gateway (version, uptime, last restart cause), network, MQTT, radios (state, messages received, raw dump) and system (chip, flash, firmware slot, memory). Refreshed every 5 s.
-- **WiFi**, **MQTT**, **RFXCOM** (TCP port of the RFXCOM emulation), **Hardware** (which CC1101 are fitted, SPI and radio GPIOs, status LED GPIO): settings, saved in the `rf32` partition, applied by a restart.
+- **WiFi**, **MQTT**, **RFXCOM** (TCP port of the RFXCOM emulation): settings, saved in the `rf32` partition, applied by a restart.
+- **Protocols**: the protocols to support. Only the enabled ones are registered in the hub (received, sent, reported to MQTT and the RFXCOM link), like the receiver modes of an RFXCOM; a radio starts only when one of its protocols is enabled. A **Test** form per protocol sends a message: address, unit, values (temperature, setpoint...) and one button per command, all built from the protocol's `capabilities()`. The **Somfy RTS remotes** card lists the virtual remotes (name, address, next rolling code) with up / my / down / prog buttons, and adds or removes remotes.
 - **Console**: the last 32 KB of logs, a command line (same commands as the USB console) and raw dump buttons.
 - **System**: firmware update with progress (`build/rf32-esp32.bin`, two app slots in `partitions.csv`), restart, reset of the web settings (Somfy rolling codes are kept).
 
@@ -441,7 +442,7 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 ## Adding a protocol
 
 1. Add an id to `ProtocolId` (`src/rf32/core/message.h`) and its name to `protocolName()`.
-2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`) or `protocols::PacketProtocol` (FSK: `decode(bytes)`, `encode(bytes)`). Both must define `id()` and `frequencyHz()`: the radio tunes to it. A packet protocol also describes its on-air format in `format()` (modulation, baud rate, deviation, sync word, preamble, CRC...) in physical units: the radio computes the chip registers. The protocol file therefore holds the whole protocol, and no chip register.
+2. Derive from `protocols::PulseProtocol` (OOK: `decode(Pulse)`, `encode(PulseSink)`, `validate()`) or `protocols::PacketProtocol` (FSK: `decode(bytes)`, `encode(bytes)`). Both must define `id()` and `frequencyHz()`: the radio tunes to it. A packet protocol also describes its on-air format in `format()` (modulation, baud rate, deviation, sync word, preamble, CRC...) in physical units: the radio computes the chip registers. The protocol file therefore holds the whole protocol, and no chip register. A protocol that transmits also describes what it sends in `capabilities()` (address and unit ranges, commands, values): user interfaces build their forms from it, and `test/test_capabilities.cpp` checks it against `validate()`.
 3. Add a loopback case in `test/test_protocols.cpp`: encode, distort, add noise, decode.
 4. Register it: `hub.add(myProtocol, radio433)`. When two protocols decode the same frame, the first one added reports it.
 
@@ -466,6 +467,7 @@ They cover:
 - RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command, frequency select), packets split across reads, receiving modes saved and loaded, RFY list / erase remotes, long press acknowledged before the transmission.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
 - RFM69 driver on a fake SX1231: bandwidth, power and frequency calculations, Sauter registers, packet sent with its length byte, boost only during TX, packet and RSSI read, OOK pulse radio on one shared data pin.
+- Capabilities: for every protocol, each command it lists is accepted at both ends of its address and unit ranges, and an address past the range is rejected.
 - Edge capture: glitch filter, timer wrap-around, overflow. GPIO radio: TX timing, own frame decoded, split pulses merged.
 - Settings: set / get / overwrite / remove / clear / reload, 2000 updates through compaction, power cut after every byte.
 

@@ -21,6 +21,9 @@ public:
     static Message message(uint8_t system, uint8_t device, bool on);
 
     ProtocolId id() const override { return ProtocolId::Impuls; }
+    Capabilities capabilities() const override {
+        return {1, 31, 0, 31, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;
 

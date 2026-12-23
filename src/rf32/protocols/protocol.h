@@ -50,6 +50,22 @@ Command commandForCode(const CommandCode (&table)[N], uint8_t code) {
     return Command::Raw;
 }
 
+// Bit of a command in Capabilities::commands.
+constexpr uint16_t commandBit(Command command) {
+    return static_cast<uint16_t>(1u << static_cast<uint8_t>(command));
+}
+
+// What a protocol can send, for user interfaces (test forms, Home Assistant discovery):
+// the messages within these ranges, with one of these commands and these values, are valid.
+struct Capabilities {
+    uint32_t minAddress;
+    uint32_t maxAddress;
+    uint8_t minUnit;
+    uint8_t maxUnit;    // 0 with minUnit 0: no unit
+    uint16_t commands;  // commandBit() of each command; commandBit(Command::None): values only (sensors)
+    uint32_t values;    // field:: bits of the values to give (temperature, humidity, setpoint...)
+};
+
 class Protocol {
 public:
     virtual ~Protocol() = default;
@@ -65,6 +81,9 @@ public:
         (void) message;
         return kSuccess;
     }
+
+    // Receive-only protocols: no commands.
+    virtual Capabilities capabilities() const { return {0, 0, 0, 0, 0, 0}; }
 
     // Copies sent per transmission: Message::repeat, or the protocol default when 0.
     virtual uint8_t defaultRepeat() const { return 1; }

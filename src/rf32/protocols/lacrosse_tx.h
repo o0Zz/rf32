@@ -18,6 +18,9 @@ class LaCrosseTx : public PulseWidthSensor {
 public:
     LaCrosseTx();
     ProtocolId id() const override { return ProtocolId::LaCrosseTx; }
+    Capabilities capabilities() const override {
+        return {0, 0x7F, 0, 0, commandBit(Command::None), field::kTemperature};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 2; }
     Result validate(const Message &message) const override;

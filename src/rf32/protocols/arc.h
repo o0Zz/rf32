@@ -21,6 +21,9 @@ public:
     static Message message(char house, uint8_t unit, bool on);  // 'A'..'P', 1..16
 
     ProtocolId id() const override { return ProtocolId::Arc; }
+    Capabilities capabilities() const override {
+        return {0, 15, 1, 16, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;
 

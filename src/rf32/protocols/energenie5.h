@@ -20,6 +20,9 @@ public:
     static Message message(uint8_t jumpers, uint8_t button, bool on);
 
     ProtocolId id() const override { return ProtocolId::Energenie5; }
+    Capabilities capabilities() const override {
+        return {0, 31, 1, 5, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;
 

@@ -10,6 +10,7 @@
 //   GET  /api/settings  JSON array of the web settings (passwords sent empty), one tab per group
 //   POST /api/settings  "key<TAB>value" lines, then restart (empty password = unchanged)
 //   POST /api/reset     web settings back to their defaults, then restart
+//   GET  /api/protocols, /api/somfy  JSON written by the application (`json` of webInit)
 //   GET  /api/logs      the last 32 KB of logs, text
 //   POST /api/command   one console line
 //   POST /api/update    firmware image (build/rf32-esp32.bin), then restart
@@ -17,6 +18,9 @@
 
 // Value of a web setting (kWebFields in web.cpp), or its default.
 const char *webSetting(const rf32::Settings &settings, const char *key, char *out, size_t size);
+
+// Appends `text` to `out` with the JSON string escapes (no quotes added).
+void jsonString(char *out, size_t size, const char *text);
 
 // Copies the ESP_LOG output into the ring buffer shown on the console page.
 void logInit();
@@ -29,5 +33,7 @@ void appLock();
 void appUnlock();
 
 // Starts the HTTP server. `run` executes a console line (caller of appLock()). `status` writes the
-// application's own status groups ("Radios": {...}) for /api/status.
-void webInit(rf32::Settings &settings, void (*run)(char *line), void (*status)(char *json, size_t size));
+// application's own status groups ("Radios": {...}) for /api/status. `json` writes /api/<name>
+// (under the lock).
+void webInit(rf32::Settings &settings, void (*run)(char *line), void (*status)(char *json, size_t size),
+             void (*json)(const char *name, char *json, size_t size));

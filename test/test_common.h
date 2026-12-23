@@ -94,5 +94,6 @@ void runJsonTests();
 void runTh71221Tests();
 void runRfxtrxTests();
 void runRfm69Tests();
+void runCapabilityTests();
 
 }  // namespace test

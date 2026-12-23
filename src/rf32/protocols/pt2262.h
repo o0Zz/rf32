@@ -23,6 +23,9 @@ public:
     static uint32_t codeFor(const Message &message);
 
     ProtocolId id() const override { return ProtocolId::Pt2262; }
+    Capabilities capabilities() const override {
+        return {0, 0xFFFFF, 0, 0, commandBit(Command::Raw), 0};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     bool decode(const Pulse &pulse, Message &message) override;
     void reset() override;

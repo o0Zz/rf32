@@ -1,6 +1,43 @@
 menu "rf32 example"
 
-    # Radios, pins and network: web page settings (web.cpp)
+    # Fixed by the board. Network, MQTT and protocols: web page settings.
+
+    config RF32_PIN_SCK
+        int "SPI SCK GPIO (both CC1101)"
+        default 19
+
+    config RF32_PIN_MOSI
+        int "SPI MOSI GPIO (both CC1101)"
+        default 18
+
+    config RF32_PIN_MISO
+        int "SPI MISO (GDO1) GPIO (both CC1101)"
+        default 20
+
+    config RF32_PIN_CS_868
+        int "868 MHz CC1101 CSn GPIO"
+        default 1
+        help
+            GPIO1 on the SuperMini carrier. Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
+            The 868 MHz radio starts when an 868 MHz protocol (Sauter) is enabled on the web page.
+
+    config RF32_PIN_CS_433
+        int "433 MHz CC1101 CSn GPIO"
+        default 0
+        help
+            The 433 MHz radio starts when a 433 MHz protocol is enabled on the web page.
+
+    config RF32_PIN_GDO0_433
+        int "433 MHz CC1101 GDO0 GPIO (TX data)"
+        default 6
+
+    config RF32_PIN_GDO2_433
+        int "433 MHz CC1101 GDO2 GPIO (RX data)"
+        default 7
+
+    config RF32_PIN_LED
+        int "Status LED GPIO, WS2812 (-1: none)"
+        default 8
 
     config RF32_SAUTER_REMOTE_ID
         hex "Sauter remote id (3 bytes)"

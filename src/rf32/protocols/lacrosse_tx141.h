@@ -23,6 +23,9 @@ namespace protocols {
 class LaCrosseTx141 : public PulseProtocol {
 public:
     ProtocolId id() const override { return ProtocolId::LaCrosseTx141; }
+    Capabilities capabilities() const override {
+        return {1, 0x7FFFF, 0, 3, commandBit(Command::None), field::kTemperature | field::kHumidity};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 12; }
     bool decode(const Pulse &pulse, Message &message) override;

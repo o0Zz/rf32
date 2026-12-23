@@ -19,6 +19,9 @@ public:
     static Message message(uint32_t address, uint8_t channel, bool on, bool group = false);
 
     ProtocolId id() const override { return ProtocolId::HomeEasyEu; }
+    Capabilities capabilities() const override {
+        return {0, 0xFFFFFFFF, 0, 63, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return kDefaultRepeat; }
     bool decode(const Pulse &pulse, Message &message) override;

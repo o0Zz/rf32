@@ -19,6 +19,9 @@ public:
     static Message message(uint8_t system, uint8_t unit, bool on);  // 0..3, 1..4
 
     ProtocolId id() const override { return ProtocolId::RisingSun; }
+    Capabilities capabilities() const override {
+        return {0, 3, 1, 4, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;
 

@@ -19,6 +19,7 @@
 //   on the web page), on the USB port or on UART pins. Home Assistant adds the gateway as an RFXCOM (network or serial) and gets the ARC,
 //   AC, Lighting4, RFY and sensor messages.
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -91,29 +93,16 @@ static bridge::Rfxtrx rfxtrx(hub, rfxtrxPort);
 static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
 
-// Radios: built at boot from the "Hardware" web settings (function-local statics, no heap).
-// Both CC1101 share the SPI bus (SCK, MOSI, MISO), each has its own CSn.
-struct Spi {
-    int sck, mosi, miso;
-};
-
-struct Radio868 {
-    esp32::Pin cs;
-    esp32::SpiTransport spi;
-    radio::Cc1101 chip{spi};
-    radio::Cc1101PacketRadio radio{chip};
-    Radio868(const Spi &bus, int csPin) : cs(csPin), spi(SPI2_HOST, bus.sck, bus.mosi, bus.miso, cs) {}
-};
-
-struct Radio433 {
-    esp32::Pin cs;
-    esp32::SpiTransport spi;
-    radio::Cc1101 chip{spi};
-    esp32::PulseIo io;
-    radio::Cc1101PulseRadio radio{chip, io};
-    Radio433(const Spi &bus, int csPin, int gdo0, int gdo2)
-        : cs(csPin), spi(SPI2_HOST, bus.sck, bus.mosi, bus.miso, cs), io(gdo0, gdo2) {}
-};
+// Radios (pins in menuconfig). A radio starts when one of its protocols is enabled (hub.init()).
+static esp32::Pin cs868(CONFIG_RF32_PIN_CS_868);
+static esp32::SpiTransport spi868(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs868);
+static radio::Cc1101 cc868(spi868);
+static radio::Cc1101PacketRadio radio868(cc868);
+static esp32::Pin cs433(CONFIG_RF32_PIN_CS_433);
+static esp32::SpiTransport spi433(SPI2_HOST, CONFIG_RF32_PIN_SCK, CONFIG_RF32_PIN_MOSI, CONFIG_RF32_PIN_MISO, cs433);
+static radio::Cc1101 cc433(spi433);
+static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
+static radio::Cc1101PulseRadio radio433(cc433, pins433);
 
 static protocols::Sauter sauter;
 static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
@@ -139,6 +128,27 @@ static protocols::LaCrosseTx141 tx141;
 static protocols::AmbientF007th f007th;
 static protocols::Livolo livolo;
 static protocols::SelectPlus selectPlus;
+
+// 433 MHz protocols in registration order: a frame is reported by the first one that decodes it.
+// PT2262 remotes: the most specific formats first, Pt2262 (any code) last.
+static protocols::PulseProtocol *const kPulseProtocols[] = {
+    &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &impuls,
+    &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &byron,  &selectPlus, &hideki,
+    &tx141, &f007th, &livolo,
+};
+
+// Protocols switched off on the web page: bit (1 << ProtocolId), hex in the "protocols_off" setting.
+// New protocols start enabled.
+static uint64_t disabledProtocols = 0;
+
+static bool enabled(const protocols::Protocol &protocol) {
+    return !(disabledProtocols >> static_cast<uint8_t>(protocol.id()) & 1);
+}
+
+// Name shown on the web page for a Somfy remote
+static void somfyNameKey(uint32_t address, char (&key)[16]) {
+    snprintf(key, sizeof(key), "name_rts_%06lX", static_cast<unsigned long>(address & 0xFFFFFF));
+}
 
 static uint32_t rxCount = 0;  // Messages received, for the LED
 
@@ -221,7 +231,48 @@ static void runCommand(char *line) {
         if (ret == kSuccess) {
             ret = hub.send(message);
         }
-        ESP_LOGI(TAG, "json: %s (%d)", ret == kSuccess ? "ok" : "failed", ret);
+        ESP_LOGI(TAG, "TX %s: %s (%d)", line, ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+
+    // somfy add <address hex | new> [name]: a virtual remote, next rolling code 1, then pair it (prog)
+    unsigned long address = 0;
+    char word[8] = "";
+    int nameAt = 0;
+    if (sscanf(line, "somfy add %7s %n", word, &nameAt) == 1) {
+        if (strcmp(word, "new") == 0) {
+            char used[12];
+            do {
+                address = esp_random() & 0xFFFFFF;
+                protocols::SomfyRts::settingsKey(address, used);
+            } while (address == 0 || settings.has(used));
+        } else {
+            address = strtoul(word, nullptr, 16) & 0xFFFFFF;
+        }
+        char key[16];
+        somfyNameKey(address, key);
+        Result ret = somfy.setNextRollingCode(address, somfy.nextRollingCode(address));
+        if (ret == kSuccess) {
+            ret = settings.set(key, nameAt > 0 ? line + nameAt : "");
+        }
+        ESP_LOGI(TAG, "Somfy remote %06lX added: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+    if (sscanf(line, "somfy remove %lx", &address) == 1) {
+        char key[16];
+        somfyNameKey(address, key);
+        settings.remove(key);
+        const Result ret = somfy.forget(address);
+        ESP_LOGI(TAG, "Somfy remote %06lX removed: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+    // protocols <hex>: protocols switched off (bit per ProtocolId), applied at the next restart
+    unsigned long long mask = 0;
+    if (sscanf(line, "protocols %llx", &mask) == 1) {
+        char text[20];
+        snprintf(text, sizeof(text), "%llx", mask);
+        const Result ret = settings.set("protocols_off", text);
+        ESP_LOGI(TAG, "Protocols switched off: %s, restart to apply (%d)", text, ret);
         return;
     }
 
@@ -336,14 +387,86 @@ static void readConsole() {
 }
 
 // "Radios" card of the web Status tab (HTTP server task: reads plain values only)
-static const char *radio433State = "not fitted";
-static const char *radio868State = "not fitted";
+static const char *radio433State = "off (no protocol enabled)";
+static const char *radio868State = "off (no protocol enabled)";
 
 static void radioStatus(char *json, size_t size) {
     snprintf(json, size,
              "\"Radios\":{\"433 MHz\":\"%s\",\"868 MHz\":\"%s\",\"Messages received\":\"%lu\","
              "\"Raw dump\":\"%s\"}",
              radio433State, radio868State, static_cast<unsigned long>(rxCount), dump.enabled ? "on" : "off");
+}
+
+// Appends printf-style text.
+static void append(char *out, size_t size, const char *format, ...) {
+    const size_t length = strlen(out);
+    va_list args;
+    va_start(args, format);
+    vsnprintf(out + length, size - length, format, args);
+    va_end(args);
+}
+
+// One protocol of /api/protocols: what the web page needs for its list and test form.
+static void protocolJson(const protocols::Protocol &protocol, char *json, size_t size) {
+    const protocols::Capabilities caps = protocol.capabilities();
+    append(json, size,
+           "%s{\"id\":%u,\"name\":\"%s\",\"mhz\":%.2f,\"enabled\":%s,\"minAddress\":%lu,\"maxAddress\":%lu,"
+           "\"minUnit\":%u,\"maxUnit\":%u,\"commands\":[",
+           json[1] ? "," : "", static_cast<unsigned>(protocol.id()), protocol.name(), protocol.frequencyHz() / 1e6,
+           enabled(protocol) ? "true" : "false", static_cast<unsigned long>(caps.minAddress),
+           static_cast<unsigned long>(caps.maxAddress), caps.minUnit, caps.maxUnit);
+    const char *separator = "";
+    for (uint8_t c = 0; c < 16; ++c) {
+        if (caps.commands >> c & 1) {
+            append(json, size, "%s\"%s\"", separator, commandName(static_cast<Command>(c)));
+            separator = ",";
+        }
+    }
+    static const struct {
+        uint32_t bit;
+        const char *name;  // JSON key of the value (message_json.cpp)
+    } kValues[] = {{field::kTemperature, "temperature"}, {field::kHumidity, "humidity"}, {field::kSetpoint, "setpoint"}};
+    append(json, size, "],\"values\":[");
+    separator = "";
+    for (const auto &value : kValues) {
+        if (caps.values & value.bit) {
+            append(json, size, "%s\"%s\"", separator, value.name);
+            separator = ",";
+        }
+    }
+    append(json, size, "]}");
+}
+
+// GET /api/protocols and /api/somfy of the web page (HTTP server task, under the lock)
+static void appJson(const char *name, char *json, size_t size) {
+    if (strcmp(name, "protocols") == 0) {
+        append(json, size, "[");
+        protocolJson(sauter, json, size);
+        for (const protocols::PulseProtocol *protocol : kPulseProtocols) {
+            protocolJson(*protocol, json, size);
+        }
+        append(json, size, "]");
+    } else if (strcmp(name, "somfy") == 0) {
+        struct Context {
+            char *json;
+            size_t size;
+        } context{json, size};
+        append(json, size, "[");
+        somfy.forEachRemote(
+            [](uint32_t address, uint16_t nextCode, void *data) {
+                Context &c = *static_cast<Context *>(data);
+                char key[16];
+                char label[Settings::kMaxValueLength + 1] = "";
+                somfyNameKey(address, key);
+                settings.get(key, label, sizeof(label));
+                append(c.json, c.size, "%s{\"address\":\"%06lX\",\"next\":%u,\"name\":\"", c.json[1] ? "," : "",
+                       static_cast<unsigned long>(address), nextCode);
+                jsonString(c.json, c.size - 4, label);
+                append(c.json, c.size, "\"}");
+            },
+            &context);
+        append(json, size, "]");
+    }
 }
 
 static bool mqttOk() {
@@ -385,60 +508,32 @@ extern "C" void app_main(void) {
     if (settingsFlash.init() != kSuccess || settings.load() != kSuccess) {
         ESP_LOGE(TAG, "No \"rf32\" settings partition: flash the partition table (idf.py flash)");
     }
-    ledInit(settingInt("led_pin"));
+    ledInit(CONFIG_RF32_PIN_LED);
 
-    // Radios from the "Hardware" settings. Both chips share MISO: every CSn high before the first transfer.
-    const Spi bus{settingInt("pin_sck"), settingInt("pin_mosi"), settingInt("pin_miso")};
-    Radio868 *r868 = nullptr;
-    Radio433 *r433 = nullptr;
-    if (settingInt("radio_868")) {
-        static Radio868 radio(bus, settingInt("pin_cs_868"));
-        r868 = &radio;
-        r868->cs.init(true);
+    // Protocols enabled on the web page. Both chips share MISO: every CSn high before the first transfer.
+    char off[20] = "0";
+    settings.get("protocols_off", off, sizeof(off));
+    disabledProtocols = strtoull(off, nullptr, 16);
+    cs868.init(true);
+    cs433.init(true);
+    if (enabled(sauter)) {
+        hub.add(sauter, radio868);
     }
-    if (settingInt("radio_433")) {
-        static Radio433 radio(bus, settingInt("pin_cs_433"), settingInt("pin_gdo0_433"), settingInt("pin_gdo2_433"));
-        r433 = &radio;
-        r433->cs.init(true);
-    }
-    if (r868) {
-        hub.add(sauter, r868->radio);
-    }
-    if (r433) {
-        radio::PulseRadio &radio = r433->radio;
-        hub.add(somfy, radio);
-        hub.add(dio, radio);
-        hub.add(seamaid, radio);
-        hub.add(nexus, radio);
-        hub.add(rs8706w, radio);
-        hub.add(oregon, radio);
-        // PT2262 remotes: the most specific formats first, Pt2262 (any code) last
-        hub.add(risingSun, radio);
-        hub.add(emw200, radio);
-        hub.add(energenie, radio);
-        hub.add(impuls, radio);
-        hub.add(arc, radio);
-        hub.add(elro, radio);
-        hub.add(pt2262, radio);
-        hub.add(lacrosse, radio);
-        hub.add(fineOffset, radio);
-        hub.add(homeEasy, radio);
-        hub.add(x10, radio);
-        hub.add(byron, radio);
-        hub.add(selectPlus, radio);
-        hub.add(hideki, radio);
-        hub.add(tx141, radio);
-        hub.add(f007th, radio);
-        hub.add(livolo, radio);
+    for (protocols::PulseProtocol *protocol : kPulseProtocols) {
+        if (enabled(*protocol)) {
+            hub.add(*protocol, radio433);
+        }
     }
     hub.setCallback(onMessage);
     const bool radioError = hub.init() != kSuccess;
     if (radioError) {
-        ESP_LOGE(TAG, "A radio failed to start, check the wiring and the Hardware settings");
+        ESP_LOGE(TAG, "A radio failed to start, check the wiring");
     }
-    const char *state = radioError ? "fitted, start failed (see the logs)" : "running";
-    radio433State = r433 ? state : radio433State;
-    radio868State = r868 ? state : radio868State;
+    const char *state = radioError ? "start failed (see the logs)" : "running";
+    radio868State = hub.supports(ProtocolId::Sauter) ? state : radio868State;
+    for (const protocols::PulseProtocol *protocol : kPulseProtocols) {
+        radio433State = enabled(*protocol) ? state : radio433State;
+    }
 
     char ssid[33], password[65], hostname[33];
     wifiInit(webSetting(settings, "wifi_ssid", ssid, sizeof(ssid)),
@@ -457,7 +552,7 @@ extern "C" void app_main(void) {
         ESP_LOGE(TAG, "RFXtrx link not started");
     }
 
-    webInit(settings, runLocked, radioStatus);
+    webInit(settings, runLocked, radioStatus, appJson);
     char uri[Settings::kMaxValueLength + 1], user[65], topic[65], mqttPassword[65];
     mqttInit(webSetting(settings, "mqtt_uri", uri, sizeof(uri)), webSetting(settings, "mqtt_user", user, sizeof(user)),
              webSetting(settings, "mqtt_password", mqttPassword, sizeof(mqttPassword)),

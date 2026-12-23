@@ -15,6 +15,9 @@ class FineOffsetWh2 : public PulseWidthSensor {
 public:
     FineOffsetWh2();
     ProtocolId id() const override { return ProtocolId::FineOffsetWh2; }
+    Capabilities capabilities() const override {
+        return {0, 0xFF, 0, 0, commandBit(Command::None), field::kTemperature | field::kHumidity};
+    }
     uint32_t frequencyHz() const override { return kFrequency433_92; }
     uint8_t defaultRepeat() const override { return 2; }
     Result validate(const Message &message) const override;

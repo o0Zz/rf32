@@ -47,16 +47,6 @@ static const WebField kWebFields[] = {
     {"MQTT", "mqtt_topic", "Topic (<topic>/rx, <topic>/tx, <topic>/status)", 't', "rf32"},
     {"RFXCOM", "rfxtrx_port", "TCP port of the RFXCOM emulation (Home Assistant RFXCOM integration, 0: off)", 'n',
      "10001"},
-    {"Hardware", "pin_sck", "SPI SCK GPIO (both CC1101)", 'n', "19"},
-    {"Hardware", "pin_mosi", "SPI MOSI GPIO (both CC1101)", 'n', "18"},
-    {"Hardware", "pin_miso", "SPI MISO GPIO (GDO1, both CC1101)", 'n', "20"},
-    {"Hardware", "radio_433", "433 MHz CC1101 fitted (Somfy, Chacon, sensors...)", 'b', "1"},
-    {"Hardware", "pin_cs_433", "433 MHz CSn GPIO", 'n', "0"},
-    {"Hardware", "pin_gdo0_433", "433 MHz GDO0 GPIO (TX data)", 'n', "6"},
-    {"Hardware", "pin_gdo2_433", "433 MHz GDO2 GPIO (RX data)", 'n', "7"},
-    {"Hardware", "radio_868", "868 MHz CC1101 fitted (Sauter)", 'b', "1"},
-    {"Hardware", "pin_cs_868", "868 MHz CSn GPIO", 'n', "1"},
-    {"Hardware", "led_pin", "Status LED GPIO, WS2812 (-1: none)", 'n', "8"},
 };
 
 static const WebField *findField(const char *key) {
@@ -147,6 +137,7 @@ void appUnlock() {
 static Settings *webSettings = nullptr;
 static void (*runCommand)(char *line) = nullptr;
 static void (*appStatus)(char *json, size_t size) = nullptr;
+static void (*appJson)(const char *name, char *json, size_t size) = nullptr;
 
 // Reads the request body (terminated). False when it does not fit.
 static bool readBody(httpd_req_t *req, char *body, size_t size) {
@@ -166,8 +157,7 @@ static bool readBody(httpd_req_t *req, char *body, size_t size) {
     return true;
 }
 
-// Appends "text" as a JSON string.
-static void jsonString(char *out, size_t size, const char *text) {
+void jsonString(char *out, size_t size, const char *text) {
     size_t length = strlen(out);
     for (const char *c = text; *c && length + 3 < size; ++c) {
         if (*c == '"' || *c == '\\') {
@@ -278,6 +268,23 @@ static esp_err_t getStatus(httpd_req_t *req) {
     return httpd_resp_sendstr(req, json);
 }
 
+// GET /api/<name> of the application (protocols, somfy...)
+static esp_err_t getApp(httpd_req_t *req) {
+    constexpr size_t kSize = 8192;
+    char *json = static_cast<char *>(malloc(kSize));
+    if (!json) {
+        return httpd_resp_send_500(req);
+    }
+    json[0] = '\0';
+    appLock();
+    appJson(req->uri + strlen("/api/"), json, kSize);
+    appUnlock();
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t ret = httpd_resp_sendstr(req, json);
+    free(json);
+    return ret;
+}
+
 static esp_err_t getSettings(httpd_req_t *req) {
     char json[3072] = "[";
     appLock();
@@ -375,7 +382,7 @@ static esp_err_t postUpdate(httpd_req_t *req) {
     return ESP_OK;
 }
 
-// Back to the defaults: the web settings only (Somfy rolling codes and RFXtrx modes stay).
+// Back to the defaults: the web settings only (Somfy remotes, protocols and RFXtrx modes stay).
 static esp_err_t postReset(httpd_req_t *req) {
     appLock();
     for (const WebField &field : kWebFields) {
@@ -392,10 +399,12 @@ static esp_err_t postRestart(httpd_req_t *req) {
     return ESP_OK;
 }
 
-void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *json, size_t size)) {
+void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *json, size_t size),
+             void (*json)(const char *name, char *json, size_t size)) {
     webSettings = &settings;
     runCommand = run;
     appStatus = status;
+    appJson = json;
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;  // Commands run here (JSON parser, Somfy encoder...)
@@ -406,6 +415,8 @@ void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *j
         {"/api/status", HTTP_GET, getStatus, nullptr},
         {"/api/settings", HTTP_GET, getSettings, nullptr},
         {"/api/settings", HTTP_POST, postSettings, nullptr},
+        {"/api/protocols", HTTP_GET, getApp, nullptr},
+        {"/api/somfy", HTTP_GET, getApp, nullptr},
         {"/api/logs", HTTP_GET, getLogs, nullptr},
         {"/api/command", HTTP_POST, postCommand, nullptr},
         {"/api/update", HTTP_POST, postUpdate, nullptr},

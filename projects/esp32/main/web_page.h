@@ -36,6 +36,10 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .btn.alt{background:var(--line);color:var(--text)}
 .btn.danger{background:var(--danger)}
 .note{color:var(--muted);font-size:13px;margin:10px 0 0}
+.small{padding:4px 10px;margin:0 4px 0 0;font-size:13px}
+td .btn{margin:2px 4px 2px 0}
+.on-off td:first-child{width:28px}
+select{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;width:100%}
 pre{background:#0b0e13;color:#d5dae3;height:58vh;overflow:auto;padding:10px;margin:0;border-radius:8px;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 .row{display:flex;gap:8px;margin-top:10px}.row input{flex:1}.row .btn{margin:0}
 progress{width:100%;height:10px;margin-top:12px}
@@ -44,6 +48,15 @@ progress{width:100%;height:10px;margin-top:12px}
 <header><div class=top><span class=logo>rf32</span><span id=sub></span></div><nav id=nav></nav></header>
 <main id=main>
 <section id=Status><div class=grid id=cards></div></section>
+<section id=Protocols>
+<div class=card><h3>Protocols</h3><p class=note>Only the enabled protocols are registered: received, sent, and reported to MQTT and the RFXCOM link. A radio starts when one of its protocols is enabled.</p>
+<table class=on-off id=plist></table><button class=btn onclick=saveProtocols()>Save and restart</button></div>
+<div class=card id=test hidden></div>
+<div class=card id=somfy hidden><h3>Somfy RTS remotes</h3>
+<p class=note>Each line is a virtual remote. To pair one with a motor: hold PROG on a remote already paired until the motor jogs, then press Prog here. Removing a remote does not unpair it from the motor.</p>
+<table id=rts></table>
+<div class=row><input type=text id=rtsName placeholder="Name (gate, garage...)"><input type=text id=rtsAddress placeholder="Address hex (empty: new)" style="max-width:200px"><button class=btn onclick=addRemote()>Add</button></div></div>
+</section>
 <section id=Console><div class=card><pre id=log></pre>
 <div class=row><input type=text id=cmd placeholder="Command (Enter): somfy 1A2B3C up, arc C 3 on, settings, {&quot;protocol&quot;:...}">
 <button class="btn alt" onclick="run('dump on')">Dump on</button><button class="btn alt" onclick="run('dump off')">Dump off</button></div>
@@ -69,6 +82,41 @@ function status(){api('/api/status').then(r=>r.json()).then(s=>{
   $('sub').textContent=s.Network.Hostname+' \u00b7 '+s.Network.IP})}
 function logs(){api('/api/logs').then(r=>r.text()).then(t=>{const l=$('log'),end=l.scrollTop+l.clientHeight>=l.scrollHeight-30;l.textContent=t;if(end)l.scrollTop=l.scrollHeight})}
 function run(line){api('/api/command',{method:'POST',body:line}).then(()=>setTimeout(logs,300))}
+const hex=n=>Number(n).toString(16).toUpperCase();
+async function send(line){await api('/api/command',{method:'POST',body:line});
+  const tx=(await api('/api/logs').then(r=>r.text())).split('\n').filter(l=>/ (TX|Somfy) /.test(l)).pop();
+  toast(tx?tx.replace(/^.*?: /,''):'sent',4000)}
+function protocols(){api('/api/protocols').then(r=>r.json()).then(list=>{
+  list.sort((a,b)=>a.name.localeCompare(b.name));
+  $('plist').replaceChildren(...list.map(p=>el('tr',{},el('td',{},el('input',{type:'checkbox',checked:p.enabled,value:p.id})),
+    el('td',{textContent:p.name}),el('td',{textContent:p.mhz.toFixed(2)+' MHz'}),
+    el('td',{},p.enabled&&p.commands.length?el('button',{className:'btn alt small',textContent:'Test',onclick:()=>testForm(p)}):''))));
+  const rts=list.find(p=>p.name=='somfy_rts');$('somfy').hidden=!rts.enabled;if(rts.enabled)remotes()})}
+function saveProtocols(){let off=0n;for(const i of $('plist').querySelectorAll('input'))if(!i.checked)off|=1n<<BigInt(i.value);
+  api('/api/command',{method:'POST',body:'protocols '+off.toString(16)}).then(()=>post('/api/restart'))}
+function input(label,props){const i=el('input',props);return[i,el('div',{},el('label',{textContent:label}),i)]}
+function testForm(p){
+  const card=$('test'),f=el('form',{onsubmit:e=>e.preventDefault()}),get={};
+  const [address,a]=input(`Address, hex (${hex(p.minAddress)} to ${hex(p.maxAddress)})`,{type:'text',value:hex(p.minAddress)});f.append(a);
+  if(p.maxUnit){const [u,d]=input(`Unit (${p.minUnit} to ${p.maxUnit})`,{type:'number',min:p.minUnit,max:p.maxUnit,value:p.minUnit});get.unit=()=>+u.value;f.append(d)}
+  for(const v of p.values){const [i,d]=input(v,{type:'number',step:'0.1',value:v=='humidity'?50:20});get[v]=()=>+i.value;f.append(d)}
+  if(p.commands.includes('set_heater')){const m=el('select',{},...['off','comfort','eco','boost'].map(x=>el('option',{textContent:x})));
+    get.mode=()=>m.value;f.append(el('div',{},el('label',{textContent:'Mode'}),m))}
+  if(p.commands.includes('raw')){const [r,d]=input('Raw code (protocol specific)',{type:'number',min:0,max:255,value:1});get.raw=()=>+r.value;f.append(d)}
+  const buttons=el('div',{style:'grid-column:1/-1'});
+  for(const c of p.commands)buttons.append(el('button',{className:'btn',textContent:c=='none'||c=='set_heater'?'Send':c,onclick:()=>{
+    const m={protocol:p.name,address:'0x'+address.value,command:c};
+    for(const k in get)if(k!='raw'||c=='raw')m[k]=get[k]();
+    send(JSON.stringify(m))}}));
+  f.append(buttons);
+  card.replaceChildren(el('h3',{textContent:'Test '+p.name}),f);card.hidden=false;card.scrollIntoView({behavior:'smooth'})}
+function remotes(){api('/api/somfy').then(r=>r.json()).then(list=>{
+  $('rts').replaceChildren(el('tr',{},...['Name','Address','Next code',''].map(t=>el('td',{textContent:t}))),
+    ...list.map(r=>el('tr',{},el('td',{textContent:r.name||'-'}),el('td',{textContent:r.address}),el('td',{textContent:r.next}),
+      el('td',{},...['up','stop','down','prog'].map(c=>el('button',{className:'btn alt small',textContent:c=='stop'?'my':c,
+        onclick:()=>send(`somfy ${r.address} ${c}`).then(remotes)})),
+        el('button',{className:'btn danger small',textContent:'remove',onclick:()=>confirm(`Remove ${r.name||r.address}?`)&&send('somfy remove '+r.address).then(remotes)})))))})}
+function addRemote(){send(`somfy add ${$('rtsAddress').value.trim()||'new'} ${$('rtsName').value.trim()}`).then(remotes);$('rtsName').value=$('rtsAddress').value=''}
 function show(tab){
   if(!$(tab))tab='Status';
   history.replaceState(null,'','#'+tab);
@@ -77,6 +125,7 @@ function show(tab){
   clearInterval(timer);
   if(tab=='Status'){status();timer=setInterval(status,5000)}
   if(tab=='Console'){logs();timer=setInterval(logs,2000)}
+  if(tab=='Protocols')protocols();
 }
 function field(f){
   const input=el('input',{name:f.key,value:f.value,type:{p:'password',n:'number',b:'checkbox'}[f.type]||'text'});
@@ -91,7 +140,7 @@ function settings(group,fields){
 api('/api/settings').then(r=>r.json()).then(fields=>{
   const groups=[...new Set(fields.map(f=>f.group))];
   $('Console').before(...groups.map(g=>settings(g,fields.filter(f=>f.group==g))));
-  $('nav').append(...['Status',...groups,'Console','System'].map(t=>el('button',{textContent:t,onclick:()=>show(t)})));
+  $('nav').append(...['Status',...groups,'Protocols','Console','System'].map(t=>el('button',{textContent:t,onclick:()=>show(t)})));
   show(location.hash.slice(1));
 });
 $('cmd').onkeydown=e=>{if(e.key=='Enter'&&e.target.value){run(e.target.value);e.target.value=''}};

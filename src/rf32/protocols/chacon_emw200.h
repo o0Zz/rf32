@@ -20,6 +20,9 @@ public:
     static Message message(char channel, uint8_t unit, bool on);  // 'A'..'C', 1..4
 
     ProtocolId id() const override { return ProtocolId::ChaconEmw200; }
+    Capabilities capabilities() const override {
+        return {0, 2, 1, 4, commandBit(Command::On) | commandBit(Command::Off), 0};
+    }
     Result validate(const Message &message) const override;
     void encode(const Message &message, PulseSink &sink) const override;
 
