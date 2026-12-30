@@ -8,7 +8,7 @@ Routing rule: horizontal segments on F.Cu, vertical segments on B.Cu, a via at e
 No copper pour: keeps the ESP32 and CC1101 antennas clear.
 
 Two radio slots side by side under the ESP32-C6 board, antennas past the bottom edge:
-    U3 (left)   CC1101 433 MHz module, 2x4 header, 2.54 mm pitch (Somfy RTS, DIO/Chacon)
+    U3 (left)   CC1101 433 MHz module, 2x5 header, 2.54 mm pitch (Somfy RTS, DIO/Chacon)
     U2 (right)  green CC1101 868 MHz module, 1x8 pins, 2.0 mm pitch (Sauter heaters)
 Fit one or both: they share SCK/MOSI/MISO and each has its own CSn. MISO can be shared because a
 CC1101 puts SO in high impedance while its CSn is high (IOCFG1 default).
@@ -48,13 +48,14 @@ CC_X = {name: CC_CX + 7.0 - i * 2.0 for i, name in enumerate(CC_PINS)}
 CC_BODY_W, CC_BODY_H = 17.0, 19.0  # 17 mm measured
 CC_Y = BOARD_H - CC_BODY_H + 1.2  # pin row; the module body ends at the bottom edge
 
-# Blue CC1101 433 MHz "V2.0" module with SMA, 32 x 17.3 mm (measured), 2x4 header on a short edge:
-# 1 GND, 2 VCC, 3 GDO0, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 GDO2 (labels on the module).
-# Mounted upright, component side up, header at the top, SMA past the bottom board edge.
-# Odd pins (outer column on the module) form the top row, pin 1 on the right.
-CC433_PINS = ["GND", "VCC", "GDO0", "CSN", "SCK", "MOSI", "MISO", "GDO2"]
+# Blue "TI-CC1101" 433 MHz module with SMA, 32 x 17.3 mm (measured), 2x5 header centred on a short
+# edge. Labels on the module (photo of the user's module), component side up, header at the top:
+#   edge row   (top):    GND  CSN   SO    SI   VCC      odd pins 9 7 5 3 1
+#   inner row  (bottom): GND  GDO0  GDO2  SCK  VCC      even pins 10 8 6 4 2
+# Pin 1 (VCC, square pad) top right. SMA past the bottom board edge.
+CC433_PINS = ["VCC", "VCC", "SI", "SCK", "SO", "GDO2", "CSN", "GDO0", "GND", "GND"]  # pins 1 to 10
 CC433_CX = 9.0  # module 0.35 mm from the left edge, 0.85 mm gap to the 868 MHz module
-CC433_Y = 31.5  # odd (top) row
+CC433_Y = 31.5  # edge (top) row
 CC433_BODY_W, CC433_BODY_H = 17.3, 32.0
 CC433_TOP = CC433_Y - 2.0  # module edge above the header
 
@@ -77,9 +78,14 @@ def mcu_pos(pin):
     return MCU_CX + ROW_HALF, y0 + MCU_RIGHT.index(pin) * PITCH
 
 
-def cc433_pos(pin):
-    i = CC433_PINS.index(pin)
-    return CC433_CX + 3.81 - (i // 2) * PITCH, CC433_Y + (i % 2) * PITCH
+def cc433_pos(i):
+    """Pin i + 1: odd pins on the top row, pin 1 on the right."""
+    return CC433_CX + 2 * PITCH - (i // 2) * PITCH, CC433_Y + (i % 2) * PITCH
+
+
+def cc433_pin(name, row):
+    """Position of the pin called name on row 0 (top, odd pins) or 1 (bottom, even pins)."""
+    return next(cc433_pos(i) for i, n in enumerate(CC433_PINS) if n == name and i % 2 == row)
 
 
 def net_of_mcu(pin):
@@ -93,7 +99,7 @@ def net_of_cc(pin):
 
 
 def net_of_cc433(pin):
-    shared = {"GND": "GND", "VCC": "+3V3", "SCK": "SCK", "MOSI": "MOSI", "MISO": "MISO"}
+    shared = {"GND": "GND", "VCC": "+3V3", "SCK": "SCK", "SI": "MOSI", "SO": "MISO"}
     return shared.get(pin) or f"{pin}_433"
 
 
@@ -216,9 +222,9 @@ class CarrierBuilder:
             self.th_pad(cc, str(i + 1), CC_X[pin], CC_Y, 1.35, 0.8, square=(i == 0), net=net_of_cc(pin))
         self.rect(CC_CX - CC_BODY_W / 2, CC_Y - 1.2, CC_CX + CC_BODY_W / 2, bottom, pcbnew.F_SilkS, parent=cc)
 
-        cc433 = self.footprint("U3", "CC1101_433_2x4", CC433_CX, CC433_Y + PITCH / 2)
+        cc433 = self.footprint("U3", "CC1101_433_2x5", CC433_CX, CC433_Y + PITCH / 2)
         for i, pin in enumerate(CC433_PINS):
-            self.th_pad(cc433, str(i + 1), *cc433_pos(pin), 1.7, 1.0, square=(i == 0), net=net_of_cc433(pin))
+            self.th_pad(cc433, str(i + 1), *cc433_pos(i), 1.7, 1.0, square=(i == 0), net=net_of_cc433(pin))
         self.rect(CC433_CX - CC433_BODY_W / 2, CC433_TOP, CC433_CX + CC433_BODY_W / 2, bottom,
                   pcbnew.F_SilkS, parent=cc433)
 
@@ -246,21 +252,25 @@ class CarrierBuilder:
         self.route("MISO", [(mx, my), (miso_lane, my), (miso_lane, CC433_Y - 1.5), (CC_X["MISO"], CC433_Y - 1.5),
                             (CC_X["MISO"], CC_Y)])
 
-        # 433 MHz module. Top-row pins are reached from above, bottom-row pins from below.
-        # Shared nets tap the 868 MHz lanes; GDO0/GDO2/CSN of this module use lanes along the left edge.
+        # 433 MHz module. Top-row pins are reached from above, bottom-row pins from below, one lane
+        # each. Shared nets tap the 868 MHz lanes; CSN/GDO0/GDO2 of this module come down lanes along
+        # the left edge, left of the header. The two VCC and the two GND pads are tied together.
         y_top, y_bot = CC433_Y, CC433_Y + PITCH
-        P = cc433_pos
-        self.route("MISO", [(miso_lane, y_top - 4.5), (P("MISO")[0], y_top - 4.5), P("MISO")], start_via=True)
-        self.route("SCK", [(CC_X["SCK"], y_top - 3.7), (P("SCK")[0], y_top - 3.7), P("SCK")], start_via=True)
-        self.route("GND", [(CC_X["GND"], y_top - 2.9), (P("GND")[0], y_top - 2.9), P("GND")], start_via=True)
-        mx, my = mcu_pos(NETS_MCU["GDO0_433"])
-        self.route("GDO0_433", [(mx, my), (4.0, my), (4.0, y_top - 5.3), (P("GDO0")[0], y_top - 5.3), P("GDO0")])
-        self.route("+3V3", [(CC_X["VCC"], y_bot + 2.46), (P("VCC")[0], y_bot + 2.46), P("VCC")], start_via=True)
+        T = lambda name: cc433_pin(name, 0)
+        B = lambda name: cc433_pin(name, 1)
+        self.route("GND", [(CC_X["GND"], y_top - 5.5), (T("GND")[0], y_top - 5.5), T("GND")], start_via=True)
+        self.route("+3V3", [(CC_X["VCC"], y_top - 4.7), (T("VCC")[0], y_top - 4.7), T("VCC")], start_via=True)
+        self.route("MOSI", [(CC_X["MOSI"], y_top - 3.9), (T("SI")[0], y_top - 3.9), T("SI")], start_via=True)
+        self.route("MISO", [(miso_lane, y_top - 3.1), (T("SO")[0], y_top - 3.1), T("SO")], start_via=True)
         mx, my = mcu_pos(NETS_MCU["CSN_433"])
-        self.route("CSN_433", [(mx, my), (2.0, my), (2.0, y_bot + 3.26), (P("CSN")[0], y_bot + 3.26), P("CSN")])
-        self.route("MOSI", [(CC_X["MOSI"], y_bot + 4.06), (P("MOSI")[0], y_bot + 4.06), P("MOSI")], start_via=True)
+        self.route("CSN_433", [(mx, my), (2.5, my), (2.5, y_top - 2.3), (T("CSN")[0], y_top - 2.3), T("CSN")])
+        self.route("GND", [T("GND"), B("GND")])
+        self.route("+3V3", [T("VCC"), B("VCC")])
+        self.route("SCK", [(CC_X["SCK"], y_bot + 1.46), (B("SCK")[0], y_bot + 1.46), B("SCK")], start_via=True)
         mx, my = mcu_pos(NETS_MCU["GDO2_433"])
-        self.route("GDO2_433", [(mx, my), (3.0, my), (3.0, y_bot + 4.86), (P("GDO2")[0], y_bot + 4.86), P("GDO2")])
+        self.route("GDO2_433", [(mx, my), (0.9, my), (0.9, y_bot + 2.26), (B("GDO2")[0], y_bot + 2.26), B("GDO2")])
+        mx, my = mcu_pos(NETS_MCU["GDO0_433"])
+        self.route("GDO0_433", [(mx, my), (1.7, my), (1.7, y_bot + 3.06), (B("GDO0")[0], y_bot + 3.06), B("GDO0")])
 
         # Silkscreen
         for pin in MCU_LEFT:
@@ -271,7 +281,7 @@ class CarrierBuilder:
             self.text(pin, x + 2.9, y)
         self.text("USB-C", MCU_CX, y1 + 3.6, 0.9)
         self.text("C6 SuperMini", MCU_CX, MCU_CY + 4.5, 0.9)
-        self.text("esp32 cc1101 v1", 4.5, 15.5, 0.8, angle=90)
+        self.text("esp32 cc1101 v2", 4.5, 15.5, 0.8, angle=90)
 
         for pin in CC_PINS:
             self.text(pin, CC_X[pin], CC_Y + 2.8, 0.8, angle=90)
@@ -279,11 +289,27 @@ class CarrierBuilder:
         self.text("components up", CC_CX, CC_Y + 11.0)
         self.text("antenna down", CC_CX, CC_Y + 15.5)
 
-        self.text("1", P("GND")[0] + 1.8, y_top)
-        legend = ["CC1101 433 MHz", "1 GND   2 VCC", "3 GDO0  4 CSN", "5 SCK   6 MOSI", "7 MISO  8 GDO2"]
-        for k, line in enumerate(legend):
-            self.text(line, CC433_CX, y_bot + 9.0 + k * 1.6, 1.0 if k == 0 else 0.8)
-        self.text("components up", CC433_CX, y_bot + 19.0)
+        # Name of each pin next to its pad, as printed on the module: top row above, bottom row below
+        for i, pin in enumerate(CC433_PINS):
+            x, y = cc433_pos(i)
+            if i % 2 == 0:
+                self.text(pin, x, CC433_TOP - 0.3 - len(pin) * 0.38, 0.8, angle=90)  # above the module edge
+            else:
+                self.text(pin, x, y + 1.15 + len(pin) * 0.38, 0.8, angle=90)
+        self.text("1", T("VCC")[0] + 1.75, y_top, 0.8)
+        # The header drawn as a table: one box per pin, same layout as the pads, number and name inside
+        self.text("header, top view", CC433_CX, y_bot + 6.5, 0.8)
+        box_w, box_h = 3.3, 2.9
+        gx0, gy0 = CC433_CX - 2.5 * box_w, y_bot + 7.6
+        for i, pin in enumerate(CC433_PINS):
+            col, row = 4 - i // 2, i % 2
+            bx, by = gx0 + col * box_w, gy0 + row * box_h
+            self.rect(bx, by, bx + box_w, by + box_h, pcbnew.F_SilkS, 0.16)
+            self.text(str(i + 1), bx + box_w / 2, by + 0.85, 0.8)
+            self.text(pin, bx + box_w / 2, by + 2.05, 0.8)
+        self.text("top row: module edge", CC433_CX, gy0 + 2 * box_h + 1.2, 0.8)
+        self.text("CC1101 433 MHz", CC433_CX, gy0 + 2 * box_h + 3.2, 1.0)
+        self.text("components up", CC433_CX, y_bot + 20.5)
         self.text("SMA down", CC433_CX, BOARD_H - 2.0)
 
         self.board.SetFileName(self.board_file)
@@ -368,13 +394,14 @@ class CarrierBuilder:
         by2 = CC433_TOP + CC433_BODY_H
         R(bx1, CC433_TOP, bx2, by2, r=0.5, fill=(30, 80, 170), outline=(15, 45, 110), width=3)
         for i, pin in enumerate(CC433_PINS):
-            px, py = cc433_pos(pin)
+            px, py = cc433_pos(i)
             R(px - 0.8, py - 0.8, px + 0.8, py + 0.8, r=0.2, fill=(214, 170, 60))
             d.ellipse([P(px - 0.4, py - 0.4), P(px + 0.4, py + 0.4)], fill=(120, 120, 120))
-        label("1", cc433_pos("GND")[0] + 1.8, CC433_Y, 0.7)
+            label(pin, px, py + (-1.6 if i % 2 == 0 else 1.6), 0.55)
+        label("1", cc433_pos(0)[0] + 1.8, CC433_Y, 0.7)
         R(CC433_CX - 2.5, CC433_Y + 7.0, CC433_CX + 2.5, CC433_Y + 12.0, r=0.2, fill=(35, 35, 40))
         label("CC1101", CC433_CX, CC433_Y + 9.5, 0.6, fill=(200, 200, 200))
-        label("433M  V2.0", CC433_CX, CC433_Y + 17.0, 0.9)
+        label("TI-CC1101 433M", CC433_CX, CC433_Y + 17.0, 0.9)
         R(CC433_CX - 3.0, by2 - 1.0, CC433_CX + 3.0, by2 + 7.0, r=0.3, fill=(214, 170, 60))
         R(CC433_CX - 4.0, by2 + 7.0, CC433_CX + 4.0, by2 + ant_len - 2.0, r=3.5, fill=(30, 30, 30))
 
