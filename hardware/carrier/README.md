@@ -48,7 +48,7 @@ GPIO16 and GPIO17 (TX / RX) stay free. They are UART0 (U0TXD / U0RXD): the ROM b
 ## Before ordering / soldering
 - **SuperMini**: measure the distance between the centres of two facing holes (left row to right row). The board uses 15.24 mm. If yours differs, change `ROW_HALF` in `generate.py` (half of the distance) and regenerate.
 - **CC1101 433 MHz**: compare the names printed on your module with the table printed next to the slot. Mount it component side up, header at the top: VCC (pin 1, square pad) top right, GND on the left. Before you power it, check with a meter that 3V3 does not beep against GND.
-- **v1 boards** (silkscreen "esp32 cc1101 v1") have a 2x4 footprint for another 433 MHz module: the TI-CC1101 module does not fit and must not be plugged in (MISO lands on GND, VCC on SCK). Wire it with 8 wires to the v1 pads instead: GND to pad 1, VCC 2, GDO0 3, CSN 4, SCK 5, SI 6, SO 7, GDO2 8.
+- **v1 boards** (silkscreen "esp32 cc1101 v1") have a 2x4 footprint for another 433 MHz module: the TI-CC1101 module does not fit and must not be plugged in (MISO lands on GND, VCC on SCK). Wire it with 8 wires to the v1 pads instead: GND to pad 1, VCC 2, GDO0 3, CSN 4, SCK 5, SI 6, SO 7, GDO2 8, or build the perfboard adapter in [v1-433-adapter](v1-433-adapter/README.md).
 - **CC1101 868 MHz**: pin order taken from the module drawing (VCC on the right when the module lies component side up, pins at the top). Check the labels printed on your module against the carrier labels. If they are mirrored, solder the module upside down (component side towards the carrier): there is no copper under the module.
 
 ## Regenerate
