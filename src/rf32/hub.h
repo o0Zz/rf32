@@ -20,6 +20,8 @@ public:
 using MessageCallback = void (*)(const Message &message, void *context);
 // Every pulse a pulse radio captures, before the decoders: raw dumps, unknown remotes.
 using PulseCallback = void (*)(const radio::PulseRadio &radio, const Pulse &pulse, void *context);
+// Every packet a packet radio receives, before its protocol decodes it: sniffing, unknown frames.
+using PacketCallback = void (*)(const protocols::PacketProtocol &protocol, const radio::Packet &packet, void *context);
 
 #ifndef RF32_TX_QUEUE_SIZE
 #define RF32_TX_QUEUE_SIZE 4
@@ -51,6 +53,8 @@ public:
     void setCallback(MessageCallback callback, void *context = nullptr);
     // Called from poll() with every captured pulse (decoding still runs). nullptr to stop.
     void setPulseCallback(PulseCallback callback, void *context = nullptr);
+    // Called from poll() with every received packet, decoded or not (decoding still runs). nullptr to stop.
+    void setPacketCallback(PacketCallback callback, void *context = nullptr);
 
     // Remotes and sensors repeat each frame several times: identical messages within this
     // window are reported once. 0 reports every copy.
@@ -106,6 +110,8 @@ private:
     void *callbackContext_{nullptr};
     PulseCallback pulseCallback_{nullptr};
     void *pulseCallbackContext_{nullptr};
+    PacketCallback packetCallback_{nullptr};
+    void *packetCallbackContext_{nullptr};
     uint32_t repeatFilterMs_{kDefaultRepeatFilterMs};
     Recent recent_[kRecentMessages]{};
     uint8_t recentNext_{0};

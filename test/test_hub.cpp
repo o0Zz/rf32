@@ -283,6 +283,32 @@ void runHubTests() {
     check(collector.messages.back().setpoint == 17.5f && collector.messages.back().temperature == 20.25f, "hub sauter",
           "target and room temperature");
 
+    // Packet callback: every received packet, decoded or not, filtered copies included
+    struct PacketCount {
+        size_t packets{0};
+        uint8_t lastLength{0};
+        ProtocolId protocol{ProtocolId::Unknown};
+    } packets;
+    hub.setPacketCallback(
+        [](const protocols::PacketProtocol &protocol, const radio::Packet &packet, void *context) {
+            PacketCount &c = *static_cast<PacketCount *>(context);
+            ++c.packets;
+            c.lastLength = packet.length;
+            c.protocol = protocol.id();
+        },
+        &packets);
+    radio::Packet junk;
+    junk.length = 3;
+    fsk.packets.push_back(junk);
+    check(hub.poll() == 0 && packets.packets == 1 && packets.lastLength == 3 && packets.protocol == ProtocolId::Sauter,
+          "hub packet callback", "undecoded packet seen");
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Boost, 25.0f)) == kSuccess && hub.poll() == 1 &&
+              packets.packets == 4 && packets.lastLength == protocols::Sauter::kFrameSize,
+          "hub packet callback", "every copy seen");
+    hub.setPacketCallback(nullptr);
+    fsk.packets.push_back(junk);
+    check(hub.poll() == 0 && packets.packets == 4, "hub packet callback", "removed");
+
     // A removed listener is not called any more
     Collector removed;
     check(hub.addListener(removed) == kSuccess, "hub listeners", "add");

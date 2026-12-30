@@ -13,6 +13,7 @@
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
+//                                                 and every 868 MHz packet in hex
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 //                                                 any message as JSON, as an MQTT gateway would get it
 // - "RFXtrx link" in menuconfig: the RFXtrx protocol (rf32/bridge/rfxtrx.h) on WiFi (TCP server, port set
@@ -220,6 +221,18 @@ static void onPulse(const radio::PulseRadio &radio, const Pulse &pulse, void *co
     static_cast<PulseDump *>(context)->add(pulse);
 }
 
+// Raw packet dump: every packet the packet radios (868 MHz) receive, decoded or not, in hex.
+static void onPacket(const protocols::PacketProtocol &protocol, const radio::Packet &packet, void *context) {
+    (void) context;
+    char line[64 + radio::kMaxPacketSize * 3];
+    int length = snprintf(line, sizeof(line), "PKT %s %u bytes, rssi %d dBm, lqi %u:", protocol.name(),
+                          static_cast<unsigned>(packet.length), packet.rssiDbm, static_cast<unsigned>(packet.lqi));
+    for (size_t i = 0; i < packet.length; ++i) {
+        length += snprintf(line + length, sizeof(line) - length, " %02X", packet.data[i]);
+    }
+    logLine(line);
+}
+
 static void runCommand(char *line) {
     if (line[0] == '#') {
         logLine(line);  // Comment: labels a capture in the dump output
@@ -320,6 +333,7 @@ static void runCommand(char *line) {
             dump.overflow = false;
         }
         hub.setPulseCallback(dump.enabled ? onPulse : nullptr, &dump);
+        hub.setPacketCallback(dump.enabled ? onPacket : nullptr);
         ESP_LOGI(TAG, "dump %s (gap %lu us, min %u pulses)", dump.enabled ? "on" : "off",
                  static_cast<unsigned long>(dump.gapUs), static_cast<unsigned>(dump.minPulses));
         return;

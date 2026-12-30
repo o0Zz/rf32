@@ -72,6 +72,11 @@ void Hub::setPulseCallback(PulseCallback callback, void *context) {
     pulseCallbackContext_ = context;
 }
 
+void Hub::setPacketCallback(PacketCallback callback, void *context) {
+    packetCallback_ = callback;
+    packetCallbackContext_ = context;
+}
+
 bool Hub::supports(ProtocolId id) const {
     for (size_t i = 0; i < pulseCount_; ++i) {
         if (pulse_[i].protocol->id() == id) {
@@ -216,6 +221,9 @@ size_t Hub::poll() {
         for (size_t n = 0; n < kMaxPacketsPerPoll && packet_[i].radio->receive(packet) == kSuccess; ++n) {
             RF32_LOG_DEBUG("%s RX %u bytes, rssi=%d dBm", packet_[i].protocol->name(), packet.length, packet.rssiDbm);
             RF32_LOG_BUFFER(packet.data, packet.length);
+            if (packetCallback_) {
+                packetCallback_(*packet_[i].protocol, packet, packetCallbackContext_);
+            }
             if (packet_[i].protocol->decode(packet.data, packet.length, message) != kSuccess) {
                 continue;
             }

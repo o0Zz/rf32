@@ -132,16 +132,18 @@ Remotes and sensors send each frame several times: the hub reports identical mes
 
 The carrier board in `hardware/carrier/` holds an ESP32-C6 SuperMini, a CC1101 868 MHz module and a CC1101 433 MHz module on a shared SPI bus:
 
-| Signal | ESP32-C6 | 868 MHz module | 433 MHz module |
+| Signal | ESP32-C6 | 868 MHz module | 433 MHz module (2x5 header pin) |
 |--------|----------|----------------|----------------|
-| SCK    | GPIO19   | SCK            | SCK            |
-| MOSI   | GPIO18   | MOSI           | MOSI           |
-| MISO   | GPIO20   | MISO           | MISO           |
+| SCK    | GPIO19   | SCK            | SCK (4)        |
+| MOSI   | GPIO18   | MOSI           | SI (3)         |
+| MISO   | GPIO20   | MISO           | SO (5)         |
 | CSn 868 | GPIO1   | CSN            |                |
-| CSn 433 | GPIO0   |                | CSN            |
-| GDO0 433 (TX data) | GPIO6 | | GDO0          |
-| GDO2 433 (RX data) | GPIO7 | | GDO2          |
-| 3V3 / GND | 3V3 / GND | VCC / GND  | VCC / GND      |
+| CSn 433 | GPIO0   |                | CSN (7)        |
+| GDO0 433 (TX data) | GPIO6 | | GDO0 (8)      |
+| GDO2 433 (RX data) | GPIO7 | | GDO2 (6)      |
+| 3V3 / GND | 3V3 / GND | VCC / GND  | VCC (1, 2) / GND (9, 10) |
+
+The 433 MHz module is the blue "TI-CC1101" board with a 2x5 header. The first carrier (silkscreen "esp32 cc1101 v1") has a wrong 2x4 footprint for it: see `hardware/carrier/README.md`.
 
 - Use a CC1101 module matched for its band: a 433 MHz module works badly at 868 MHz and the opposite.
 - Both chips share MISO: drive both CSn high before initialising the first one (`cs.init(true)` on each CSn pin), the example does it.
@@ -242,7 +244,7 @@ MQTT (broker set on the web page): every received message as JSON on `<topic>/rx
 
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
-`dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. The hub API behind it is `Hub::setPulseCallback`.
+`dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. It also prints every packet the 868 MHz radio receives, decoded or not, in hex: `PKT sauter 25 bytes, rssi -62 dBm, lqi 12: 00 20 5A ...`. The hub API behind it is `Hub::setPulseCallback` and `Hub::setPacketCallback`.
 
 "RFXtrx link" in menuconfig makes the gateway speak the RFXtrx protocol, so Home Assistant adds it with the RFXCOM RFXtrx integration:
 - **WiFi, TCP server** (default; port on the web page, 10001 by default, 0 = off): add it as a network device, with the gateway IP and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
