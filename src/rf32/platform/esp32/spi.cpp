@@ -42,6 +42,8 @@ Result SpiTransport::init() {
     } else {
         return kDeviceInitFailed;
     }
+    // Shared MISO: high while no chip drives it, so a missing or unpowered chip reads 0xFF, not noise
+    gpio_pullup_en(static_cast<gpio_num_t>(misoPin_));
 
     spi_device_interface_config_t dev{};
     dev.mode = 0;

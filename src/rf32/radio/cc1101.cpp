@@ -89,7 +89,8 @@ Result Cc1101::init(const Cc1101Config &config) {
 
     ret = strobe(kSRES);
     if (ret != kSuccess) {
-        RF32_LOG_ERROR("CC1101 reset failed (%d), check wiring", ret);
+        RF32_LOG_ERROR("CC1101 reset failed (%d): MISO stays high with CSn low, no chip answers "
+                       "(module missing or unpowered, CSn or MISO not connected)", ret);
         return kDeviceNotFound;
     }
     time_delay_ms(1);
@@ -99,7 +100,20 @@ Result Cc1101::init(const Cc1101Config &config) {
     readStatus(kStatusPartNum, partNum);
     readStatus(kStatusVersion, version);
     if (version == 0x00 || version == 0xFF) {
-        RF32_LOG_ERROR("CC1101 not found (partnum=0x%02X version=0x%02X)", partNum, version);
+        // MISO must be high (released) with CSn high and go low (CHIP_RDYn) with CSn low
+        spi_.deselect();
+        const bool idleHigh = spi_.misoHigh();
+        bool selectedHigh = true;
+        if (spi_.select() == kSuccess) {
+            time_delay_us(500);
+            selectedHigh = spi_.misoHigh();
+            spi_.deselect();
+        }
+        RF32_LOG_ERROR("CC1101 not found (partnum=0x%02X version=0x%02X, MISO %s with CSn high, %s with CSn low): %s",
+                       partNum, version, idleHigh ? "high" : "LOW", selectedHigh ? "HIGH" : "low",
+                       !idleHigh ? "MISO held low: shorted to GND, or another chip selected"
+                       : selectedHigh ? "the chip does not answer: check VCC, GND, CSn and MISO"
+                                      : "the chip answers CSn: check SCK and MOSI");
         return kDeviceNotFound;
     }
     RF32_LOG_INFO("CC1101 found (partnum=0x%02X version=0x%02X)", partNum, version);
