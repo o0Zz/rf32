@@ -15,6 +15,7 @@
 //     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
 //     sweep [range] [step] [s] [center] (kHz)     868 MHz frequency sweep while a remote is pressed
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
+//     set <key> [value] | restart                 changes a setting, e.g. set wifi_ssid My network
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //                                                 and every 868 MHz packet in hex
 //     {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
@@ -34,6 +35,7 @@
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -337,6 +339,22 @@ static void runCommand(char *line) {
         const Result ret = settings.set(key, nameAt > 0 ? line + nameAt : "");
         ESP_LOGI(TAG, "Sauter remote %06lX named: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
         return;
+    }
+    // set <key> [value]: any setting (WiFi from the USB console: set wifi_ssid ..., set wifi_password ...),
+    // the value is the rest of the line (spaces kept), empty removes it. Applied at the next restart.
+    char key[Settings::kMaxKeyLength + 1];
+    int valueAt = 0;
+    if (strncmp(line, "set ", 4) == 0 && sscanf(line + 4, "%31s %n", key, &valueAt) == 1) {
+        const char *value = valueAt > 0 ? line + 4 + valueAt : "";
+        const Result ret = *value ? settings.set(key, value) : settings.remove(key);
+        ESP_LOGI(TAG, "%s %s: %s (%d), restart to apply", *value ? "set" : "removed", key,
+                 ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+    if (strcmp(line, "restart") == 0) {
+        ESP_LOGI(TAG, "Restarting");
+        vTaskDelay(pdMS_TO_TICKS(200));
+        esp_restart();
     }
     // protocols <hex>: protocols switched off (bit per ProtocolId), applied at the next restart
     unsigned long long mask = 0;
