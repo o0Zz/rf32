@@ -4,6 +4,8 @@
 
 [![Build](https://github.com/o0Zz/rf32/actions/workflows/build.yml/badge.svg)](https://github.com/o0Zz/rf32/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![RFXtrx compatible](https://img.shields.io/badge/RFXtrx-compatible-orange.svg)](projects/RFXCOMProXL1/README.md)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT%20discovery-41BDF5.svg)](doc/home-assistant.md)
 
 rf32 is an open source, multi-protocol sub-GHz radio gateway. It comes in two flavours:
 
@@ -12,7 +14,16 @@ rf32 is an open source, multi-protocol sub-GHz radio gateway. It comes in two fl
 
 Both run the same C++ library, which you can also embed in your own ESP-IDF, Arduino or PIC24 project.
 
-<p align="center"><img src="hardware/carrier/supermini/render-top.png" width="420" alt="rf32 ESP32 carrier board"></p>
+<table align="center">
+<tr>
+<td align="center"><img src="doc/images/rfxtrx433xl.jpg" height="220" alt="RFXCOM RFXtrx433XL board"></td>
+<td align="center"><img src="hardware/carrier/supermini/render-top.png" height="220" alt="rf32 ESP32 carrier board"></td>
+</tr>
+<tr>
+<td align="center"><b>RFXCOM RFXtrx433XL</b><br>flash rf32, keep your RFXCOM integration</td>
+<td align="center"><b>ESP32 gateway</b><br>433 + 868 MHz, WiFi, MQTT</td>
+</tr>
+</table>
 
 ## Why rf32
 
