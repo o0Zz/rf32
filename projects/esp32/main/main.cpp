@@ -57,6 +57,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/homeeasy_eu.h"
@@ -141,6 +142,7 @@ static protocols::Impuls impuls;
 static protocols::ChaconEmw200 emw200;
 static protocols::RisingSun risingSun;
 static protocols::Energenie5 energenie;
+static protocols::EnergenieEner002 ener002;
 static protocols::Hideki hideki;
 static protocols::LaCrosseTx141 tx141;
 static protocols::AmbientF007th f007th;
@@ -150,7 +152,7 @@ static protocols::SelectPlus selectPlus;
 // 433 MHz protocols in registration order: a frame is reported by the first one that decodes it.
 // PT2262 remotes: the most specific formats first, Pt2262 (any code) last.
 static protocols::PulseProtocol *const kPulseProtocols[] = {
-    &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &impuls,
+    &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &ener002, &impuls,
     &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &x10Security, &byron, &selectPlus,
     &hideki, &tx141, &f007th, &livolo, &wt450, &maverick,
 };

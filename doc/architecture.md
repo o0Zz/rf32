@@ -10,10 +10,10 @@
    PulseProtocol (OOK)                                    PacketProtocol (FSK)
    SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
    Pt2262 Arc ElroAb400d Impuls ChaconEmw200
-   RisingSun Energenie5 HomeEasyEu X10 Livolo
-   X10Security ByronSx SelectPlus Oregon LaCrosseTx
-   LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th Wt450
-   MaverickEt73x
+   RisingSun Energenie5 EnergenieEner002 HomeEasyEu
+   X10 X10Security Livolo ByronSx SelectPlus
+   Oregon LaCrosseTx LaCrosseTx141 FineOffsetWh2
+   Hideki AmbientF007th Wt450 MaverickEt73x
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio

@@ -22,6 +22,7 @@
 | `ChaconEmw200` | 433.92 MHz OOK | Chacon EMW200 plugs (channel A..C, buttons 1..4) | yes | yes | Written from rfcontroljs, not tested on hardware yet |
 | `RisingSun` | 433.92 MHz OOK | Rising Sun RSL366, Conrad, PROmax, COCO GDR2 / Chacon 54660, Maplin plugs (rc-switch "type B") | yes | yes | Written from rc-switch and rfcontroljs, not tested on hardware yet |
 | `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
+| `EnergenieEner002` | 433.92 MHz OOK | Energenie ENER002 / ENER010 sockets and remotes, MiHome legacy OOK sockets | yes | yes | Command bits and timings from pyenergenie (ENER314 board), not tested on hardware yet |
 | `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
 | `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
 | `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
@@ -51,9 +52,10 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - `Pt2262` reports any 24-bit fixed code: `address` is the first 20 bits, `raw` the last 4, `pulse_us` the pulse length of that remote. To copy a remote, press it, then send the same JSON back, or `Pt2262::message(0xABCDE2, pulseUs)`. Some receivers only accept a pulse length close to the one of their remote.
 - `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
 - ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
-- The other plugs with a PT2262 give a meaning to the same codes. Add the most specific first: `RisingSun`, `ChaconEmw200`, `Energenie5`, `Impuls`, `Arc`, `ElroAb400d`, then `Pt2262`. Some codes are valid in two formats (an EMW200 "off" is also a RisingSun "off"): the first one reports them.
+- The other plugs with a PT2262 give a meaning to the same codes. Add the most specific first: `RisingSun`, `ChaconEmw200`, `Energenie5`, `EnergenieEner002`, `Impuls`, `Arc`, `ElroAb400d`, then `Pt2262`. Some codes are valid in two formats (an EMW200 "off" is also a RisingSun "off"): the first one reports them.
 - `ElroAb400d::message(system, device, on)` and `Impuls::message(...)`: the DIP switches, switch 1 / A = bit 4, 1 = switch on. The usual remotes have one device switch on: A = 16, B = 8, C = 4, D = 2, E = 1.
 - `RisingSun::message(system 0..3, unit 1..4, on)`, `ChaconEmw200::message('A'..'C', 1..4, on)`, `Energenie5::message(jumpers, button 1..5, on)`.
+- `EnergenieEner002::message(house address, socket 1..4 or 0 for all, on)`. The house address is 20 bits: copy it from a press of the remote, or pick one and pair the socket (hold its button until it flashes, then send "on"). Only codes with a short pulse of 170..250 us are taken; other EV1527 remotes stay `Pt2262`.
 
 ## Livolo, SelectPlus
 

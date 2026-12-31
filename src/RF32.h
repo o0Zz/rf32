@@ -22,6 +22,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/homeeasy_eu.h"

@@ -49,6 +49,7 @@ LIBRARY = [
     "rf32/protocols/chacon_emw200.cpp",
     "rf32/protocols/elro_ab400d.cpp",
     "rf32/protocols/energenie5.cpp",
+    "rf32/protocols/energenie_ener002.cpp",
     "rf32/protocols/fine_offset_wh2.cpp",
     "rf32/protocols/hideki.cpp",
     "rf32/protocols/homeeasy_eu.cpp",

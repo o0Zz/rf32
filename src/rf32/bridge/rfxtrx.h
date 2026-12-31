@@ -46,6 +46,8 @@ namespace bridge {
 //   OWL meters    0x5A energy (Oregon CM119 / CM160 subtype ELEC2, CM180 ELEC3), id = address & 0xFFFF.
 //                 Only the frames with the total: the CM180 frames with the power alone are not
 //                 reported (the host would read a total of 0).
+//   EnergenieEner002  0x10 Lighting1 ENER010 for the house addresses kHouseBase + 0..15 (A..P, rf32's
+//                 choice), socket 1..4, group on / off; other remote addresses as 0x13 Lighting4.
 //   X10Security   0x20 Security1 X10 door / motion / remote, id2 / id3 = 16-bit id, status (normal,
 //                 alarm, delayed, motion, arm, disarm, panic, lights, tamper 0x80). Receive only.
 // Sauter and Seamaid have no RFXtrx equivalent: their messages are not reported.

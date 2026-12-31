@@ -27,6 +27,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx141.h"
@@ -831,13 +832,35 @@ void testLighting1Family() {
     got = decodeAll(energenie, pt2262Frames(4478268, 190));
     check(!got.empty() && sameContent(got[0], Energenie5::message(21, 1, false)), "energenie capture", "off");
 
+    // Energenie ENER002: 20-bit house address, socket 1..4 or all
+    using protocols::EnergenieEner002;
+    EnergenieEner002 ener002;
+    loopback(ener002, {"ener002 1 on", EnergenieEner002::message(0x6C6C6, 1, true),
+                       EnergenieEner002::message(0x6C6C6, 1, true)}, 60);
+    loopback(ener002, {"ener002 4 off", EnergenieEner002::message(0xA5A5A, 4, false),
+                       EnergenieEner002::message(0xA5A5A, 4, false)}, 60);
+    loopback(ener002, {"ener002 all on", EnergenieEner002::message(0x00001, 0, true),
+                       EnergenieEner002::message(0x00001, 0, true)}, 60);
+    // pyenergenie: default house 0x6C6C6, socket 1 on = command bits 1111, socket 2 off = 0110
+    check(pt2262Code(ener002, EnergenieEner002::message(0x6C6C6, 1, true)) == 0x6C6C6F &&
+              pt2262Code(ener002, EnergenieEner002::message(0x6C6C6, 2, false)) == 0x6C6C66 &&
+              pt2262Code(ener002, EnergenieEner002::message(0x6C6C6, 0, false)) == 0x6C6C6C,
+          "ener002 codes", "pyenergenie command bits");
+    ener002.reset();
+    check(decodeAll(ener002, pt2262Frames(0x6C6C6F, 350)).empty(), "ener002", "350 us remote left to Pt2262");
+    ener002.reset();
+    check(decodeAll(ener002, pt2262Frames(0x6C6C61, 208)).empty(), "ener002", "unknown command bits");
+    check(ener002.validate(EnergenieEner002::message(0x100000, 1, true)) == kInvalidParameters &&
+              ener002.validate(EnergenieEner002::message(1, 5, true)) == kInvalidParameters,
+          "ener002 validate", "address, socket");
+
     check(impuls.validate(Impuls::message(0, 1, true)) == kInvalidParameters, "impuls validate", "system 0");
     check(emw200.validate(ChaconEmw200::message('D', 1, true)) == kInvalidParameters, "emw200 validate", "channel D");
 
     // Hub order: the most specific format first, PT2262 (any code) last
     protocols::Arc arc;
     protocols::Pt2262 pt2262;
-    PulseProtocol *order[] = {&risingSun, &emw200, &energenie, &impuls, &arc, &elro, &pt2262};
+    PulseProtocol *order[] = {&risingSun, &emw200, &energenie, &ener002, &impuls, &arc, &elro, &pt2262};
     struct Sent {
         const PulseProtocol *by;
         Message message;
@@ -847,6 +870,8 @@ void testLighting1Family() {
         {&emw200, ChaconEmw200::message('A', 1, false)},
         {&emw200, ChaconEmw200::message('C', 4, true)},
         {&energenie, Energenie5::message(7, 2, false)},
+        {&ener002, EnergenieEner002::message(0x6C6C6, 3, true)},
+        {&ener002, EnergenieEner002::message(0x12345, 0, false)},
         {&impuls, Impuls::message(0x10, 0x04, true)},
         {&arc, protocols::Arc::message('D', 7, false)},
         {&elro, ElroAb400d::message(0x0A, 0x08, true)},

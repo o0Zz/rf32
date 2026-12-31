@@ -11,6 +11,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/livolo.h"
@@ -50,6 +51,7 @@ constexpr ModeBit kModeBits[] = {
     {ProtocolId::ChaconEmw200, 2, 1},
     {ProtocolId::RisingSun, 2, 1},
     {ProtocolId::Energenie5, 2, 1},
+    {ProtocolId::EnergenieEner002, 2, 1},
     {ProtocolId::ChaconDio, 2, 2},   // AC
     {ProtocolId::HomeEasyEu, 2, 3},  // HomeEasy EU
     {ProtocolId::Oregon, 2, 5},      // Oregon Scientific
@@ -655,6 +657,38 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
         length = 10;
         break;
     }
+    case ProtocolId::EnergenieEner002: {
+        // Houses A..P: Lighting1 ENER010 (rf32's choice of addresses); other remotes as Lighting4
+        const uint8_t code = protocols::EnergenieEner002::commandCode(message);
+        if (code == 0xFF) {
+            return 0;
+        }
+        const uint32_t house = message.address - protocols::EnergenieEner002::kHouseBase;
+        const bool group = message.has(field::kGroup) && message.group;
+        p[1] = kLighting1;
+        if (message.address >= protocols::EnergenieEner002::kHouseBase && house <= 15) {
+            p[0] = 0x07;
+            p[2] = 0x08;  // Energenie ENER010
+            p[4] = static_cast<uint8_t>('A' + house);
+            p[5] = group ? 0 : message.unit;
+            p[6] = message.command == Command::On ? (group ? 0x06 : 0x01) : (group ? 0x05 : 0x00);
+            p[7] = signalByte(message, false);
+            length = 8;
+            break;
+        }
+        const uint32_t raw = (message.address << 4 | code) & 0xFFFFFF;
+        p[0] = 0x09;
+        p[1] = kLighting4;
+        p[2] = 0x00;  // PT2262
+        p[4] = static_cast<uint8_t>(raw >> 16);
+        p[5] = static_cast<uint8_t>(raw >> 8);
+        p[6] = static_cast<uint8_t>(raw);
+        p[7] = static_cast<uint8_t>(protocols::EnergenieEner002::kPulseUs >> 8);
+        p[8] = static_cast<uint8_t>(protocols::EnergenieEner002::kPulseUs);
+        p[9] = signalByte(message, false);
+        length = 10;
+        break;
+    }
     case ProtocolId::SomfyRts:
         length = encodeSomfy(message, p);
         break;
@@ -734,6 +768,18 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
                 return kNotSupported;
             }
         }
+        if (subtype == 0x08 && p[4] >= 'A' && p[4] <= 'P') {  // Energenie ENER010: houses at kHouseBase
+            const uint32_t address = protocols::EnergenieEner002::kHouseBase + static_cast<uint32_t>(p[4] - 'A');
+            if ((p[6] == 0x00 || p[6] == 0x01) && p[5] >= 1 && p[5] <= 4) {
+                message = protocols::EnergenieEner002::message(address, p[5], p[6] == 0x01);
+                return kSuccess;
+            }
+            if (p[6] == 0x05 || p[6] == 0x06) {
+                message = protocols::EnergenieEner002::message(address, 0, p[6] == 0x06);
+                return kSuccess;
+            }
+            return kNotSupported;
+        }
         if (p[4] < 'A' || p[4] > 'P' || p[6] > 0x01) {
             return kNotSupported;  // The other Lighting1 types: on / off only
         }
@@ -781,7 +827,7 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
                                                      static_cast<uint8_t>(unit > 5 ? unit - 5 : unit), on);
             return kSuccess;
         default:
-            return kNotSupported;  // Philips SBC, Energenie ENER010, HQ COCO-20: codes unknown
+            return kNotSupported;  // Philips SBC, HQ COCO-20: codes unknown
         }
     }
     if (type == kLighting5) {

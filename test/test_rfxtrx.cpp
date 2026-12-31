@@ -15,6 +15,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/rising_sun.h"
@@ -183,6 +184,24 @@ void codecTests() {
           "rfxtrx livolo decode", "gang 1 toggle");
     check(decoded({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x00, 0x08, 0x00, 0x00}, message) == kNotSupported,
           "rfxtrx livolo", "dimming is not supported");
+
+    // Energenie ENER010: houses A..P at kHouseBase, others as Lighting4
+    using protocols::EnergenieEner002;
+    check(encoded(EnergenieEner002::message(0x6C6C6, 2, true)) == Bytes({0x07, 0x10, 0x08, 0x00, 'G', 0x02, 0x01, 0x00}),
+          "rfxtrx ener010 encode", "G2 on");
+    check(encoded(EnergenieEner002::message(0x6C6C0, 0, false)) == Bytes({0x07, 0x10, 0x08, 0x00, 'A', 0x00, 0x05, 0x00}),
+          "rfxtrx ener010 encode", "A all off");
+    check(encoded(EnergenieEner002::message(0x12345, 1, true)) ==
+              Bytes({0x09, 0x13, 0x00, 0x00, 0x12, 0x34, 0x5F, 0x00, 0xD0, 0x00}),
+          "rfxtrx ener010 encode", "other house as Lighting4");
+    check(decoded({0x07, 0x10, 0x08, 0x00, 'G', 0x03, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, EnergenieEner002::message(0x6C6C6, 3, false)),
+          "rfxtrx ener010 decode", "G3 off");
+    check(decoded({0x07, 0x10, 0x08, 0x00, 'P', 0x00, 0x06, 0x00}, message) == kSuccess &&
+              sameContent(message, EnergenieEner002::message(0x6C6CF, 0, true)),
+          "rfxtrx ener010 decode", "P all on");
+    check(decoded({0x07, 0x10, 0x08, 0x00, 'A', 0x05, 0x01, 0x00}, message) == kNotSupported, "rfxtrx ener010 decode",
+          "socket 5");
 
     // Chime SelectPlus
     check(encoded(protocols::SelectPlus::message(0x1C33)) == Bytes({0x07, 0x16, 0x02, 0x00, 0x1C, 0x33, 0x01, 0x00}),

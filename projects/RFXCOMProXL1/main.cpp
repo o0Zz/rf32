@@ -42,6 +42,7 @@
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
+#include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/homeeasy_eu.h"
@@ -114,6 +115,7 @@ static protocols::Impuls impuls;
 static protocols::ChaconEmw200 emw200;
 static protocols::RisingSun risingSun;
 static protocols::Energenie5 energenie;
+static protocols::EnergenieEner002 ener002;
 static protocols::Hideki hideki;
 static protocols::LaCrosseTx141 tx141;
 static protocols::AmbientF007th f007th;
@@ -262,6 +264,7 @@ int main() {
     hub.add(risingSun, radio433);
     hub.add(emw200, radio433);
     hub.add(energenie, radio433);
+    hub.add(ener002, radio433);
     hub.add(impuls, radio433);
     hub.add(arc, radio433);
     hub.add(elro, radio433);
