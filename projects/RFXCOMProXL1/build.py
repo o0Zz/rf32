@@ -66,6 +66,7 @@ LIBRARY = [
     "rf32/protocols/seamaid.cpp",
     "rf32/protocols/select_plus.cpp",
     "rf32/protocols/somfy_rts.cpp",
+    "rf32/protocols/wt450.cpp",
     "rf32/protocols/x10.cpp",
     "rf32/protocols/x10_security.cpp",
     "rf32/core/settings.cpp",

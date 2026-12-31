@@ -55,8 +55,10 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind, 0x54 temperature + humidity + pressure, 0x57 UV |
+| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th, Wt450 | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind, 0x54 temperature + humidity + pressure, 0x57 UV |
 | Oregon OWL CM119 / CM160 / CM180 | 0x5A energy (ELEC2, ELEC3), frames with the total only |
+
+WT450 uses the 0x52 subtype of its RFXCOM label (WT260 / WT450), which Rs8706w also uses: two such sensors only clash if their ids match.
 
 The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 

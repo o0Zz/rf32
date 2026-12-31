@@ -12,7 +12,7 @@
    Pt2262 Arc ElroAb400d Impuls ChaconEmw200
    RisingSun Energenie5 HomeEasyEu X10 Livolo
    X10Security ByronSx SelectPlus Oregon LaCrosseTx
-   LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th
+   LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th Wt450
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio

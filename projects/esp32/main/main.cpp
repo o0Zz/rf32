@@ -74,6 +74,7 @@
 #include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/wt450.h"
 #include "rf32/protocols/x10_security.h"
 #include "rf32/radio/cc1101_radios.h"
 #include "led.h"
@@ -131,6 +132,7 @@ static protocols::FineOffsetWh2 fineOffset;
 static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
 static protocols::X10Security x10Security;
+static protocols::Wt450 wt450;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -148,7 +150,7 @@ static protocols::SelectPlus selectPlus;
 static protocols::PulseProtocol *const kPulseProtocols[] = {
     &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &impuls,
     &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &x10Security, &byron, &selectPlus,
-    &hideki, &tx141, &f007th, &livolo,
+    &hideki, &tx141, &f007th, &livolo, &wt450,
 };
 
 // Protocols switched off on the web page: bit (1 << ProtocolId), hex in the "protocols_off" setting.

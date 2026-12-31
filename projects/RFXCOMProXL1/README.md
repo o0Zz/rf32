@@ -43,7 +43,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | SelectPlus doorbells | Chime SelectPlus | yes | yes |
 | ELRO AB400D, IMPULS, Chacon EMW200, RisingSun, Energenie 5-gang | Lighting1 | yes | on / off (also COCO GDR2 and Waveman, sent as RisingSun and ARC) |
 | Livolo | Lighting5 Livolo | yes | all off, toggle 1..10, scenes |
-| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse TX and TX141, Fine Offset, Hideki, Ambient F007TH, RS8706W | temperature, humidity, temperature + humidity, rain, wind, temperature + humidity + pressure, UV | yes | - |
+| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse TX and TX141, Fine Offset, Hideki, Ambient F007TH, RS8706W, WT450 | temperature, humidity, temperature + humidity, rain, wind, temperature + humidity + pressure, UV | yes | - |
 | Oregon OWL CM119 / CM160 / CM180 | Energy ELEC2 / ELEC3 (frames with the total) | yes | - |
 | Seamaid | none | not reported | - |
 

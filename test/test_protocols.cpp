@@ -19,6 +19,7 @@
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "rf32/protocols/wt450.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/protocols/x10_security.h"
 #include "rf32/protocols/ambient_f007th.h"
@@ -1139,6 +1140,73 @@ void testSelectPlus() {
     check(p.validate(SelectPlus::message(0x2000)) == kInvalidParameters, "selectplus validate", "14-bit address");
 }
 
+// --- WT450 ---
+
+Message wt450(uint8_t house, uint8_t channel, float temperature, float humidity, bool batteryLow) {
+    Message m = sensor(ProtocolId::Wt450, house, channel);
+    m.setTemperature(temperature);
+    m.setHumidity(humidity);
+    m.setBatteryLow(batteryLow);
+    return m;
+}
+
+// Differential Manchester transmission of 36-bit frames given as bit strings, first bit first.
+std::vector<Pulse> wt450Bits(const std::vector<std::string> &frames) {
+    std::vector<Pulse> v;
+    push(v, false, 20000);
+    for (const std::string &frame : frames) {
+        bool level = true;
+        for (char bit : frame) {
+            if (bit == '1') {
+                push(v, level, 976);
+                push(v, !level, 976);
+            } else {
+                push(v, level, 1952);
+                level = !level;
+            }
+        }
+        push(v, false, 20000);
+    }
+    return v;
+}
+
+void testWt450() {
+    protocols::Wt450 p;
+    // Values of the rtl_433 test captures
+    loopback(p, {"wt450 13 ch1 25.5 14", wt450(13, 1, 25.5f, 14, false), wt450(13, 1, 25.5f, 14, false)});
+    loopback(p, {"wt450 2 ch3 25.875 14", wt450(2, 3, 25.875f, 14, false), wt450(2, 3, 25.875f, 14, false)});
+    loopback(p, {"wt450 1 ch2 21.125 0", wt450(1, 2, 21.125f, 0, false), wt450(1, 2, 21.125f, 0, false)});
+    loopback(p, {"wt450 1 ch3 20.938 57 battery low", wt450(1, 3, 20.9375f, 57, true),
+                 wt450(1, 3, 20.9375f, 57, true)});
+    loopback(p, {"wt450 15 ch4 -12.25 100", wt450(15, 4, -12.25f, 100, false), wt450(15, 4, -12.25f, 100, false)});
+
+    // Example frame of the protocol description: house 1, channel 1, 59 %, 23.5625 C (twice: the
+    // sequence differs, the reading is the same)
+    const std::vector<Pulse> doc =
+        wt450Bits({"110000010011001110110100100110011000", "110000010011001110110100100110011000"});
+    p.reset();
+    std::vector<Message> got = decodeAll(p, doc);
+    check(got.size() == 1 && sameContent(got[0], wt450(1, 1, 23.5625f, 59, false)), "wt450 document example",
+          "house 1, 59 %, 23.5625 C");
+    // The header of rtl_433's description, sequence 0 then 1 (parity bits follow)
+    got = decodeAll(p, wt450Bits({"110000010011001110000011101100110001", "110000010011001110000011101100110100"}));
+    check(got.size() == 1 && sameContent(got[0], wt450(1, 1, 9.1875f, 56, false)), "wt450 header example",
+          "two copies, sequence ignored");
+    // A single copy, a bad parity, a bad preamble: nothing
+    p.reset();
+    check(decodeAll(p, wt450Bits({"110000010011001110110100100110011000"})).empty(), "wt450", "one copy not reported");
+    check(decodeAll(p, wt450Bits({"110000010011001110110100100110011001", "110000010011001110110100100110011001"}))
+              .empty(),
+          "wt450", "bad parity");
+    check(decodeAll(p, wt450Bits({"100000010011001110110100100110010100", "100000010011001110110100100110010100"}))
+              .empty(),
+          "wt450", "bad preamble");
+    check(p.validate(wt450(16, 1, 20, 50, false)) == kInvalidParameters &&
+              p.validate(wt450(1, 5, 20, 50, false)) == kInvalidParameters &&
+              p.validate(wt450(1, 1, 80, 50, false)) == kInvalidParameters,
+          "wt450 validate", "house, channel, temperature range");
+}
+
 void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
@@ -1157,9 +1225,10 @@ void testCrossTalk() {
     protocols::AmbientF007th f007thP;
     protocols::Livolo livoloP;
     protocols::SelectPlus selectPlusP;
+    protocols::Wt450 wt450P;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1188,6 +1257,7 @@ void testCrossTalk() {
         encode(f007thP, f007th(0x25, 5, 21.5f, 35, true)),
         encode(livoloP, protocols::Livolo::message(6400, 1)),
         encode(selectPlusP, protocols::SelectPlus::message(0x1C33)),
+        encode(wt450P, wt450(13, 1, 25.5f, 14, false)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1226,6 +1296,7 @@ void runProtocolTests() {
     testHideki();
     testLaCrosseTx141();
     testAmbientF007th();
+    testWt450();
     testLivolo();
     testSelectPlus();
     testCrossTalk();

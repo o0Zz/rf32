@@ -58,6 +58,7 @@
 #include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/wt450.h"
 #include "rf32/protocols/x10_security.h"
 #include "rf32/radio/th71221.h"
 
@@ -104,6 +105,7 @@ static protocols::FineOffsetWh2 fineOffset;
 static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
 static protocols::X10Security x10Security;
+static protocols::Wt450 wt450;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -273,6 +275,7 @@ int main() {
     hub.add(tx141, radio433);
     hub.add(f007th, radio433);
     hub.add(livolo, radio433);
+    hub.add(wt450, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

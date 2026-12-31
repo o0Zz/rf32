@@ -28,7 +28,7 @@ Both run the same C++ library, which you can also embed in your own ESP-IDF, Ard
 ## Why rf32
 
 - **Your RFXtrx433XL, open.** The firmware runs on the board's own PIC24 and TH71221 radio. Each command gets its ACK or NAK. The receiving modes are saved in flash. Somfy RTS remotes can be listed and erased from the host. Firmware type "Pro XL", ready for the Home Assistant RFXCOM integration.
-- **25 protocols, one message format.** Somfy RTS, Chacon DIO / HomeEasy, Sauter heaters, Oregon Scientific (with OWL energy meters), La Crosse, Nexus / Rubicson, Fine Offset, Hideki, Ambient F007TH, PT2262 / EV1527, ARC / KlikAanKlikUit, X10 lighting and security, Livolo, Byron SX and SelectPlus doorbells, ELRO, IMPULS, Energenie and more. [Full list](doc/protocols.md).
+- **26 protocols, one message format.** Somfy RTS, Chacon DIO / HomeEasy, Sauter heaters, Oregon Scientific (with OWL energy meters), La Crosse, Nexus / Rubicson, Fine Offset, Hideki, Ambient F007TH, WT450, PT2262 / EV1527, ARC / KlikAanKlikUit, X10 lighting and security, Livolo, Byron SX and SelectPlus doorbells, ELRO, IMPULS, Energenie and more. [Full list](doc/protocols.md).
 - **Home Assistant, zero YAML.** The ESP32 gateway announces what it hears through MQTT discovery:
   - heaters as climate entities (modes, presets, setpoint, room temperature);
   - plugs as switches;

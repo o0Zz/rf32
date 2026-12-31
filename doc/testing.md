@@ -11,6 +11,7 @@ They cover:
 - Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation, the HomeEasy EU command words of RFLink's examples, a Byron SX capture.
 - Nexus (humidity and CRC variants, old Digoo driver timings), La Crosse, Fine Offset, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.
 - Hideki, La Crosse TX141 (TH, Bv2, W), F007TH: captures from the rtl_433_tests repository decode to rtl_433's values; Hideki encodes the Cresta document example bit for bit. Livolo and the short pulse PT2262 plugs (Impuls) are tested with ±40 µs distortion, TX141 with ±60 µs.
+- WT450: loopback with the values of the rtl_433 test captures, the example frames of the protocol description (reported once two copies agree, sequence ignored), parity and preamble errors.
 - X10 security: the events of the rtl_433 test captures (door open / closed, delay, battery low), motion, key fob, parity / id / complement errors, no cross-talk with X10 lighting.
 - PT2262 plugs: rc-switch symbols, Etekcity captures, which protocol reports each code in the hub order. SelectPlus: the RFLink capture.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.

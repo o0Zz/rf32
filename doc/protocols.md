@@ -26,6 +26,7 @@
 | `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
 | `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
 | `LaCrosseTx141` | 433.92 MHz OOK | La Crosse TX141TH-Bv2, TX141-Bv2 / Bv3, TX141W, TX145wsdth, TFA 30.3221, ThermoPro | yes | (tests) | Written from rtl_433 `lacrosse_tx141x.c`, decodes rtl_433 test captures, not tested on hardware yet |
+| `Wt450` | 433.92 MHz OOK | WT450 / WT450H / WT260H / WT405H / WT440H thermo-hygrometers (UPM, Esic, Unitec) | yes | (tests) | Written from rtl_433 `wt450.c`, decodes the example frames of its protocol description, not tested on hardware yet |
 | `AmbientF007th` | 433.92 MHz OOK | Ambient Weather F007TH / F012TH, TFA 30.3208.02, SwitchDoc F016TH | yes | (tests) | Written from rtl_433 `ambient_weather.c`, decodes rtl_433 test captures, not tested on hardware yet |
 
 The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.

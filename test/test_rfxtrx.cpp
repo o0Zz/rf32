@@ -308,6 +308,16 @@ void codecTests() {
     check(encoded(rubicson) == Bytes({0x08, 0x50, 0x09, 0x00, 0x5A, 0x02, 0x80, 0x0F, 0x00}), "rfxtrx temp",
           "Rubicson -1.5 C, battery low");
 
+    Message wt450;
+    wt450.protocol = ProtocolId::Wt450;
+    wt450.address = 13;
+    wt450.unit = 1;
+    wt450.setTemperature(25.5f);
+    wt450.setHumidity(14);
+    wt450.setBatteryLow(false);
+    check(encoded(wt450) == Bytes({0x0A, 0x52, 0x08, 0x00, 0x0D, 0x01, 0x00, 0xFF, 0x0E, 0x02, 0x09}),
+          "rfxtrx temp hum", "WT450 25.5 C, 14 %");
+
     Message baro;
     baro.protocol = ProtocolId::Oregon;
     baro.address = 0x5D5041;

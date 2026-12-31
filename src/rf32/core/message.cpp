@@ -36,6 +36,7 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::Livolo:    return "livolo";
         case ProtocolId::SelectPlus: return "select_plus";
         case ProtocolId::X10Security: return "x10_security";
+        case ProtocolId::Wt450:     return "wt450";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }
