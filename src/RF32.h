@@ -3,6 +3,7 @@
 // rf32: multi-protocol sub-GHz RF gateway library for ESP32 (and Arduino), like an RFXCOM box.
 // Arduino entry point: includes everything.
 
+#include "rf32/bridge/home_assistant.h"
 #include "rf32/bridge/rfxtrx.h"
 #include "rf32/core/message.h"
 #include "rf32/core/result.h"

@@ -1,5 +1,7 @@
 #include "rf32/core/message.h"
 
+#include "rf32/core/json_writer.h"
+
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -102,54 +104,7 @@ bool sameFloat(float a, float b) {
     return fabsf(a - b) < 0.001f;
 }
 
-// Appends to a fixed buffer, keeps it terminated, counts what was written.
-class Writer {
-public:
-    Writer(char *out, size_t size) : out_(out), size_(size) {
-        if (size_ > 0) {
-            out_[0] = '\0';
-        }
-    }
-
-    void add(const char *format, ...) {
-        if (used_ + 1 >= size_) {
-            return;
-        }
-        va_list args;
-        va_start(args, format);
-        const int n = vsnprintf(out_ + used_, size_ - used_, format, args);
-        va_end(args);
-        if (n > 0) {
-            used_ += static_cast<size_t>(n);
-            if (used_ >= size_) {
-                used_ = size_ - 1;
-            }
-        }
-    }
-
-    // ,"name":value with one decimal (or none), without %f: avr-libc's printf prints "?" for floats.
-    void addNumber(const char *name, float value, bool oneDecimal) {
-        const float scaled = oneDecimal ? value * 10.0f : value;
-        long rounded = static_cast<long>(scaled < 0 ? scaled - 0.5f : scaled + 0.5f);
-        const char *sign = "";
-        if (rounded < 0) {
-            sign = "-";
-            rounded = -rounded;
-        }
-        if (oneDecimal) {
-            add(",\"%s\":%s%ld.%ld", name, sign, rounded / 10, rounded % 10);
-        } else {
-            add(",\"%s\":%s%ld", name, sign, rounded);
-        }
-    }
-
-    size_t length() const { return used_; }
-
-private:
-    char *out_;
-    size_t size_;
-    size_t used_{0};
-};
+using Writer = JsonWriter;
 
 }  // namespace
 

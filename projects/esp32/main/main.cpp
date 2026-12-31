@@ -41,6 +41,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "rf32/bridge/home_assistant.h"
 #include "rf32/bridge/rfxtrx.h"
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
@@ -96,6 +97,10 @@ static esp32::UsbSerial rfxtrxPort;
 static esp32::Uart rfxtrxPort(UART_NUM_1, CONFIG_RF32_RFXTRX_UART_TX, CONFIG_RF32_RFXTRX_UART_RX, 38400);
 #endif
 static bridge::Rfxtrx rfxtrx(hub, rfxtrxPort);
+// Home Assistant MQTT discovery: climates, switches and sensors of the enabled protocols
+static bridge::HomeAssistant homeAssistant(
+    hub, [](const char *topic, const char *payload, bool retain, void *) { mqttPublishTo(topic, payload, retain); });
+static bool homeAssistantOn = false;
 // Settings (Somfy rolling codes, web settings) in the "rf32" partition of partitions.csv
 static esp32::PartitionFlash settingsFlash("rf32");
 static FlashSettings settings(settingsFlash);
@@ -384,6 +389,7 @@ static void runCommand(char *line) {
         char key[20];
         sauterNameKey(address, key);
         const Result ret = settings.set(key, nameAt > 0 ? line + nameAt : "");
+        homeAssistant.announce(protocols::Sauter::message(address, HeaterMode::Off));  // New name in Home Assistant
         ESP_LOGI(TAG, "Sauter remote %06lX named: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
         return;
     }
@@ -553,6 +559,7 @@ static void runCommand(char *line) {
         char key[20];
         sauterNameKey(remote, key);
         settings.remove(key);
+        homeAssistant.forget(protocols::Sauter::message(remote, HeaterMode::Off));  // While still learned
         ret = sauter.forget(remote);
         ESP_LOGI(TAG, "Sauter remote %06lX removed: %s (%d)", static_cast<unsigned long>(remote),
                  ret == kSuccess ? "ok" : "failed", ret);
@@ -794,7 +801,23 @@ extern "C" void app_main(void) {
     }
 
     webInit(settings, runLocked, radioStatus, appJson);
-    char uri[Settings::kMaxValueLength + 1], user[65], topic[65], mqttPassword[65];
+    char uri[Settings::kMaxValueLength + 1], user[65], topic[65], mqttPassword[65], prefix[33];
+    homeAssistantOn = settingInt("ha_discovery") != 0;
+    if (homeAssistantOn) {
+        homeAssistant.setTopics(webSetting(settings, "mqtt_topic", topic, sizeof(topic)),
+                                webSetting(settings, "ha_prefix", prefix, sizeof(prefix)));
+        homeAssistant.setNames(
+            [](const Message &device, char *name, size_t size, void *) {
+                char key[20];
+                if (device.protocol != ProtocolId::Sauter) {
+                    return false;
+                }
+                sauterNameKey(device.address, key);
+                return settings.get(key, name, size) == kSuccess;
+            });
+        hub.addListener(homeAssistant);
+        mqttSubscribe(homeAssistant.commandFilter());
+    }
     mqttInit(webSetting(settings, "mqtt_uri", uri, sizeof(uri)), webSetting(settings, "mqtt_user", user, sizeof(user)),
              webSetting(settings, "mqtt_password", mqttPassword, sizeof(mqttPassword)),
              webSetting(settings, "mqtt_topic", topic, sizeof(topic)));
@@ -806,9 +829,22 @@ extern "C" void app_main(void) {
         appLock();
         hub.poll();  // The 868 MHz CC1101 holds one packet: poll at least every 50 ms
         readConsole();
+        char mqttTopic[96];
         char line[192];
-        while (mqttReceive(line, sizeof(line))) {
-            runCommand(line);
+        while (mqttReceive(mqttTopic, sizeof(mqttTopic), line, sizeof(line))) {
+            if (strcmp(mqttTopic, mqttCommandTopic()) == 0) {
+                runCommand(line);
+            } else if (homeAssistantOn && !homeAssistant.command(mqttTopic, line)) {
+                ESP_LOGW(TAG, "Home Assistant: unknown command %s = %s", mqttTopic, line);
+            }
+        }
+        if (mqttJustConnected() && homeAssistantOn) {
+            homeAssistant.connected();  // Gateway and known devices, then the learned heaters
+            sauter.forEachRemote(
+                [](uint32_t remote, uint16_t, void *) {
+                    homeAssistant.announce(protocols::Sauter::message(remote, HeaterMode::Off));
+                },
+                nullptr);
         }
         if (dump.enabled) {
             dump.poll();

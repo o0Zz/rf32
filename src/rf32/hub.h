@@ -79,6 +79,11 @@ public:
     bool supports(ProtocolId id) const;
     // True when the protocol is registered and its radio started (init()).
     bool ready(ProtocolId id) const;
+    // The registered protocol, nullptr when not registered (its capabilities(), name()...).
+    const protocols::Protocol *protocol(ProtocolId id) const;
+    // True when send() would accept the message (registered protocol, valid content: a Sauter remote
+    // that is learned...). Nothing sent, no state changed.
+    bool canSend(const Message &message) const;
 
 private:
     struct PulseEntry {

@@ -105,6 +105,36 @@ bool Hub::ready(ProtocolId id) const {
     return false;
 }
 
+const protocols::Protocol *Hub::protocol(ProtocolId id) const {
+    for (size_t i = 0; i < pulseCount_; ++i) {
+        if (pulse_[i].protocol->id() == id) {
+            return pulse_[i].protocol;
+        }
+    }
+    for (size_t i = 0; i < packetCount_; ++i) {
+        if (packet_[i].protocol->id() == id) {
+            return packet_[i].protocol;
+        }
+    }
+    return nullptr;
+}
+
+bool Hub::canSend(const Message &message) const {
+    for (size_t i = 0; i < pulseCount_; ++i) {
+        if (pulse_[i].protocol->id() == message.protocol) {
+            return pulse_[i].protocol->validate(message) == kSuccess;
+        }
+    }
+    for (size_t i = 0; i < packetCount_; ++i) {
+        if (packet_[i].protocol->id() == message.protocol) {
+            uint8_t buffer[radio::kMaxPacketSize];
+            size_t size = 0;
+            return packet_[i].protocol->encode(message, buffer, sizeof(buffer), size) == kSuccess;
+        }
+    }
+    return false;
+}
+
 // Several protocols share a pulse radio: true for the first entry of each radio.
 bool Hub::firstOnRadio(size_t index) const {
     for (size_t j = 0; j < index; ++j) {

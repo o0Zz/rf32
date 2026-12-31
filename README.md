@@ -240,7 +240,7 @@ With no WiFi network configured, or none joined 30 s after boot, the gateway ope
 
 Status LED (WS2812, GPIO8 on the SuperMini): red = a radio failed to start, blinking blue = setup access point, blue = joining WiFi or MQTT, green = running, a short dark blink for each message received.
 
-MQTT (broker set on the web page): every received message as JSON on `<topic>/rx`, commands on `<topic>/tx` (a JSON message or a console line), `online`/`offline` on `<topic>/status`. No Home Assistant discovery yet.
+MQTT (broker set on the web page): every received message as JSON on `<topic>/rx`, commands on `<topic>/tx` (a JSON message or a console line), `online`/`offline` on `<topic>/status`, and Home Assistant discovery (next section, on by default, MQTT tab of the web page).
 
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter 4AB507 comfort 21`, `sauter learn [seconds]`, `sauter remove 4AB507`, `sauter name 4AB507 living room`, `status` (version, uptime, WiFi, IP, MQTT, radios, memory: the Status tab), `settings`, `set <key> [value]` (any setting, e.g. `set wifi_ssid My network` and `set wifi_password ...` to join WiFi from the USB console), `restart`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
@@ -300,6 +300,26 @@ void loop() {
     hub.poll();
 }
 ```
+
+## Home Assistant (MQTT discovery)
+
+`rf32/bridge/home_assistant.h` puts the devices the gateway hears in Home Assistant, with the MQTT integration (a broker such as the Mosquitto add-on). Only the protocols enabled on the Protocols tab are registered, so only their devices appear. A device appears the first time one of its messages is received; the entity comes from the message:
+
+| Received | Entity | State | From Home Assistant |
+|----------|--------|-------|---------------------|
+| Heater command (`set_heater`) of a remote the gateway can send as (a learned Sauter remote) | `climate`: modes off / heat, presets comfort / eco / boost, setpoint, room temperature | the remote's frames (mode, setpoint, room temperature) and the heater acknowledgements (mode applied) | mode, preset and setpoint sent as the remote; the heater acknowledgement confirms them |
+| On / Off from a remote, for a protocol that sends On and Off (DIO, ARC, HomeEasy, plugs...) | `switch` | the real remote's presses | On / Off sent, state assumed |
+| Sensor reading | one `sensor` per value: temperature, humidity, rain, wind speed / gust / direction, battery (`binary_sensor`), signal (diagnostic, disabled by default) | each reading | |
+
+Learned Sauter remotes are announced on each connection, with the name of the web page, even before a frame is heard; removing one removes it from Home Assistant. The gateway itself is a device ("rf32 Gateway <topic>", connectivity sensor on `<topic>/status`) the others are attached to.
+
+Topics, with `<topic>` the MQTT topic of the web page and `<device>` = `<protocol>_<address hex>[_<unit>]`:
+- `homeassistant/<component>/<topic>_<device>[_<value>]/config`: discovery, retained (prefix on the web page);
+- `<topic>/<device>/state`: state, retained: `{"mode":"heat","preset":"comfort","setpoint":21.5,"temperature":22.3}`, `ON` / `OFF`, or the sensor values as JSON;
+- `<topic>/<device>/mode/set`, `preset/set`, `temperature/set` (climate), `power/set` (switch): commands;
+- `<topic>/status`: availability.
+
+The bridge is generic (no protocol name in it, `Hub::canSend()` and `Protocol::setpointRange()`), has no heap (48 devices), and runs on host tests (`test/test_home_assistant.cpp`).
 
 ## RFXtrx bridge (Home Assistant RFXCOM integration)
 
@@ -503,6 +523,7 @@ They cover:
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
 - Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, Sauter send waiting for the heater acknowledgement (sent once when acknowledged, again while the heater shows the old mode, timeout when it does not answer), listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
+- Home Assistant bridge: climate discovery (name escaped, setpoint range), states from the remote and the heater acknowledgement, mode / preset / setpoint commands sent as the remote and confirmed, setpoint kept while off, unknown remotes and invalid commands ignored; switch discovery, state from the remote, command; group commands ignored; sensors added value by value; protocols not enabled ignored; learned remote announced and forgotten; everything announced again on reconnection.
 - RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command, frequency select), packets split across reads, receiving modes saved and loaded, RFY list / erase remotes, long press acknowledged before the transmission.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.
 - RFM69 driver on a fake SX1231: bandwidth, power and frequency calculations, Sauter registers, packet sent with its length byte, boost only during TX, packet and RSSI read, OOK pulse radio on one shared data pin.

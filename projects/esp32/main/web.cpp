@@ -45,6 +45,9 @@ static const WebField kWebFields[] = {
     {"MQTT", "mqtt_user", "User", 't', ""},
     {"MQTT", "mqtt_password", "Password", 'p', ""},
     {"MQTT", "mqtt_topic", "Topic (<topic>/rx, <topic>/tx, <topic>/status)", 't', "rf32"},
+    {"MQTT", "ha_discovery", "Home Assistant discovery (heaters, switches and sensors of the enabled protocols)", 'b',
+     "1"},
+    {"MQTT", "ha_prefix", "Home Assistant discovery prefix", 't', "homeassistant"},
     {"RFXCOM", "rfxtrx_port", "TCP port of the RFXCOM emulation (Home Assistant RFXCOM integration, 0: off)", 'n',
      "10001"},
 };

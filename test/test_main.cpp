@@ -19,6 +19,7 @@ int main() {
     test::runRfxtrxTests();
     test::runRfm69Tests();
     test::runCapabilityTests();
+    test::runHomeAssistantTests();
     printf("%s (%d failure%s)\n", test::failures ? "FAILED" : "OK", test::failures, test::failures == 1 ? "" : "s");
     return test::failures ? 1 : 0;
 }

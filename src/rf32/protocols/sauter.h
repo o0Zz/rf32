@@ -87,6 +87,11 @@ public:
     // Like the remote: one frame, then the next one only when the heater has not acknowledged the
     // new mode. The remote repeats every 0.7 to 1 s; at 250 ms the heater answer was missed.
     uint8_t defaultRepeat() const override { return 3; }
+    void setpointRange(float &min, float &max, float &step) const override {
+        min = kMinTemperature;
+        max = kMaxTemperature;
+        step = 0.5f;
+    }
     uint32_t ackTimeoutMs() const override { return kAckTimeoutMs; }
     bool acknowledges(const Message &sent, const uint8_t *data, size_t size) const override;
     static constexpr uint32_t kAckTimeoutMs = 700;

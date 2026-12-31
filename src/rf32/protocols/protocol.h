@@ -85,6 +85,13 @@ public:
     // Receive-only protocols: no commands.
     virtual Capabilities capabilities() const { return {0, 0, 0, 0, 0}; }
 
+    // SetHeater: target temperatures the device accepts (Celsius) and their step.
+    virtual void setpointRange(float &min, float &max, float &step) const {
+        min = 5.0f;
+        max = 30.0f;
+        step = 0.5f;
+    }
+
     // Copies sent per transmission: Message::repeat, or the protocol default when 0.
     virtual uint8_t defaultRepeat() const { return 1; }
     uint8_t repeatCount(const Message &message) const { return message.repeat ? message.repeat : defaultRepeat(); }

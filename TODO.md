@@ -40,8 +40,9 @@ Each list changes one field at a time (on/off, unit, house, id): that shows whic
 
 - ESP32 web UI: test on the board (status, WiFi, MQTT, RFXCOM, protocols with test forms and Somfy
   remotes, console, system, LED). Next: password on the page.
-- MQTT Home Assistant discovery (covers, switches, sensors) of the enabled protocols, from their
-  `capabilities()`; ESPHome integration.
+- Home Assistant: test with a broker and Home Assistant; Somfy covers (virtual remotes); doorbells and
+  PT2262 sensors as events / binary sensors; approve new sensors on the web page before announcing them
+  (neighbours' stations); ESPHome integration.
 - Medium-effort protocols: Dooya / Blinds T, Blyss, LightwaveRF, OWL, UPM, KeeLoq, Meiantech, WH1080.
 - La Crosse IT+ (868 MHz FSK, fixed-length packets): needs a second 868 MHz packet protocol.
 - Hardware tests: the Lighting1 plugs, Hideki, TX141, F007TH, Livolo, SelectPlus and the dump mode are not tested on air yet.
