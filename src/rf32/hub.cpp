@@ -219,21 +219,44 @@ size_t Hub::poll() {
         }
         radio::Packet packet;
         for (size_t n = 0; n < kMaxPacketsPerPoll && packet_[i].radio->receive(packet) == kSuccess; ++n) {
-            RF32_LOG_DEBUG("%s RX %u bytes, rssi=%d dBm", packet_[i].protocol->name(), packet.length, packet.rssiDbm);
-            RF32_LOG_BUFFER(packet.data, packet.length);
-            if (packetCallback_) {
-                packetCallback_(*packet_[i].protocol, packet, packetCallbackContext_);
-            }
-            if (packet_[i].protocol->decode(packet.data, packet.length, message) != kSuccess) {
-                continue;
-            }
-            message.setRssi(packet.rssiDbm);
-            if (report(message)) {
+            if (decodePacket(packet_[i], packet, message) && report(message)) {
                 ++reported;
             }
         }
     }
     return reported;
+}
+
+bool Hub::decodePacket(const PacketEntry &entry, const radio::Packet &packet, Message &message) {
+    RF32_LOG_DEBUG("%s RX %u bytes, rssi=%d dBm", entry.protocol->name(), packet.length, packet.rssiDbm);
+    RF32_LOG_BUFFER(packet.data, packet.length);
+    if (packetCallback_) {
+        packetCallback_(*entry.protocol, packet, packetCallbackContext_);
+    }
+    if (entry.protocol->decode(packet.data, packet.length, message) != kSuccess) {
+        return false;
+    }
+    message.setRssi(packet.rssiDbm);
+    return true;
+}
+
+bool Hub::waitForAck(const PacketEntry &entry, const Message &sent, uint32_t timeoutMs) {
+    const uint32_t start = time_now_ms();
+    while (time_elapsed_ms(start) < timeoutMs) {
+        radio::Packet packet;
+        if (entry.radio->receive(packet) != kSuccess) {
+            time_delay_ms(2);
+            continue;
+        }
+        Message message;
+        if (decodePacket(entry, packet, message)) {
+            report(message);  // The answer is a message too (e.g. the mode a heater applied)
+        }
+        if (entry.protocol->acknowledges(sent, packet.data, packet.length)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 Result Hub::send(const Message &message) {
@@ -281,8 +304,9 @@ Result Hub::send(const Message &message) {
         RF32_LOG_DEBUG("%s TX %u bytes", entry.protocol->name(), static_cast<unsigned>(size));
         RF32_LOG_BUFFER(buffer, size);
         const uint8_t repeat = entry.protocol->repeatCount(message);
+        const uint32_t ackMs = entry.protocol->ackTimeoutMs();
         for (uint8_t r = 0; r < repeat; ++r) {
-            if (r > 0) {
+            if (r > 0 && ackMs == 0) {
                 time_delay_ms(entry.protocol->repeatGapMs());
             }
             ret = entry.radio->send(buffer, size);
@@ -290,6 +314,13 @@ Result Hub::send(const Message &message) {
                 RF32_LOG_ERROR("%s TX failed (%d)", entry.protocol->name(), ret);
                 return ret;
             }
+            if (ackMs != 0 && waitForAck(entry, prepared, ackMs)) {
+                return kSuccess;
+            }
+        }
+        if (ackMs != 0) {
+            RF32_LOG_WARNING("%s: no acknowledgement after %u packets", entry.protocol->name(), repeat);
+            return kTimeout;
         }
         return kSuccess;
     }

@@ -149,6 +149,16 @@ public:
 
     // Gap between the copies of a packet (repeatCount()).
     virtual uint32_t repeatGapMs() const { return 50; }
+
+    // Devices that answer each packet: the hub sends one copy, waits this long for the answer, and
+    // sends the next copy (up to repeatCount()) only when no packet acknowledges() it. 0: no answer.
+    virtual uint32_t ackTimeoutMs() const { return 0; }
+    virtual bool acknowledges(const Message &sent, const uint8_t *data, size_t size) const {
+        (void) sent;
+        (void) data;
+        (void) size;
+        return false;
+    }
 };
 
 }  // namespace protocols

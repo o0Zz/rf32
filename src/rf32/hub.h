@@ -97,6 +97,10 @@ private:
     bool firstOnRadio(size_t index) const;
     void resetDecoders(const radio::PulseRadio *radio);
     bool report(const Message &message);  // false when filtered as a repeat
+    // Packet callback, then decode. False when the protocol does not decode it.
+    bool decodePacket(const PacketEntry &entry, const radio::Packet &packet, Message &message);
+    // Reads and reports packets until one acknowledges `sent` or timeoutMs passes.
+    bool waitForAck(const PacketEntry &entry, const Message &sent, uint32_t timeoutMs);
     void dispatch(const Message &message);
     bool isRepeat(const Message &message);
 

@@ -460,6 +460,8 @@ Heater acknowledgement (21 bytes):
 
 A remote and its heater are paired: each names the other. rf32 sends as a duplicate of a real remote. `Sauter::learn()` records the heater address of the next remote frame heard (saved in the settings under `sauter_<remote>`), or `addRemote(remote, heater)` sets it by hand; `encode()` refuses a remote that is not learned. `Sauter::message(remoteId, mode, temperature)` then sends as that remote, and the heater acknowledgement arrives in the hub callback with `unit` 1 and the mode applied (remote frames have `unit` 0, with the setpoint and the room temperature). Acknowledgements are reported only for learned remotes: they hold only 16 bits of the remote id. The library keeps no heater state.
 
+Sending works like the remote: `Hub::send()` sends one frame and waits up to 250 ms for the heater to acknowledge the new mode, then sends again, 3 frames at most. It returns `kTimeout` when the heater never confirms. Any protocol whose devices answer can do the same with `PacketProtocol::ackTimeoutMs()` and `acknowledges()`.
+
 ### Open questions
 - **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `message.setTemperature()` with a real sensor value before sending, or keep the original remote active. Without a value, the library sends 21.5 °C.
 - **Boost duration.** The 15 min and 30 min boost frames look the same. The duration is probably set on the heater.
@@ -489,7 +491,7 @@ They cover:
 - Hideki, La Crosse TX141 (TH, Bv2, W), F007TH: captures from the rtl_433_tests repository decode to rtl_433's values; Hideki encodes the Cresta document example bit for bit. Livolo and the short pulse PT2262 plugs (Impuls) are tested with ±40 µs distortion, TX141 with ±60 µs.
 - PT2262 plugs: rc-switch symbols, Etekcity captures, which protocol reports each code in the hub order. SelectPlus: the RFLink capture.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.
-- Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
+- Hub: registration rules, repeat filter and its time window, validation before transmit, Somfy rolling code from the protocol (`SomfyRts::message()` and raw messages), Sauter target and room temperature, Sauter send waiting for the heater acknowledgement (sent once when acknowledged, again while the heater shows the old mode, timeout when it does not answer), listener removal, unsupported protocols, transmit queue (including 200 messages queued from a second thread).
 - JSON: `fromJson()` commands, errors, `toJson()` -> `fromJson()` round trips, numbers without `%f`.
 - RFXtrx bridge: every packet type both ways, a host session (reset, status, start receiver, command and ACK, received frame reported, set mode, NAK, wrong command, frequency select), packets split across reads, receiving modes saved and loaded, RFY list / erase remotes, long press acknowledged before the transmission.
 - CC1101 driver on a fake chip: packet finishing during a poll, pending packet kept across a send, PA table restored after sleep.

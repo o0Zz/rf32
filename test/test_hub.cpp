@@ -1,6 +1,7 @@
 // Hub: registration, send -> radio, radio -> listeners, repeat filter, message helpers.
 
 #include <deque>
+#include <functional>
 #include <thread>
 
 #include "rf32/hub.h"
@@ -67,6 +68,14 @@ public:
     }
     void uninit() override { running = false; }
     Result send(const uint8_t *data, size_t size) override {
+        ++sent;
+        push(data, size);
+        if (answer) {
+            answer(data, size, *this);
+        }
+        return kSuccess;
+    }
+    void push(const uint8_t *data, size_t size) {
         radio::Packet p;
         for (size_t i = 0; i < size; ++i) {
             p.data[i] = data[i];
@@ -74,7 +83,6 @@ public:
         p.length = static_cast<uint8_t>(size);
         p.rssiDbm = -60;
         packets.push_back(p);
-        return kSuccess;
     }
     Result receive(radio::Packet &packet) override {
         if (packets.empty()) {
@@ -85,6 +93,9 @@ public:
         return kSuccess;
     }
     std::deque<radio::Packet> packets;
+    size_t sent{0};
+    // Simulated device: answers each packet sent, after its echo
+    std::function<void(const uint8_t *, size_t, LoopbackPacketRadio &)> answer;
 };
 
 struct Collector : public Listener {
@@ -265,28 +276,70 @@ void runHubTests() {
               collector.messages[0].rollingCode == 500 && somfy.nextRollingCode(0x1A2B3C) == 501,
           "hub somfy raw", "explicit code sent as is, counter moves past it");
 
-    // Sauter: target rounded, frames of the original remote reported with the room temperature
-    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Comfort, 21.3f)) == kSuccess, "hub sauter", "send");
-    check(fsk.packets.size() == 3, "hub sauter", "3 copies");
+    // Sauter: a simulated heater answers each remote frame with the mode it applies. staleAnswers: answers
+    // that still show the previous mode, as the real heater often does first.
+    struct Heater {
+        bool answers{true};
+        int staleAnswers{0};
+        HeaterMode mode{HeaterMode::Off};
+    } heater;
+    fsk.answer = [&heater](const uint8_t *data, size_t size, LoopbackPacketRadio &radio) {
+        protocols::Sauter::Frame frame;
+        if (!heater.answers || protocols::Sauter::decodeFrame(data, size, frame) != kSuccess) {
+            return;
+        }
+        if (heater.staleAnswers > 0) {
+            --heater.staleAnswers;
+        } else {
+            heater.mode = frame.mode;
+        }
+        uint8_t ack[protocols::Sauter::kAckFrameSize];
+        protocols::Sauter::encodeAckFrame({frame.heater, static_cast<uint16_t>(frame.remoteId >> 8), heater.mode}, ack);
+        radio.push(ack, sizeof(ack));
+    };
+
+    // Acknowledged at once: one frame, the frame and the acknowledgement reported during the send
     collector.messages.clear();
-    check(hub.poll() == 1 && collector.messages.size() == 1, "hub sauter", "copies filtered");
-    if (!collector.messages.empty()) {
-        const Message &m = collector.messages.back();
-        check(m.address == 0x5AB507 && m.heaterMode == HeaterMode::Comfort && m.setpoint == 21.5f, "hub sauter",
-              "target rounded to 0.5");
+    fsk.sent = 0;
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Comfort, 21.3f)) == kSuccess && fsk.sent == 1,
+          "hub sauter", "one frame when acknowledged");
+    check(hub.poll() == 0 && collector.messages.size() == 2, "hub sauter", "frame and acknowledgement reported");
+    if (collector.messages.size() == 2) {
+        const Message &m = collector.messages[0];
+        check(m.address == 0x5AB507 && m.unit == protocols::Sauter::kUnitRemote && m.heaterMode == HeaterMode::Comfort &&
+                  m.setpoint == 21.5f,
+              "hub sauter", "target rounded to 0.5");
+        const Message &ack = collector.messages[1];
+        check(ack.address == 0x5AB507 && ack.unit == protocols::Sauter::kUnitAck && ack.heaterMode == HeaterMode::Comfort,
+              "hub sauter", "acknowledgement");
     }
-    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Off)) == kSuccess && hub.poll() == 1 &&
-              collector.messages.back().heaterMode == HeaterMode::Off &&
-              !collector.messages.back().has(field::kSetpoint),
-          "hub sauter", "off has no target");
+
+    // First answer with the old mode: sent again
+    heater.staleAnswers = 1;
+    fsk.sent = 0;
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Off)) == kSuccess && fsk.sent == 2 &&
+              heater.mode == HeaterMode::Off && !collector.messages.back().has(field::kSetpoint),
+          "hub sauter", "sent again until the new mode is acknowledged");
+
+    // No answer: every copy sent, then a timeout
+    heater.answers = false;
+    fsk.sent = 0;
+    const uint32_t sendStart = time_now_ms();
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Eco, 17.0f)) == kTimeout && fsk.sent == 3 &&
+              time_elapsed_ms(sendStart) >= 3 * protocols::Sauter::kAckTimeoutMs,
+          "hub sauter", "timeout without acknowledgement");
+    heater.answers = true;
     check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Count)) == kInvalidParameters, "hub sauter",
           "invalid mode not sent");
 
     Message fromRemote = protocols::Sauter::message(0x5AB507, HeaterMode::Eco, 17.5f);
     fromRemote.setTemperature(20.25f);
-    check(hub.send(fromRemote) == kSuccess && hub.poll() == 1, "hub sauter", "remote frame");
-    check(collector.messages.back().setpoint == 17.5f && collector.messages.back().temperature == 20.25f, "hub sauter",
-          "target and room temperature");
+    collector.messages.clear();
+    check(hub.send(fromRemote) == kSuccess && collector.messages.size() == 2, "hub sauter", "remote frame");
+    if (!collector.messages.empty()) {
+        check(collector.messages[0].setpoint == 17.5f && collector.messages[0].temperature == 20.25f, "hub sauter",
+              "target and room temperature");
+    }
 
     // Packet callback: every received packet, decoded or not, filtered copies included
     struct PacketCount {
@@ -307,20 +360,21 @@ void runHubTests() {
     fsk.packets.push_back(junk);
     check(hub.poll() == 0 && packets.packets == 1 && packets.lastLength == 3 && packets.protocol == ProtocolId::Sauter,
           "hub packet callback", "undecoded packet seen");
-    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Boost, 25.0f)) == kSuccess && hub.poll() == 1 &&
-              packets.packets == 4 && packets.lastLength == protocols::Sauter::kFrameSize,
-          "hub packet callback", "every copy seen");
+    check(hub.send(protocols::Sauter::message(0x5AB507, HeaterMode::Boost, 25.0f)) == kSuccess && hub.poll() == 0 &&
+              packets.packets == 3 && packets.lastLength == protocols::Sauter::kAckFrameSize,
+          "hub packet callback", "frame and acknowledgement seen");
     hub.setPacketCallback(nullptr);
     fsk.packets.push_back(junk);
-    check(hub.poll() == 0 && packets.packets == 4, "hub packet callback", "removed");
+    check(hub.poll() == 0 && packets.packets == 3, "hub packet callback", "removed");
 
     // A removed listener is not called any more
     Collector removed;
     check(hub.addListener(removed) == kSuccess, "hub listeners", "add");
     hub.removeListener(removed);
     fromRemote.address = 0x123456;
-    check(hub.send(fromRemote) == kSuccess && hub.poll() == 1 && removed.messages.empty(), "hub listeners",
-          "removed listener not called");
+    collector.messages.clear();
+    check(hub.send(fromRemote) == kSuccess && collector.messages.size() == 2 && removed.messages.empty(),
+          "hub listeners", "removed listener not called");
 
     // Unknown protocol
     Message seamaid;

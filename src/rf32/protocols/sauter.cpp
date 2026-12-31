@@ -167,6 +167,7 @@ constexpr uint8_t Sauter::kUnitRemote;
 constexpr uint8_t Sauter::kUnitAck;
 constexpr uint16_t Sauter::kDefaultHeater;
 constexpr uint32_t Sauter::kDefaultLearnMs;
+constexpr uint32_t Sauter::kAckTimeoutMs;
 constexpr float Sauter::kMinTemperature;
 constexpr float Sauter::kMaxTemperature;
 constexpr uint32_t Sauter::kDefaultRemoteId;
@@ -244,6 +245,27 @@ Result Sauter::decodeAckFrame(const uint8_t *data, size_t size, AckFrame &frame)
     frame.heater = static_cast<uint16_t>((data[kAckIdxHeater] << 8) | data[kAckIdxHeater + 1]);
     frame.remotePrefix = static_cast<uint16_t>((data[kAckIdxRemote] << 8) | data[kAckIdxRemote + 1]);
     return kSuccess;
+}
+
+void Sauter::encodeAckFrame(const AckFrame &frame, uint8_t out[kAckFrameSize]) {
+    static constexpr uint8_t kAckTemplate[kAckFrameSize] = {
+        0x00, kStart, 0x00, 0x00, 0x08, kAckTag, 0x00, 0x00, 0x00, 0x45, 0x00,
+        0x00, 0x01, 0x76, 0x01, 0x00, 0x09, 0x00, 0x00, 0x00, kEnd,
+    };
+    memcpy(out, kAckTemplate, kAckFrameSize);
+    out[kAckIdxHeater] = static_cast<uint8_t>(frame.heater >> 8);
+    out[kAckIdxHeater + 1] = static_cast<uint8_t>(frame.heater & 0xFF);
+    out[kAckIdxMode] = modeToByte(frame.mode);
+    out[kAckIdxRemote] = static_cast<uint8_t>(frame.remotePrefix >> 8);
+    out[kAckIdxRemote + 1] = static_cast<uint8_t>(frame.remotePrefix & 0xFF);
+    out[kAckIdxChecksum] = checksum(&out[kIdxStart], kAckIdxChecksum - kIdxStart);
+}
+
+bool Sauter::acknowledges(const Message &sent, const uint8_t *data, size_t size) const {
+    AckFrame ack;
+    uint16_t heater = 0;
+    return decodeAckFrame(data, size, ack) == kSuccess && heaterOf(sent.address, heater) && ack.heater == heater &&
+           ack.remotePrefix == static_cast<uint16_t>(sent.address >> 8) && ack.mode == sent.heaterMode;
 }
 
 // --- Duplicated remotes ---

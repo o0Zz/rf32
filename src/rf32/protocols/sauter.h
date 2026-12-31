@@ -84,7 +84,12 @@ public:
     Result decode(const uint8_t *data, size_t size, Message &message) const override;
     // Remote frames only. kInvalidState when the remote is not learned.
     Result encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const override;
+    // Like the remote: one frame, then the next one only when the heater has not acknowledged the
+    // new mode. The acknowledgement comes about 100 ms after the frame.
     uint8_t defaultRepeat() const override { return 3; }
+    uint32_t ackTimeoutMs() const override { return kAckTimeoutMs; }
+    bool acknowledges(const Message &sent, const uint8_t *data, size_t size) const override;
+    static constexpr uint32_t kAckTimeoutMs = 250;
 
     // Raw frame codec
     // Target temperature as the heater stores it: clamped to 12..30 C, 0.5 C steps.
@@ -93,6 +98,7 @@ public:
     static void encodeFrame(const Frame &frame, uint8_t out[kFrameSize]);
     static Result decodeFrame(const uint8_t *data, size_t size, Frame &frame);
     static Result decodeAckFrame(const uint8_t *data, size_t size, AckFrame &frame);
+    static void encodeAckFrame(const AckFrame &frame, uint8_t out[kAckFrameSize]);  // Tests, heater simulation
 
 private:
     void learnFrom(const Frame &frame) const;
