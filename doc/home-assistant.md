@@ -53,6 +53,7 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | ElroAb400d, Impuls | 0x10 Lighting1 AB400D / IMPULS, house and unit from the DIP switches as in the RFXCOM user guide |
 | EnergenieEner002 | 0x10 Lighting1 ENER010 for the houses A..P = addresses 0x6C6C0..0x6C6CF (rf32's choice, 0x6C6C6 = G is the pyenergenie default), sockets 1..4, group on / off; other remote addresses as 0x13 Lighting4 (208 us) |
 | ChaconEmw200, RisingSun, Energenie5 | 0x10 Lighting1 EMW200 / RisingSun / Energenie5. Sent from the host: COCO GDR2 as RisingSun, Waveman as ARC |
+| LightwaveRf | 0x14 Lighting5 LightwaveRF, id = address, unit 1..16: on, off, group off, set level 0..31, moods 1..5 (dim up / down: no RFXtrx command) |
 | Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |

@@ -31,6 +31,7 @@
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx141.h"
+#include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/select_plus.h"
@@ -1279,6 +1280,81 @@ void testMaverick() {
     check(p.validate(maverick(0x4321, 600, 20)) == kInvalidParameters, "maverick validate", "probe range");
 }
 
+// --- LightwaveRF ---
+
+void testLightwaveRf() {
+    using protocols::LightwaveRf;
+    LightwaveRf p;
+    loopback(p, {"lightwave on", LightwaveRf::message(0x6F4A21, 1, true), LightwaveRf::message(0x6F4A21, 1, true)});
+    loopback(p, {"lightwave off", LightwaveRf::message(0x6F4A21, 16, false), LightwaveRf::message(0x6F4A21, 16, false)});
+    Message all = LightwaveRf::message(0x123456, 0, false);
+    all.setGroup(true);
+    loopback(p, {"lightwave all off", all, all});
+    loopback(p, {"lightwave level 17", LightwaveRf::level(0x123456, 3, 17), LightwaveRf::level(0x123456, 3, 17)});
+    Message dim = LightwaveRf::message(0x123456, 3, true);
+    dim.command = Command::Raw;
+    dim.rawCommand = LightwaveRf::kDimDown;
+    loopback(p, {"lightwave dim down", dim, dim});
+    Message mood = LightwaveRf::message(0x123456, 16, true);
+    mood.command = Command::Raw;
+    mood.rawCommand = LightwaveRf::kMood + 2;
+    loopback(p, {"lightwave mood 2", mood, mood});
+
+    // On air: 72 pulses per message (every 1), message 61 ms long as in the protocol notes
+    const std::vector<Pulse> v = encode(p, LightwaveRf::message(0x6F4A21, 1, true));
+    size_t highs = 0;
+    uint32_t firstUs = 0;
+    for (size_t i = 1; i < v.size() && v[i].durationUs < 5000; ++i) {
+        highs += v[i].level ? 1 : 0;
+        firstUs += v[i].durationUs;
+    }
+    check(highs == 72 && within(firstUs + 280, 59000, 62000), "lightwave", "72 pulses, about 61 ms");
+
+    // Parameters sent by other controllers: on with level 32..127, off 0..127, set all levels ignored
+    // (built here from the nibbles: parameter, device, command, id)
+    const auto frame = [](uint8_t parameter, uint8_t device, uint8_t command) {
+        static const uint8_t table[16] = {0xF6, 0xEE, 0xED, 0xEB, 0xDE, 0xDD, 0xDB, 0xBE,
+                                          0xBD, 0xBB, 0xB7, 0x7E, 0x7D, 0x7B, 0x77, 0x6F};
+        const uint8_t nibbles[10] = {static_cast<uint8_t>(parameter >> 4), static_cast<uint8_t>(parameter & 15), device,
+                                     command, 1, 2, 3, 4, 5, 6};
+        std::vector<bool> bits = {true};
+        for (uint8_t n : nibbles) {
+            bits.push_back(true);
+            for (int i = 7; i >= 0; --i) {
+                bits.push_back((table[n] >> i) & 1);
+            }
+        }
+        bits.push_back(true);
+        std::vector<Pulse> out;
+        push(out, false, 10000);
+        for (int copy = 0; copy < 2; ++copy) {
+            for (size_t i = 0; i < bits.size(); ++i) {
+                if (!bits[i]) {
+                    continue;
+                }
+                push(out, true, 280);
+                push(out, false, i + 1 == bits.size() ? 10000 : (bits[i + 1] ? 280 : 1270));
+            }
+        }
+        return out;
+    };
+    p.reset();
+    std::vector<Message> got = decodeAll(p, frame(64 + 9, 4, 1));
+    check(got.size() == 1 && sameContent(got[0], LightwaveRf::level(0x123456, 5, 9)), "lightwave", "on, parameter 73 = level 9");
+    got = decodeAll(p, frame(100, 4, 0));
+    check(got.size() == 1 && sameContent(got[0], LightwaveRf::message(0x123456, 5, false)), "lightwave", "off, parameter 100");
+    check(decodeAll(p, frame(200, 4, 1)).empty(), "lightwave", "set all levels not reported");
+    check(decodeAll(p, frame(3, 15, 2)).empty(), "lightwave", "mood definition not reported");
+    Message once = LightwaveRf::message(0x6F4A21, 1, true);
+    once.repeat = 1;
+    p.reset();
+    check(decodeAll(p, encode(p, once)).empty(), "lightwave", "one copy not reported");
+    check(p.validate(LightwaveRf::message(0x1000000, 1, true)) == kInvalidParameters &&
+              p.validate(LightwaveRf::message(1, 17, true)) == kInvalidParameters &&
+              p.validate(LightwaveRf::level(1, 0, 3)) == kInvalidParameters,
+          "lightwave validate", "address, unit");
+}
+
 void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
@@ -1299,9 +1375,10 @@ void testCrossTalk() {
     protocols::SelectPlus selectPlusP;
     protocols::Wt450 wt450P;
     protocols::MaverickEt73x maverickP;
+    protocols::LightwaveRf lightwaveP;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1332,6 +1409,7 @@ void testCrossTalk() {
         encode(selectPlusP, protocols::SelectPlus::message(0x1C33)),
         encode(wt450P, wt450(13, 1, 25.5f, 14, false)),
         encode(maverickP, maverick(0x1234, 21, 22)),
+        encode(lightwaveP, protocols::LightwaveRf::message(0x6F4A21, 1, true)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1372,6 +1450,7 @@ void runProtocolTests() {
     testAmbientF007th();
     testWt450();
     testMaverick();
+    testLightwaveRf();
     testLivolo();
     testSelectPlus();
     testCrossTalk();

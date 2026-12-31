@@ -17,6 +17,7 @@
 #include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/impuls.h"
+#include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/select_plus.h"
@@ -184,6 +185,29 @@ void codecTests() {
           "rfxtrx livolo decode", "gang 1 toggle");
     check(decoded({0x0A, 0x14, 0x0A, 0x00, 0x00, 0x12, 0x34, 0x00, 0x08, 0x00, 0x00}, message) == kNotSupported,
           "rfxtrx livolo", "dimming is not supported");
+
+    // LightwaveRF: Lighting5 subtype 0x00
+    using protocols::LightwaveRf;
+    check(encoded(LightwaveRf::message(0x6F4A21, 3, true)) ==
+              Bytes({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x03, 0x01, 0x00, 0x00}),
+          "rfxtrx lightwave encode", "unit 3 on");
+    check(encoded(LightwaveRf::level(0x6F4A21, 3, 20)) ==
+              Bytes({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x03, 0x10, 0x14, 0x00}),
+          "rfxtrx lightwave encode", "level 20");
+    check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x02, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, LightwaveRf::message(0x6F4A21, 2, false)),
+          "rfxtrx lightwave decode", "unit 2 off");
+    check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x02, 0x10, 0x1F, 0x00}, message) == kSuccess &&
+              sameContent(message, LightwaveRf::level(0x6F4A21, 2, 31)),
+          "rfxtrx lightwave decode", "level 31");
+    check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x00, 0x02, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Off && message.group,
+          "rfxtrx lightwave decode", "group off");
+    check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x01, 0x04, 0x00, 0x00}, message) == kSuccess &&
+              message.command == Command::Raw && message.rawCommand == LightwaveRf::kMood + 2,
+          "rfxtrx lightwave decode", "mood 2");
+    check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x01, 0x0B, 0x00, 0x00}, message) == kNotSupported,
+          "rfxtrx lightwave decode", "lock not supported");
 
     // Energenie ENER010: houses A..P at kHouseBase, others as Lighting4
     using protocols::EnergenieEner002;

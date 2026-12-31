@@ -29,6 +29,7 @@
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/lacrosse_tx141.h"
+#include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/nexus.h"

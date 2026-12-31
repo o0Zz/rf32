@@ -14,6 +14,7 @@
 #include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/impuls.h"
+#include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/select_plus.h"
@@ -474,6 +475,42 @@ size_t encodeX10Security(const Message &message, uint8_t *p) {
     return 9;
 }
 
+// LightwaveRF in Lighting5 subtype 0x00: id = transmitter id + sub id (24 bits), unit 1..16. Commands
+// of the RFXtrx SDK: 0x00 off, 0x01 on, 0x02 group off, 0x03.. moods 1..5, 0x10 set level (0..31).
+size_t encodeLightwave(const Message &message, uint8_t *p) {
+    using protocols::LightwaveRf;
+    const bool group = message.has(field::kGroup) && message.group;
+    uint8_t command;
+    uint8_t level = 0;
+    uint8_t unit = message.unit;
+    if (message.command == Command::On && !group) {
+        command = 0x01;
+    } else if (message.command == Command::Off) {
+        command = group ? 0x02 : 0x00;
+        unit = group ? 0 : unit;
+    } else if (message.command == Command::Raw && message.rawCommand >= LightwaveRf::kLevel &&
+               message.rawCommand < LightwaveRf::kLevel + 32) {
+        command = 0x10;
+        level = static_cast<uint8_t>(message.rawCommand - LightwaveRf::kLevel);
+    } else if (message.command == Command::Raw && message.rawCommand > LightwaveRf::kMood &&
+               message.rawCommand <= LightwaveRf::kMood + 5) {
+        command = static_cast<uint8_t>(0x02 + message.rawCommand - LightwaveRf::kMood);
+    } else {
+        return 0;  // Dim up / down, other moods: no RFXtrx command
+    }
+    p[0] = 0x0A;
+    p[1] = Rfxtrx::kLighting5;
+    p[2] = 0x00;  // LightwaveRF
+    p[4] = static_cast<uint8_t>(message.address >> 16);
+    p[5] = static_cast<uint8_t>(message.address >> 8);
+    p[6] = static_cast<uint8_t>(message.address);
+    p[7] = unit;
+    p[8] = command;
+    p[9] = level;
+    p[10] = signalByte(message, false);
+    return 11;
+}
+
 size_t encodeLivolo(const Message &message, uint8_t *p) {
     const LivoloCommand *found = nullptr;
     for (const LivoloCommand &command : kLivoloCommands) {
@@ -702,6 +739,9 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
     case ProtocolId::Livolo:
         length = encodeLivolo(message, p);
         break;
+    case ProtocolId::LightwaveRf:
+        length = encodeLightwave(message, p);
+        break;
     case ProtocolId::X10Security:
         length = encodeX10Security(message, p);
         break;
@@ -834,8 +874,37 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         if (size < 11) {
             return kInvalidData;
         }
+        if (subtype == 0x00) {  // LightwaveRF
+            using protocols::LightwaveRf;
+            const uint32_t id = static_cast<uint32_t>(p[4]) << 16 | static_cast<uint32_t>(p[5]) << 8 | p[6];
+            const uint8_t unit = p[7];
+            const uint8_t command = p[8];
+            if (command == 0x02) {
+                message = LightwaveRf::message(id, 0, false);
+                message.setGroup(true);
+                return kSuccess;
+            }
+            if (command >= 0x03 && command <= 0x07) {
+                message = LightwaveRf::message(id, 16, true);
+                message.command = Command::Raw;
+                message.rawCommand = static_cast<uint8_t>(LightwaveRf::kMood + command - 0x02);
+                return kSuccess;
+            }
+            if (unit < 1 || unit > 16) {
+                return kNotSupported;
+            }
+            if (command <= 0x01) {
+                message = LightwaveRf::message(id, unit, command == 0x01);
+                return kSuccess;
+            }
+            if (command == 0x10 && p[9] <= 0x1F) {
+                message = LightwaveRf::level(id, unit, p[9]);
+                return kSuccess;
+            }
+            return kNotSupported;  // Lock, unlock, open / close / stop of the inline relays
+        }
         if ((subtype != 0x05 && subtype != 0x0A) || p[4] != 0) {
-            return kNotSupported;  // Only Livolo
+            return kNotSupported;  // Only LightwaveRF and Livolo
         }
         const uint16_t remote = static_cast<uint16_t>(p[5] << 8 | p[6]);
         const uint8_t command = p[8];

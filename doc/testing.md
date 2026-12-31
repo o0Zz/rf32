@@ -14,6 +14,7 @@ They cover:
 - WT450: loopback with the values of the rtl_433 test captures, the example frames of the protocol description (reported once two copies agree, sequence ignored), parity and preamble errors.
 - Maverick ET-73x: loopback with ±90 µs distortion, raw preamble 0x55666A on air, session id the same whatever the probes, single message not reported.
 - Energenie ENER002: loopback, pyenergenie command bits, 350 us remotes and unknown command bits left to Pt2262, hub order with the other PT2262 plugs, RFXtrx ENER010 both ways.
+- LightwaveRF: loopback of on, off, all off, level, dim, mood; 72 pulses and about 61 ms per message as in the protocol notes; parameters of other controllers (on with level, off 100), set all levels and mood definitions not reported, single copy not reported; RFXtrx Lighting5 both ways.
 - X10 security: the events of the rtl_433 test captures (door open / closed, delay, battery low), motion, key fob, parity / id / complement errors, no cross-talk with X10 lighting.
 - PT2262 plugs: rc-switch symbols, Etekcity captures, which protocol reports each code in the hub order. SelectPlus: the RFLink capture.
 - Cross-talk: each protocol's transmission fed into every other decoder decodes nothing.

@@ -49,6 +49,7 @@
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/lacrosse_tx141.h"
+#include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/nexus.h"
@@ -109,6 +110,7 @@ static protocols::X10 x10;
 static protocols::X10Security x10Security;
 static protocols::Wt450 wt450;
 static protocols::MaverickEt73x maverick;
+static protocols::LightwaveRf lightwave;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -282,6 +284,7 @@ int main() {
     hub.add(livolo, radio433);
     hub.add(wt450, radio433);
     hub.add(maverick, radio433);
+    hub.add(lightwave, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

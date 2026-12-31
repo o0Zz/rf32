@@ -23,6 +23,7 @@
 | `RisingSun` | 433.92 MHz OOK | Rising Sun RSL366, Conrad, PROmax, COCO GDR2 / Chacon 54660, Maplin plugs (rc-switch "type B") | yes | yes | Written from rc-switch and rfcontroljs, not tested on hardware yet |
 | `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
 | `EnergenieEner002` | 433.92 MHz OOK | Energenie ENER002 / ENER010 sockets and remotes, MiHome legacy OOK sockets | yes | yes | Command bits and timings from pyenergenie (ENER314 board), not tested on hardware yet |
+| `LightwaveRf` | 433.92 MHz OOK | LightwaveRF switches, dimmers, remotes and WiFi link | yes | yes | Written from the LightwaveRF 433 MHz protocol notes (R. Tidey), not tested on hardware yet |
 | `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
 | `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
 | `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
@@ -56,6 +57,12 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - `ElroAb400d::message(system, device, on)` and `Impuls::message(...)`: the DIP switches, switch 1 / A = bit 4, 1 = switch on. The usual remotes have one device switch on: A = 16, B = 8, C = 4, D = 2, E = 1.
 - `RisingSun::message(system 0..3, unit 1..4, on)`, `ChaconEmw200::message('A'..'C', 1..4, on)`, `Energenie5::message(jumpers, button 1..5, on)`.
 - `EnergenieEner002::message(house address, socket 1..4 or 0 for all, on)`. The house address is 20 bits: copy it from a press of the remote, or pick one and pair the socket (hold its button until it flashes, then send "on"). Only codes with a short pulse of 170..250 us are taken; other EV1527 remotes stay `Pt2262`.
+
+## LightwaveRF
+
+- `address` is the transmitter id and sub id (the room of the WiFi link) as 6 hex digits, `unit` the device 1..16. The devices learn a transmitter: hold the pairing button, then send `LightwaveRf::message(address, unit, true)`. Any address of your choice works.
+- On / Off, all off (`Command::Off`, group, unit 0), `LightwaveRf::level(address, unit, 0..31)`, dim down / up (`Command::Raw`, `kDimDown` / `kDimUp`), start a mood (`Command::Raw`, `kMood + n`, unit 16).
+- No checksum: a message is reported once two copies agree (the devices also need two).
 
 ## Livolo, SelectPlus
 
@@ -96,6 +103,14 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 
 - Receive only in practice (the encoder emulates a transmitter for the tests). `temperature` is probe 1, `temperature_2` probe 2, whole degrees Celsius.
 - No checksum: the digest hides a session id the transmitter draws at each reset or battery change. That id is the `address`, so the device changes in Home Assistant after a battery change. A reading is reported when two of the four messages agree.
+
+## RFXCOM protocols not supported yet
+
+No public description of the radio format was found for these; each one needs captures of a real remote (`dump on` in the console, or the raw pulse dump of the web page) before it can be written:
+
+- Lighting5: Conrad RSL2, EMW100, BBSB, MDREMOTE, Aoke, TRC02 RGB, Livolo appliance, RGB432W, Eurodomest, Legrand CAD, Avantek, IT, Kangtai, ProMax.
+- Lighting6 Blyss, Blinds (Dooya / Brel / BlindsT6 and the other Blinds1 / Blinds2 types).
+- Oregon CM180i (three phase meter).
 
 ## Sauter protocol
 

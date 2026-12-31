@@ -37,6 +37,7 @@ SelectPlus	KEYWORD1
 X10Security	KEYWORD1
 Wt450	KEYWORD1
 MaverickEt73x	KEYWORD1
+LightwaveRf	KEYWORD1
 Settings	KEYWORD1
 FlashSettings	KEYWORD1
 FlashRegion	KEYWORD1
