@@ -244,6 +244,15 @@ MQTT (broker set on the web page): every received message as JSON on `<topic>/rx
 
 Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter 4AB507 comfort 21`, `sauter learn [seconds]`, `sauter remove 4AB507`, `sauter name 4AB507 living room`, `settings`, `set <key> [value]` (any setting, e.g. `set wifi_ssid My network` and `set wifi_password ...` to join WiFi from the USB console), `restart`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
+`tools/rf32_console.py` drives the console from a PC over USB (pyserial; the board is found by its Espressif USB id, `--port` otherwise):
+```sh
+python tools/rf32_console.py monitor                     # live log, type commands
+python tools/rf32_console.py run -s 60 "sauter learn 60" # send commands, print the log live (--grep, --reset)
+python tools/rf32_console.py wifi                        # asks the network and password, joins, prints the web page link
+python tools/rf32_console.py ip                          # restarts the board, prints the web page link
+python tools/rf32_console.py set <key> [value]           # any setting; settings lists them
+```
+
 `dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. It also prints every packet the 868 MHz radio receives, decoded or not, in hex: `PKT sauter 25 bytes, rssi -62 dBm, lqi 12: 00 20 5A ...`. The hub API behind it is `Hub::setPulseCallback` and `Hub::setPacketCallback`.
 
 `rssi [seconds]` prints the 868 MHz signal strength once a second (min / max in dBm) and the CC1101 state (0x0D = RX): press a remote next to the board and the max should rise well above the noise floor (about -80 dBm). Receiving keeps running, the console waits until the end.
