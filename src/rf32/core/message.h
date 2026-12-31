@@ -44,6 +44,7 @@ enum class ProtocolId : uint8_t {
     Blyss,      // 433.92 MHz Blyss remotes, switches and sockets
     OregonV1,   // 433.92 MHz Oregon Scientific version 1.0 thermometers
     Kambrook,   // 433.92 MHz Kambrook remote power points
+    Dooya,      // 433.92 MHz Dooya one-way blind motor remotes
 };
 
 enum class Command : uint8_t {

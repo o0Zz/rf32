@@ -43,6 +43,7 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::Blyss:     return "blyss";
         case ProtocolId::OregonV1:  return "oregon_v1";
         case ProtocolId::Kambrook:  return "kambrook";
+        case ProtocolId::Dooya:     return "dooya";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }

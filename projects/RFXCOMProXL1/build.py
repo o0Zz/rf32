@@ -48,6 +48,7 @@ LIBRARY = [
     "rf32/protocols/byron_sx.cpp",
     "rf32/protocols/chacon_dio.cpp",
     "rf32/protocols/chacon_emw200.cpp",
+    "rf32/protocols/dooya.cpp",
     "rf32/protocols/elro_ab400d.cpp",
     "rf32/protocols/energenie5.cpp",
     "rf32/protocols/energenie_ener002.cpp",

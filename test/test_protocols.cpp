@@ -18,6 +18,7 @@
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/oregon_v1.h"
 #include "rf32/protocols/kambrook.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
@@ -1488,6 +1489,71 @@ void testKambrook() {
           "kambrook validate", "address, unit, group");
 }
 
+// --- Dooya ---
+
+// Copies of 40-bit frames with the timings measured on a DC1602 (rtl_433 issue 1545): sync
+// 4920 / 1586 us, pulses 350 / 722 us, gaps 410 / 778 us, 8900 us between copies.
+std::vector<Pulse> dooyaFrames(std::initializer_list<uint64_t> frames) {
+    std::vector<Pulse> v;
+    push(v, false, 9000);
+    for (uint64_t bits : frames) {
+        push(v, true, 4920);
+        push(v, false, 1586);
+        for (int i = 39; i >= 0; --i) {
+            const bool one = (bits >> i) & 1u;
+            push(v, true, one ? 722 : 350);
+            push(v, false, i == 0 ? 8900 : (one ? 410 : 778));
+        }
+    }
+    return v;
+}
+
+void testDooya() {
+    using protocols::Dooya;
+    Dooya p;
+    loopback(p, {"dooya up", Dooya::message(0x5638010, 1, Command::Up), Dooya::message(0x5638010, 1, Command::Up)});
+    loopback(p, {"dooya all down", Dooya::message(0xFFFFFFF, 0, Command::Down), Dooya::message(0xFFFFFFF, 0, Command::Down)});
+    loopback(p, {"dooya prog", Dooya::message(0x1234567, 15, Command::Prog), Dooya::message(0x1234567, 15, Command::Prog)});
+    Message light = Dooya::message(0x1234567, 3, Command::Raw);
+    light.rawCommand = Dooya::kLight;
+    loopback(p, {"dooya light", light, light});
+
+    // DC1602 open on channel 1, as captured: 3 x 0x11 then 6 x 0x1E (id 563801, channel byte 01)
+    p.reset();
+    std::vector<Message> got = decodeAll(p, dooyaFrames({0x5638010111ull, 0x5638010111ull, 0x5638010111ull,
+                                                         0x563801011Eull, 0x563801011Eull, 0x563801011Eull,
+                                                         0x563801011Eull, 0x563801011Eull, 0x563801011Eull}));
+    bool allUp = !got.empty();
+    for (const Message &m : got) {
+        allUp = allUp && sameContent(m, Dooya::message(0x5638010, 1, Command::Up));
+    }
+    check(allUp, "dooya capture", "DC1602 channel 1 open burst");
+    p.reset();
+    got = decodeAll(p, dooyaFrames({0x563801093Cull, 0x563801093Cull}));
+    check(got.size() == 1 && sameContent(got[0], Dooya::message(0x5638010, 9, Command::Down)), "dooya capture",
+          "DC1602 channel 9 close (release code)");
+    p.reset();
+    got = decodeAll(p, dooyaFrames({0x5638010055ull, 0x5638010055ull}));
+    check(got.size() == 1 && sameContent(got[0], Dooya::message(0x5638010, 0, Command::Stop)), "dooya capture",
+          "DC1602 all channels stop");
+    // ESPHome issue: id 0x45061A, channel byte 0x51, button 5, check 5
+    p.reset();
+    got = decodeAll(p, dooyaFrames({0x45061A5155ull, 0x45061A5155ull}));
+    check(got.size() == 1 && sameContent(got[0], Dooya::message(0x45061A5, 1, Command::Stop)), "dooya capture",
+          "ESPHome example: channel byte 0x51 stop");
+    p.reset();
+    check(decodeAll(p, dooyaFrames({0x5638010112ull, 0x5638010112ull})).empty(), "dooya", "bad check rejected");
+    p.reset();
+    check(decodeAll(p, dooyaFrames({0x5638010111ull})).empty(), "dooya", "single copy not reported");
+    Message badRaw = Dooya::message(1, 1, Command::Raw);
+    badRaw.rawCommand = 0x12;
+    check(p.validate(Dooya::message(0x10000000, 1, Command::Up)) == kInvalidParameters &&
+              p.validate(Dooya::message(1, 16, Command::Up)) == kInvalidParameters &&
+              p.validate(Dooya::message(1, 1, Command::On)) == kInvalidParameters &&
+              p.validate(badRaw) == kInvalidParameters,
+          "dooya validate", "address, unit, command, check");
+}
+
 // --- Blyss ---
 
 Message blyss(uint32_t address, uint8_t unit, bool on, uint16_t rollingCode) {
@@ -1602,9 +1668,10 @@ void testCrossTalk() {
     protocols::Blyss blyssP;
     protocols::OregonV1 oregonV1P;
     protocols::Kambrook kambrookP;
+    protocols::Dooya dooyaP;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP, &oregonV1P, &kambrookP};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP, &oregonV1P, &kambrookP, &dooyaP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1643,6 +1710,7 @@ void testCrossTalk() {
             return m;
         }()),
         encode(kambrookP, protocols::Kambrook::message(0x0050325, 1, true)),
+        encode(dooyaP, protocols::Dooya::message(0x5638010, 1, Command::Up)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1687,6 +1755,7 @@ void runProtocolTests() {
     testLightwaveRf();
     testBlyss();
     testKambrook();
+    testDooya();
     testLivolo();
     testSelectPlus();
     testCrossTalk();

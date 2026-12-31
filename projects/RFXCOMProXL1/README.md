@@ -73,7 +73,8 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | 0x16 Chime | Envivo | - | not supported | not supported |
 | 0x17 Fan | Siemens SF01, Itho, Lucci Air, SEAV, Westinghouse, Casafan, Falmec... | - | not supported | not supported |
 | 0x18 Curtain1 | Harrison | - | not supported | not supported |
-| 0x19 Blinds1 | RollerTrol, Hasta, A-OK, Raex, Media Mount, Rohrmotor24, Forest, Chamberlain, Sunpery, Dolat, ASP, Screenline, Zemismart... | - | not supported | not supported |
+| 0x19 Blinds1 BlindsT6 | Dooya (DC305, DC1602, DC2700...), Brel, ESMO, YOODA, Rohrmotor24 | Dooya | yes | open / close / stop / confirm / light |
+| 0x19 Blinds1 | RollerTrol, Hasta, A-OK, Raex, Media Mount, Forest, Chamberlain, Sunpery, Dolat, ASP, Screenline, Zemismart... | - | not supported | not supported |
 | 0x1A RFY | Somfy RTS | SomfyRts | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
 | 0x1A RFY | ASA | - | not supported | not supported |
 | 0x1B Home Confort | TEL-010 | - | not supported | not supported |
@@ -82,7 +83,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | 0x21 Security2 | KeeLoq | - | not supported | not supported |
 | 0x28 Camera1 | X10 Ninja / Robocam | - | not supported | not supported |
 | 0x30 Remote | ATI Remote Wonder, Medion, PC remote | - | not supported | not supported |
-| 0x31 Blinds2 | Brel, Dooya DC90 | - | not supported | not supported |
+| 0x31 Blinds2 | Brel, Dooya bidirectional (DDxxxx) | - | not supported | not supported |
 | 0x40-0x43 Thermostat1-4 | Digimax, HE105, RTS10, Mertik G6R | - | not supported | not supported |
 | 0x48 Radiator1 | Smartwares radiator valve | - | not supported | not supported |
 | 0x4E BBQ | Maverick ET-732 / ET-733 | MaverickEt73x | yes | not supported |

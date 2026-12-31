@@ -85,6 +85,7 @@ public:
     static constexpr uint8_t kLighting5 = 0x14;
     static constexpr uint8_t kLighting6 = 0x15;
     static constexpr uint8_t kChime = 0x16;
+    static constexpr uint8_t kBlinds1 = 0x19;
     static constexpr uint8_t kRfy = 0x1A;
     static constexpr uint8_t kTempRain = 0x4F;
     static constexpr uint8_t kTemperature = 0x50;

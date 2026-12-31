@@ -21,6 +21,7 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/energenie_ener002.h"

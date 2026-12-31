@@ -25,6 +25,7 @@
 | `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
 | `EnergenieEner002` | 433.92 MHz OOK | Energenie ENER002 / ENER010 sockets and remotes, MiHome legacy OOK sockets | yes | yes | Command bits and timings from pyenergenie (ENER314 board), not tested on hardware yet |
 | `LightwaveRf` | 433.92 MHz OOK | LightwaveRF switches, dimmers, remotes and WiFi link | yes | yes | Written from the LightwaveRF 433 MHz protocol notes (R. Tidey), not tested on hardware yet |
+| `Dooya` | 433.92 MHz OOK | Dooya one-way blind and tubular motors (DC90, DC305, DC1602, DC2700...), Brel, ESMO, YOODA, Rohrmotor24 | yes | yes | Written from ESPHome, rtl_433 and RFLink, decodes DC1602 captures, not tested on hardware yet |
 | `Kambrook` | 433.92 MHz OOK | Kambrook remote power points (RF3399, RF3405, RF3672, RF3689, RF4471R, Australia) | yes | yes | Written from RFLink Plugin_008 and the BeyondLogic reverse engineering, decodes the raw RFLink capture, not tested on hardware yet |
 | `Blyss` | 433.92 MHz OOK | Blyss remotes, switches, sockets, lamp holders (Castorama, Brico Depot) | yes | yes | Written from SkyWodd's reverse engineering and RFLink Plugin_006, decodes captures of real remotes, not tested on hardware yet |
 | `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
@@ -66,6 +67,14 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - `address` is the transmitter id and sub id (the room of the WiFi link) as 6 hex digits, `unit` the device 1..16. The devices learn a transmitter: hold the pairing button, then send `LightwaveRf::message(address, unit, true)`. Any address of your choice works.
 - On / Off, all off (`Command::Off`, group, unit 0), `LightwaveRf::level(address, unit, 0..31)`, dim down / up (`Command::Raw`, `kDimDown` / `kDimUp`), start a mood (`Command::Raw`, `kMood + n`, unit 16).
 - No checksum: a message is reported once two copies agree (the devices also need two).
+
+## Dooya
+
+- `address` is the 28-bit id of the remote (the 24-bit id and the high nibble of the channel byte, constant on a remote), `unit` the channel 1..15. Channel 0 (all): group, unit 0.
+- Commands Up, Down, Stop, Prog; the light key of some remotes is `Raw` `Dooya::kLight` (0x0F). Other codes are reported as `Raw`.
+- Pairing a new id: press program twice on a remote already paired with the motor (2 beeps), then send Prog (5 beeps). Some motors also learn a few repeats of Prog alone; sending too many repeats can enter the limit setting.
+- Sending: the press code only (0x11, 0x33...). The remotes add the release code (0x1E, 0x3C); the motors tested by the ESPHome users do not need it.
+- The bidirectional Dooya motors (FSK, encrypted, RFXtrx Blinds2 DDxxxx) are not supported.
 
 ## Kambrook
 
@@ -127,7 +136,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 No public description of the radio format was found for these; each one needs captures of a real remote (`dump on` in the console, or the raw pulse dump of the web page) before it can be written:
 
 - Lighting5: Conrad RSL2, EMW100, BBSB, MDREMOTE, Aoke, TRC02 RGB, Livolo appliance, RGB432W, Eurodomest, Legrand CAD, Avantek, IT, Kangtai, ProMax.
-- Blinds (Dooya / Brel / BlindsT6 and the other Blinds1 / Blinds2 types).
+- Blinds: the Blinds1 types other than BlindsT6 (RollerTrol, Hasta, A-OK, Raex, Media Mount, Forest...), Blinds2 DDxxxx (bidirectional Dooya).
 - Oregon CM180i (three phase meter).
 
 ## Sauter protocol

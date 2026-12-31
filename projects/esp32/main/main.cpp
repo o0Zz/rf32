@@ -56,6 +56,7 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/energenie_ener002.h"
@@ -144,6 +145,7 @@ static protocols::LightwaveRf lightwave;
 static protocols::Blyss blyss;
 static protocols::OregonV1 oregonV1;
 static protocols::Kambrook kambrook;
+static protocols::Dooya dooya;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -162,7 +164,7 @@ static protocols::SelectPlus selectPlus;
 static protocols::PulseProtocol *const kPulseProtocols[] = {
     &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &ener002, &impuls,
     &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &x10Security, &byron, &selectPlus,
-    &hideki, &tx141, &f007th, &livolo, &wt450, &maverick, &lightwave, &blyss, &oregonV1, &kambrook,
+    &hideki, &tx141, &f007th, &livolo, &wt450, &maverick, &lightwave, &blyss, &oregonV1, &kambrook, &dooya,
 };
 
 // Protocols switched off on the web page: bit (1 << ProtocolId), hex in the "protocols_off" setting.

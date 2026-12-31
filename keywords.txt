@@ -41,6 +41,7 @@ LightwaveRf	KEYWORD1
 Blyss	KEYWORD1
 OregonV1	KEYWORD1
 Kambrook	KEYWORD1
+Dooya	KEYWORD1
 Settings	KEYWORD1
 FlashSettings	KEYWORD1
 FlashRegion	KEYWORD1

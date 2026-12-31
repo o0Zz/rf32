@@ -41,6 +41,7 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/energenie_ener002.h"
@@ -117,6 +118,7 @@ static protocols::LightwaveRf lightwave;
 static protocols::Blyss blyss;
 static protocols::OregonV1 oregonV1;
 static protocols::Kambrook kambrook;
+static protocols::Dooya dooya;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -294,6 +296,7 @@ int main() {
     hub.add(blyss, radio433);
     hub.add(oregonV1, radio433);
     hub.add(kambrook, radio433);
+    hub.add(dooya, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

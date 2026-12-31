@@ -12,6 +12,7 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/kambrook.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/protocols/x10_security.h"
 #include "rf32/protocols/chacon_emw200.h"
@@ -210,6 +211,24 @@ void codecTests() {
           "rfxtrx lightwave decode", "mood 2");
     check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x01, 0x0B, 0x00, 0x00}, message) == kNotSupported,
           "rfxtrx lightwave decode", "lock not supported");
+
+    // Dooya: Blinds1 BlindsT6, 28-bit id (id4 in the high nibble of byte 7), unit 0 = all
+    using protocols::Dooya;
+    check(encoded(Dooya::message(0x5638010, 1, Command::Up)) ==
+              Bytes({0x09, 0x19, 0x06, 0x00, 0x56, 0x38, 0x01, 0x01, 0x00, 0x00}),
+          "rfxtrx dooya encode", "563801 0 channel 1 open");
+    check(decoded({0x09, 0x19, 0x06, 0x00, 0x01, 0x01, 0x01, 0x12, 0x02, 0x00}, message) == kSuccess &&
+              sameContent(message, Dooya::message(0x0101011, 2, Command::Stop)),
+          "rfxtrx dooya decode", "openHAB example: id 0101011, unit 2, stop");
+    check(decoded({0x09, 0x19, 0x06, 0x00, 0x01, 0x01, 0x01, 0x10, 0x03, 0x00}, message) == kSuccess &&
+              message.group && message.command == Command::Prog,
+          "rfxtrx dooya decode", "all, confirm");
+    check(decoded({0x09, 0x19, 0x06, 0x00, 0x01, 0x01, 0x01, 0x12, 0x05, 0x00}, message) == kSuccess &&
+              message.command == Command::Raw && message.rawCommand == Dooya::kLight,
+          "rfxtrx dooya decode", "light");
+    check(decoded({0x09, 0x19, 0x06, 0x00, 0x01, 0x01, 0x01, 0x12, 0x04, 0x00}, message) == kNotSupported &&
+              decoded({0x09, 0x19, 0x00, 0x00, 0x01, 0x01, 0x01, 0x12, 0x00, 0x00}, message) == kNotSupported,
+          "rfxtrx dooya decode", "intermediate position and RollerTrol not supported");
 
     // Kambrook: Lighting2 subtype 3, house in id1
     using protocols::Kambrook;

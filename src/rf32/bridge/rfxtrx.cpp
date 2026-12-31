@@ -10,6 +10,7 @@
 #include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_emw200.h"
+#include "rf32/protocols/dooya.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
 #include "rf32/protocols/energenie_ener002.h"
@@ -649,6 +650,35 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
         length = 12;
         break;
     }
+    case ProtocolId::Dooya: {
+        uint8_t command = 0;
+        switch (message.command) {
+            case Command::Up:   command = 0x00; break;  // Open
+            case Command::Down: command = 0x01; break;  // Close
+            case Command::Stop: command = 0x02; break;
+            case Command::Prog: command = 0x03; break;  // Confirm (pairing)
+            default:
+                if (message.command != Command::Raw || message.rawCommand != protocols::Dooya::kLight) {
+                    return 0;
+                }
+                command = 0x05;  // Light
+                break;
+        }
+        if (message.address > 0xFFFFFFF || message.unit > 15) {
+            return 0;
+        }
+        p[0] = 0x09;
+        p[1] = kBlinds1;
+        p[2] = 0x06;  // BlindsT6
+        p[4] = static_cast<uint8_t>(message.address >> 20);
+        p[5] = static_cast<uint8_t>(message.address >> 12);
+        p[6] = static_cast<uint8_t>(message.address >> 4);
+        p[7] = static_cast<uint8_t>((message.address & 0x0F) << 4 | message.unit);  // id4, unit (0 = all)
+        p[8] = command;
+        p[9] = signalByte(message, false);
+        length = 10;
+        break;
+    }
     case ProtocolId::Kambrook: {
         if (message.address > 0x3FFFFFF || message.unit < 1 || message.unit > 5 ||
             (message.command != Command::On && message.command != Command::Off)) {
@@ -916,6 +946,25 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         default:
             return kNotSupported;  // Philips SBC, HQ COCO-20: codes unknown
         }
+    }
+    if (type == kBlinds1) {
+        if (size < 10) {
+            return kInvalidData;
+        }
+        if (subtype != 0x06) {
+            return kNotSupported;  // Only BlindsT6 (Dooya)
+        }
+        static const Command kCommands[] = {Command::Up, Command::Down, Command::Stop, Command::Prog};
+        if (p[8] > 0x05 || p[8] == 0x04) {
+            return kNotSupported;  // Intermediate position: on-air code unknown
+        }
+        const uint32_t address = static_cast<uint32_t>(p[4]) << 20 | static_cast<uint32_t>(p[5]) << 12 |
+                                 static_cast<uint32_t>(p[6]) << 4 | p[7] >> 4;
+        message = protocols::Dooya::message(address, p[7] & 0x0F, p[8] == 0x05 ? Command::Raw : kCommands[p[8]]);
+        if (p[8] == 0x05) {
+            message.rawCommand = protocols::Dooya::kLight;
+        }
+        return kSuccess;
     }
     if (type == kLighting6) {
         if (size < 12) {
