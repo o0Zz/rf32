@@ -12,7 +12,7 @@
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
-//     sweep [range kHz] [step kHz] [s per step]   868 MHz frequency sweep while a remote is pressed
+//     sweep [range] [step] [s] [center] (kHz)     868 MHz frequency sweep while a remote is pressed
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //                                                 and every 868 MHz packet in hex
@@ -317,9 +317,9 @@ static void runCommand(char *line) {
         return;
     }
 
-    char *argv[4] = {};
+    char *argv[6] = {};
     int argc = 0;
-    for (char *token = strtok(line, " \t\r\n"); token && argc < 4; token = strtok(nullptr, " \t\r\n")) {
+    for (char *token = strtok(line, " \t\r\n"); token && argc < 6; token = strtok(nullptr, " \t\r\n")) {
         argv[argc++] = token;
     }
     if (argc == 0) {
@@ -388,13 +388,14 @@ static void runCommand(char *line) {
         }
         return;
     }
-    // sweep [range kHz] [step kHz] [seconds per step]: shifts the 868 MHz receive frequency from -range to
-    // +range around the protocol frequency while a remote is pressed, and reports the packets heard at
+    // sweep [range kHz] [step kHz] [seconds per step] [center kHz]: shifts the 868 MHz receive frequency from
+    // center - range to center + range around the protocol frequency while a remote is pressed, and reports the packets heard at
     // each step with the offset the demodulator measured. Finds a crystal offset between two radios.
     if (strcmp(argv[0], "sweep") == 0) {
         const int range = argc >= 2 ? atoi(argv[1]) : 150;
         const int step = argc >= 3 && atoi(argv[2]) > 0 ? atoi(argv[2]) : 25;
         const unsigned seconds = argc >= 4 ? strtoul(argv[3], nullptr, 10) : 3;
+        const int center = argc >= 5 ? atoi(argv[4]) : 0;
         static int sweepOffsetKhz = 0;
         static unsigned sweepPackets = 0;
         hub.setPacketCallback(
@@ -412,7 +413,7 @@ static void runCommand(char *line) {
                 logLine(line);
             });
         syncCounterInit();
-        for (int offset = -range; offset <= range; offset += step) {
+        for (int offset = center - range; offset <= center + range; offset += step) {
             sweepOffsetKhz = offset;
             sweepPackets = 0;
             const uint32_t syncs = syncCount;

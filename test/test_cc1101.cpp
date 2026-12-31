@@ -177,7 +177,7 @@ void testWakeUpRestoresPaTable() {
 }  // namespace
 
 // Sauter heaters: CC1101 registers 0x00..0x28 captured on the SPI bus of the original remote.
-// 868.25 MHz, 2-FSK, 28.5 kHz deviation, 9.6 kBaud, Manchester, sync word 0x5056,
+// 868.25 MHz in the capture (the protocol uses the measured 868.38 MHz), 2-FSK, 28.5 kHz deviation, 9.6 kBaud, Manchester, sync word 0x5056,
 // variable packet length, no hardware CRC, 24 bytes preamble.
 const radio::Cc1101Config kSauterCapture = {
     {
@@ -238,7 +238,14 @@ void testSauterRegisters() {
     radio::Cc1101PacketRadio packetRadio(chip);
     protocols::Sauter sauter;
     check(packetRadio.init(sauter) == kSuccess && spi.state == kRx && spi.open, "cc1101 packet radio", "listening");
+    const uint32_t freq = radio::cc1101FrequencyWord(sauter.frequencyHz());
+    check(spi.registers[0x0D] == (freq >> 16) && spi.registers[0x0E] == ((freq >> 8) & 0xFF) &&
+              spi.registers[0x0F] == (freq & 0xFF),
+          "cc1101 packet radio", "sauter: frequency of the protocol");
     for (size_t i = 0; i < radio::kCc1101ConfigRegisterCount; ++i) {
+        if (i >= 0x0D && i <= 0x0F) {
+            continue;  // FREQ2..FREQ0: measured on a real remote, checked above
+        }
         if (spi.registers[i] != kSauterCapture.registers[i]) {
             printf("     register 0x%02X: 0x%02X, captured 0x%02X\n", static_cast<unsigned>(i), spi.registers[i],
                    kSauterCapture.registers[i]);

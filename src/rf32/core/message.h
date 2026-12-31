@@ -12,7 +12,7 @@ namespace rf32 {
 
 enum class ProtocolId : uint8_t {
     Unknown = 0,
-    Sauter,     // 868.25 MHz electric heaters (2-FSK packets)
+    Sauter,     // 868.38 MHz electric heaters (2-FSK packets)
     SomfyRts,   // 433.42 MHz blinds, gates, garage doors (rolling code)
     ChaconDio,  // 433.92 MHz Chacon DIO / HomeEasy plugs and switches
     Seamaid,    // 433.92 MHz Seamaid pool light

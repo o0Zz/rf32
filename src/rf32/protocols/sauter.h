@@ -5,7 +5,7 @@
 namespace rf32 {
 namespace protocols {
 
-// Sauter electric heaters, 868.25 MHz 2-FSK packets, reverse engineered from the original remote.
+// Sauter electric heaters, 868.38 MHz 2-FSK packets, reverse engineered from the original remote.
 // See README.md for the frame layout.
 //
 // Message mapping:
@@ -35,7 +35,10 @@ public:
     Capabilities capabilities() const override {
         return {0, 0xFFFFFF, 0, 0, commandBit(Command::SetHeater)};
     }
-    uint32_t frequencyHz() const override { return 868252259; }  // 868.25 MHz, exact value of the original remote
+    // Measured on a real remote with the ESP32 sweep command: frames decode from 868.34 to 868.44 MHz.
+    // The registers read from the original remote say 868.25 MHz: there, the remote is at the edge of
+    // the 200 kHz receive filter and no sync word is detected.
+    uint32_t frequencyHz() const override { return 868380000; }
     PacketFormat format() const override;
     Result decode(const uint8_t *data, size_t size, Message &message) const override;
     Result encode(const Message &message, uint8_t *out, size_t capacity, size_t &size) const override;

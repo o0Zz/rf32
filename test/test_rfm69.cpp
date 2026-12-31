@@ -147,7 +147,7 @@ void testPacketRadio() {
     check(spi.reg[0x19] == 0x4A && spi.reg[0x2D] == 24, "rfm69 packet radio", "sauter: 100 kHz single side, 24 preamble bytes");
     check(spi.reg[0x2E] == 0x88 && spi.reg[0x2F] == 0x50 && spi.reg[0x30] == 0x56, "rfm69 packet radio", "sauter: sync 0x5056");
     check(spi.reg[0x37] == 0xA0 && spi.reg[0x38] == 40, "rfm69 packet radio", "sauter: variable length, Manchester");
-    check(frequency(spi) == radio::rfm69FrequencyWord(sauter.frequencyHz()), "rfm69 packet radio", "sauter: 868.25 MHz");
+    check(frequency(spi) == radio::rfm69FrequencyWord(sauter.frequencyHz()), "rfm69 packet radio", "sauter: 868.38 MHz");
     check(spi.reg[0x11] == 0x7F && spi.reg[0x5A] == 0x55, "rfm69 packet radio", "+20 dBm, boost off in RX");
 
     const uint8_t payload[3] = {0x11, 0x22, 0x33};
