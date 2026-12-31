@@ -21,6 +21,12 @@ menu "rf32 example"
             GPIO1 on the SuperMini carrier. Avoid GPIO16/17 on the ESP32-C6: they are UART0 (boot log, console).
             The 868 MHz radio starts when an 868 MHz protocol (Sauter) is enabled on the web page.
 
+    config RF32_PIN_GDO0_868
+        int "868 MHz CC1101 GDO0 GPIO (sync word detected, diagnostics)"
+        default 2
+        help
+            Only read by the rssi and sweep console commands: counts the sync words the 868 MHz radio detects.
+
     config RF32_PIN_CS_433
         int "433 MHz CC1101 CSn GPIO"
         default 0

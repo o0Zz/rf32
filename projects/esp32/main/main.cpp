@@ -235,6 +235,32 @@ static void onPacket(const protocols::PacketProtocol &protocol, const radio::Pac
     logLine(line);
 }
 
+// Sync words the 868 MHz radio detected: its GDO0 rises on each one (IOCFG0 = 0x06), even when the packet
+// is then dropped (length filter). Read by the rssi and sweep commands.
+static volatile uint32_t syncCount = 0;
+
+static void IRAM_ATTR onSync(void *) {
+    syncCount = syncCount + 1;
+}
+
+static void syncCounterInit() {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    const gpio_num_t pin = static_cast<gpio_num_t>(CONFIG_RF32_PIN_GDO0_868);
+    gpio_reset_pin(pin);
+    gpio_set_direction(pin, GPIO_MODE_INPUT);
+    gpio_set_intr_type(pin, GPIO_INTR_POSEDGE);
+    const esp_err_t err = gpio_install_isr_service(0);
+    if ((err == ESP_OK || err == ESP_ERR_INVALID_STATE) && gpio_isr_handler_add(pin, onSync, nullptr) == ESP_OK) {
+        gpio_intr_enable(pin);
+    } else {
+        ESP_LOGE(TAG, "GDO0 868 interrupt not installed");
+    }
+}
+
 static void runCommand(char *line) {
     if (line[0] == '#') {
         logLine(line);  // Comment: labels a capture in the dump output
@@ -344,7 +370,9 @@ static void runCommand(char *line) {
     // Blocks the console, keeps receiving (diagnostic): press a remote and watch the max rise.
     if (strcmp(argv[0], "rssi") == 0) {
         const unsigned seconds = argc >= 2 ? strtoul(argv[1], nullptr, 10) : 10;
+        syncCounterInit();
         for (unsigned s = 0; s < seconds; ++s) {
+            const uint32_t syncs = syncCount;
             int16_t low = 200, high = -200, dbm = 0;
             const int64_t end = esp_timer_get_time() + 1000000;
             while (esp_timer_get_time() < end) {
@@ -355,7 +383,8 @@ static void runCommand(char *line) {
                 hub.poll();  // Reads received packets: the chip stays IDLE after a packet until then
                 vTaskDelay(1);
             }
-            ESP_LOGI(TAG, "rssi 868: min %d max %d dBm, state 0x%02X", low, high, cc868.state());
+            ESP_LOGI(TAG, "rssi 868: min %d max %d dBm, %lu sync words, state 0x%02X", low, high,
+                     static_cast<unsigned long>(syncCount - syncs), cc868.state());
         }
         return;
     }
@@ -382,9 +411,11 @@ static void runCommand(char *line) {
                 }
                 logLine(line);
             });
+        syncCounterInit();
         for (int offset = -range; offset <= range; offset += step) {
             sweepOffsetKhz = offset;
             sweepPackets = 0;
+            const uint32_t syncs = syncCount;
             cc868.setFrequency(static_cast<uint32_t>(static_cast<int32_t>(sauter.frequencyHz()) + offset * 1000));
             int16_t high = -200, dbm = 0;
             const int64_t end = esp_timer_get_time() + static_cast<int64_t>(seconds) * 1000000;
@@ -395,7 +426,8 @@ static void runCommand(char *line) {
                 hub.poll();
                 vTaskDelay(1);
             }
-            ESP_LOGI(TAG, "sweep %+d kHz: rssi max %d dBm, %u packets", offset, high, sweepPackets);
+            ESP_LOGI(TAG, "sweep %+d kHz: rssi max %d dBm, %lu sync words, %u packets", offset, high,
+                     static_cast<unsigned long>(syncCount - syncs), sweepPackets);
         }
         cc868.setFrequency(sauter.frequencyHz());
         hub.setPacketCallback(dump.enabled ? onPacket : nullptr);

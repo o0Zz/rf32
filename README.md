@@ -248,7 +248,7 @@ Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`
 
 `rssi [seconds]` prints the 868 MHz signal strength once a second (min / max in dBm) and the CC1101 state (0x0D = RX): press a remote next to the board and the max should rise well above the noise floor (about -80 dBm). Receiving keeps running, the console waits until the end.
 
-`sweep [range kHz] [step kHz] [seconds per step]` (default 150, 25, 3) shifts the 868 MHz receive frequency step by step around the protocol frequency while you press a remote, and prints the strongest signal and the packets heard at each step, with the carrier offset the CC1101 measured (FREQEST). It finds a crystal offset between the module and the remote.
+`sweep [range kHz] [step kHz] [seconds per step]` (default 150, 25, 3) shifts the 868 MHz receive frequency step by step around the protocol frequency while you press a remote, and prints the strongest signal and the packets heard at each step, with the carrier offset the CC1101 measured (FREQEST). It finds a crystal offset between the module and the remote. Both commands also count the sync words the radio detected (rising edges on its GDO0, GPIO2 on the carrier), even when the packet is then dropped.
 
 "RFXtrx link" in menuconfig makes the gateway speak the RFXtrx protocol, so Home Assistant adds it with the RFXCOM RFXtrx integration:
 - **WiFi, TCP server** (default; port on the web page, 10001 by default, 0 = off): add it as a network device, with the gateway IP and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
