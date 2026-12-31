@@ -77,11 +77,14 @@ public:
     Result queue(const Message &message);
 
     bool supports(ProtocolId id) const;
+    // True when the protocol is registered and its radio started (init()).
+    bool ready(ProtocolId id) const;
 
 private:
     struct PulseEntry {
         protocols::PulseProtocol *protocol;
         radio::PulseRadio *radio;
+        bool ready;
     };
     struct PacketEntry {
         protocols::PacketProtocol *protocol;

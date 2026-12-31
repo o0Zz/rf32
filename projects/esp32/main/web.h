@@ -32,6 +32,9 @@ void logLine(const char *text);
 void appLock();
 void appUnlock();
 
+// Status of the gateway as JSON groups ({"Gateway":{...},"Network":{...},...}), as on the Status tab.
+void webStatus(char *json, size_t size);
+
 // Starts the HTTP server. `run` executes a console line (caller of appLock()). `status` writes the
 // application's own status groups ("Radios": {...}) for /api/status. `json` writes /api/<name>
 // (under the lock).

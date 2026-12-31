@@ -12,6 +12,7 @@ The port is found automatically (Espressif USB VID 0x303A), or given with --port
   rf32_console.py ip                           restarts the board and prints the web page link
   rf32_console.py set <key> [value]            changes a setting (applied at the next restart)
   rf32_console.py settings                     lists the stored settings
+  rf32_console.py status                       version, uptime, WiFi, IP, MQTT, radios, memory
 
 Commands are those of the board console: see projects/esp32/main/main.cpp, or README.md.
 """
@@ -168,6 +169,19 @@ def cmd_settings(args):
     session(link, ["settings"], COMMAND_DELAY_S + 1.5, printer(r"rf32: +\S+ = "))
 
 
+def cmd_status(args):
+    link = open_port(args.port)
+    seen = []
+
+    def on_line(line):
+        if seen or "rf32: Gateway" in line:
+            seen.append(line)
+            print(line, flush=True)
+        return False
+
+    session(link, ["status"], COMMAND_DELAY_S + 1.5, on_line)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-p", "--port", help="serial port (default: the Espressif USB board)")
@@ -201,6 +215,9 @@ def main():
 
     p = sub.add_parser("settings", help="list the stored settings")
     p.set_defaults(func=cmd_settings)
+
+    p = sub.add_parser("status", help="version, uptime, WiFi, IP, MQTT, radios, memory")
+    p.set_defaults(func=cmd_status)
 
     args = parser.parse_args()
     args.func(args)

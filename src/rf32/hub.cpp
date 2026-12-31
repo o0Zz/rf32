@@ -22,7 +22,7 @@ Result Hub::add(protocols::PulseProtocol &protocol, radio::PulseRadio &radio) {
     if (pulseCount_ >= kMaxProtocols) {
         return kFull;
     }
-    pulse_[pulseCount_++] = {&protocol, &radio};
+    pulse_[pulseCount_++] = {&protocol, &radio, false};
     return kSuccess;
 }
 
@@ -91,6 +91,20 @@ bool Hub::supports(ProtocolId id) const {
     return false;
 }
 
+bool Hub::ready(ProtocolId id) const {
+    for (size_t i = 0; i < pulseCount_; ++i) {
+        if (pulse_[i].protocol->id() == id) {
+            return pulse_[i].ready;
+        }
+    }
+    for (size_t i = 0; i < packetCount_; ++i) {
+        if (packet_[i].protocol->id() == id) {
+            return packet_[i].ready;
+        }
+    }
+    return false;
+}
+
 // Several protocols share a pulse radio: true for the first entry of each radio.
 bool Hub::firstOnRadio(size_t index) const {
     for (size_t j = 0; j < index; ++j) {
@@ -129,6 +143,9 @@ Result Hub::init() {
             RF32_LOG_ERROR("Pulse radio (%s) init failed (%d)", pulse_[i].protocol->name(), ret);
             first = first == kSuccess ? ret : first;
         }
+        for (size_t j = i; j < pulseCount_; ++j) {
+            pulse_[j].ready = pulse_[j].radio == pulse_[i].radio ? ret == kSuccess : pulse_[j].ready;
+        }
         resetDecoders(pulse_[i].radio);
     }
 
@@ -148,6 +165,7 @@ void Hub::uninit() {
         if (firstOnRadio(i)) {
             pulse_[i].radio->uninit();
         }
+        pulse_[i].ready = false;
     }
     for (size_t i = 0; i < packetCount_; ++i) {
         packet_[i].radio->uninit();

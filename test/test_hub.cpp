@@ -130,8 +130,11 @@ void runHubTests() {
     Collector collector;
     hub.addListener(collector);
     check(hub.init() == kSuccess && ook.running && fsk.running, "hub init", "radios started");
+    check(hub.ready(ProtocolId::Sauter) && hub.ready(ProtocolId::ChaconDio) && !hub.ready(ProtocolId::Arc), "hub init",
+          "ready per protocol");
     hub.uninit();
     check(!ook.running && !fsk.running, "hub uninit", "radios stopped");
+    check(!hub.ready(ProtocolId::Sauter) && !hub.ready(ProtocolId::ChaconDio), "hub uninit", "not ready");
     check(hub.init() == kSuccess && ook.running && fsk.running, "hub init", "started again after uninit");
 
     // DIO: 4 copies on air, one message reported

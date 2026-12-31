@@ -14,6 +14,7 @@
 //                                                 duplicates of Sauter remotes (press the remote while learning)
 //     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
 //     sweep [range] [step] [s] [center] (kHz)     868 MHz frequency sweep while a remote is pressed
+//     status (or info)                            version, uptime, WiFi, IP, MQTT, radios, memory
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     set <key> [value] | restart                 changes a setting, e.g. set wifi_ssid My network
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
@@ -149,6 +150,52 @@ static uint64_t disabledProtocols = 0;
 
 static bool enabled(const protocols::Protocol &protocol) {
     return !(disabledProtocols >> static_cast<uint8_t>(protocol.id()) & 1);
+}
+
+// status: the Status tab of the web page (version, uptime, WiFi, IP, MQTT, radios, memory), one line per
+// value. The JSON is groups of string values: {"Group":{"Key":"value",...},...}.
+static void printStatus() {
+    static char json[1536];
+    webStatus(json, sizeof(json));
+    char key[40] = "";
+    char value[128] = "";
+    char *out = nullptr;  // String being read, nullptr between strings
+    size_t length = 0;
+    size_t capacity = 0;
+    int depth = 0;
+    bool readingValue = false;
+    for (const char *c = json; *c; ++c) {
+        if (out) {
+            if (*c == '\\' && c[1]) {
+                ++c;
+            } else if (*c == '"') {
+                out[length] = '\0';
+                if (depth == 1) {
+                    ESP_LOGI(TAG, "%s", key);
+                } else if (readingValue) {
+                    ESP_LOGI(TAG, "  %-14s %s", key, value);
+                }
+                out = nullptr;
+                continue;
+            }
+            if (length + 1 < capacity) {
+                out[length++] = *c;
+            }
+            continue;
+        }
+        switch (*c) {
+            case '{': ++depth; readingValue = false; break;
+            case '}': --depth; break;
+            case ',': readingValue = false; break;
+            case ':': readingValue = true; break;
+            case '"':
+                out = readingValue ? value : key;
+                capacity = readingValue ? sizeof(value) : sizeof(key);
+                length = 0;
+                break;
+            default: break;
+        }
+    }
 }
 
 // Name shown on the web page for a Somfy remote
@@ -483,6 +530,10 @@ static void runCommand(char *line) {
         hub.setPacketCallback(dump.enabled ? onPacket : nullptr);
         return;
     }
+    if (strcmp(argv[0], "status") == 0 || strcmp(argv[0], "info") == 0) {
+        printStatus();
+        return;
+    }
     if (strcmp(argv[0], "settings") == 0) {
         settings.forEach(
             [](const char *key, const char *value, void *) {
@@ -719,10 +770,10 @@ extern "C" void app_main(void) {
     if (radioError) {
         ESP_LOGE(TAG, "A radio failed to start, check the wiring");
     }
-    const char *state = radioError ? "start failed (see the logs)" : "running";
-    radio868State = hub.supports(ProtocolId::Sauter) ? state : radio868State;
+    const auto state = [](ProtocolId id) { return hub.ready(id) ? "running" : "start failed (see the logs)"; };
+    radio868State = hub.supports(ProtocolId::Sauter) ? state(ProtocolId::Sauter) : radio868State;
     for (const protocols::PulseProtocol *protocol : kPulseProtocols) {
-        radio433State = enabled(*protocol) ? state : radio433State;
+        radio433State = enabled(*protocol) ? state(protocol->id()) : radio433State;
     }
 
     char ssid[33], password[65], hostname[33];

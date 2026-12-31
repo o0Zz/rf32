@@ -202,12 +202,12 @@ static const char *resetReason() {
 }
 
 // {"group": {"name": "value", ...}, ...}: one card per group on the Status tab.
-static esp_err_t getStatus(httpd_req_t *req) {
-    char json[1536] = "";
+void webStatus(char *json, size_t size) {
+    json[0] = '\0';
     char text[96] = "";
     const esp_app_desc_t *app = esp_app_get_description();
     const uint32_t uptime = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
-    append(json, sizeof(json),
+    append(json, size,
            "{\"Gateway\":{\"Version\":\"%s\",\"Built\":\"%s %s\",\"ESP-IDF\":\"%s\",\"Uptime\":\"%lud %02luh %02lum\","
            "\"Last restart\":\"%s\"}",
            app->version, app->date, app->time, app->idf_ver, static_cast<unsigned long>(uptime / 86400),
@@ -228,26 +228,26 @@ static esp_err_t getStatus(httpd_req_t *req) {
     uint8_t mac[6] = {};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char hostname[33];
-    append(json, sizeof(json),
+    append(json, size,
            ",\"Network\":{\"WiFi\":\"%s\",\"IP\":\"" IPSTR "\",\"Hostname\":\"", text, IP2STR(&ip.ip));
-    jsonString(json, sizeof(json) - 64, webSetting(*webSettings, "hostname", hostname, sizeof(hostname)));
-    append(json, sizeof(json), "\",\"MAC\":\"%02X:%02X:%02X:%02X:%02X:%02X\"}", mac[0], mac[1], mac[2], mac[3], mac[4],
+    jsonString(json, size - 64, webSetting(*webSettings, "hostname", hostname, sizeof(hostname)));
+    append(json, size, "\",\"MAC\":\"%02X:%02X:%02X:%02X:%02X:%02X\"}", mac[0], mac[1], mac[2], mac[3], mac[4],
            mac[5]);
 
     char broker[Settings::kMaxValueLength + 1];
     char topic[65];
     webSetting(*webSettings, "mqtt_uri", broker, sizeof(broker));
     webSetting(*webSettings, "mqtt_topic", topic, sizeof(topic));
-    append(json, sizeof(json), ",\"MQTT\":{\"State\":\"%s\",\"Broker\":\"",
+    append(json, size, ",\"MQTT\":{\"State\":\"%s\",\"Broker\":\"",
            !mqttEnabled() ? "off" : mqttConnected() ? "connected" : "not connected");
-    jsonString(json, sizeof(json) - 64, broker);
-    append(json, sizeof(json), "\",\"Topic\":\"");
-    jsonString(json, sizeof(json) - 64, topic);
-    append(json, sizeof(json), "\"}");
+    jsonString(json, size - 64, broker);
+    append(json, size, "\",\"Topic\":\"");
+    jsonString(json, size - 64, topic);
+    append(json, size, "\"}");
 
     if (appStatus) {
-        append(json, sizeof(json), ",");
-        appStatus(json + strlen(json), sizeof(json) - strlen(json));
+        append(json, size, ",");
+        appStatus(json + strlen(json), size - strlen(json));
     }
 
     esp_chip_info_t chip = {};
@@ -255,7 +255,7 @@ static esp_err_t getStatus(httpd_req_t *req) {
     uint32_t flash = 0;
     esp_flash_get_size(nullptr, &flash);
     const esp_partition_t *running = esp_ota_get_running_partition();
-    append(json, sizeof(json),
+    append(json, size,
            ",\"System\":{\"Chip\":\"%s rev %d.%d, %d core(s), %d MHz\",\"Flash\":\"%lu MB\",\"Firmware slot\":\"%s (%lu KB)\","
            "\"Free memory\":\"%lu KB of %lu KB (lowest %lu KB)\"}}",
            CONFIG_IDF_TARGET, chip.revision / 100, chip.revision % 100, chip.cores, CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
@@ -264,6 +264,11 @@ static esp_err_t getStatus(httpd_req_t *req) {
            static_cast<unsigned long>(esp_get_free_heap_size() >> 10),
            static_cast<unsigned long>(heap_caps_get_total_size(MALLOC_CAP_8BIT) >> 10),
            static_cast<unsigned long>(esp_get_minimum_free_heap_size() >> 10));
+}
+
+static esp_err_t getStatus(httpd_req_t *req) {
+    char json[1536];
+    webStatus(json, sizeof(json));
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, json);
 }

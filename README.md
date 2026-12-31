@@ -242,7 +242,7 @@ Status LED (WS2812, GPIO8 on the SuperMini): red = a radio failed to start, blin
 
 MQTT (broker set on the web page): every received message as JSON on `<topic>/rx`, commands on `<topic>/tx` (a JSON message or a console line), `online`/`offline` on `<topic>/status`. No Home Assistant discovery yet.
 
-Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter 4AB507 comfort 21`, `sauter learn [seconds]`, `sauter remove 4AB507`, `sauter name 4AB507 living room`, `settings`, `set <key> [value]` (any setting, e.g. `set wifi_ssid My network` and `set wifi_password ...` to join WiFi from the USB console), `restart`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter 4AB507 comfort 21`, `sauter learn [seconds]`, `sauter remove 4AB507`, `sauter name 4AB507 living room`, `status` (version, uptime, WiFi, IP, MQTT, radios, memory: the Status tab), `settings`, `set <key> [value]` (any setting, e.g. `set wifi_ssid My network` and `set wifi_password ...` to join WiFi from the USB console), `restart`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
 `tools/rf32_console.py` drives the console from a PC over USB (pyserial; the board is found by its Espressif USB id, `--port` otherwise):
 ```sh
@@ -250,6 +250,7 @@ python tools/rf32_console.py monitor                     # live log, type comman
 python tools/rf32_console.py run -s 60 "sauter learn 60" # send commands, print the log live (--grep, --reset)
 python tools/rf32_console.py wifi                        # asks the network and password, joins, prints the web page link
 python tools/rf32_console.py ip                          # restarts the board, prints the web page link
+python tools/rf32_console.py status                      # version, uptime, WiFi, IP, MQTT, radios, memory
 python tools/rf32_console.py set <key> [value]           # any setting; settings lists them
 ```
 
