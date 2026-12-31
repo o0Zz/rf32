@@ -18,6 +18,7 @@
 #include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/x10_security.h"
 
 namespace rf32 {
 namespace bridge {
@@ -42,6 +43,7 @@ constexpr ModeBit kModeBits[] = {
     {ProtocolId::LaCrosseTx, 1, 3},    // La Crosse
     {ProtocolId::LaCrosseTx141, 1, 3},  // La Crosse
     {ProtocolId::X10, 2, 0},         // X10
+    {ProtocolId::X10Security, 2, 0},  // X10, security sensors included
     {ProtocolId::Arc, 2, 1},         // ARC, with the other Lighting1 plugs:
     {ProtocolId::ElroAb400d, 2, 1},
     {ProtocolId::Impuls, 2, 1},
@@ -407,6 +409,53 @@ constexpr LivoloCommand kLivoloCommands[] = {
     {0x0F, 0, 90}, {0x10, 0, 114}, {0x11, 0, 10}, {0x12, 0, 18},  // Scenes 1..4
 };
 
+// X10 security: subtype 0x00 door, 0x01 motion, 0x02 remote; id1 0, id2 / id3 the 16-bit id (rf32's
+// choice); the status of the hosts (normal, alarm, motion, arm, disarm, panic, lights), tamper 0x80.
+size_t encodeX10Security(const Message &message, uint8_t *p) {
+    const uint8_t event = message.rawCommand;
+    bool motion = false;
+    uint8_t subtype;
+    uint8_t status;
+    if (protocols::X10Security::isSensorEvent(event, motion)) {
+        const bool closed = (event & 0x80) != 0;
+        const bool delayed = (event & protocols::X10Security::kNoDelay) == 0;
+        if (motion) {
+            subtype = 0x01;
+            status = closed ? 0x05 : 0x04;  // No motion, motion
+        } else {
+            subtype = 0x00;
+            status = static_cast<uint8_t>((closed ? 0x00 : 0x02) | (delayed ? 0x01 : 0x00));  // Normal, alarm
+        }
+        if (event & protocols::X10Security::kTamper) {
+            status |= 0x80;
+        }
+    } else {
+        subtype = 0x02;
+        switch (event) {
+            case 0x06: status = 0x09; break;  // Arm away
+            case 0x82:
+            case 0x86: status = 0x0D; break;  // Disarm
+            case 0x26:
+            case 0x88:
+            case 0x98: status = 0x06; break;  // Panic
+            case 0xC2: status = 0x10; break;  // Light 1 off
+            case 0x42: status = 0x11; break;  // Light 1 on
+            case 0xC6: status = 0x12; break;  // Light 2 off
+            case 0x46: status = 0x13; break;  // Light 2 on
+            default: return 0;
+        }
+    }
+    p[0] = 0x08;
+    p[1] = Rfxtrx::kSecurity1;
+    p[2] = subtype;
+    p[4] = 0;
+    p[5] = static_cast<uint8_t>(message.address >> 8);
+    p[6] = static_cast<uint8_t>(message.address);
+    p[7] = status;
+    p[8] = signalByte(message, true);
+    return 9;
+}
+
 size_t encodeLivolo(const Message &message, uint8_t *p) {
     const LivoloCommand *found = nullptr;
     for (const LivoloCommand &command : kLivoloCommands) {
@@ -602,6 +651,9 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
         break;
     case ProtocolId::Livolo:
         length = encodeLivolo(message, p);
+        break;
+    case ProtocolId::X10Security:
+        length = encodeX10Security(message, p);
         break;
     case ProtocolId::SelectPlus:  // The 13-bit address in id1 / id2, as rf32 chose (not documented by RFXCOM)
         if (message.address > 0x1FFF) {

@@ -58,6 +58,7 @@
 #include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/x10_security.h"
 #include "rf32/radio/th71221.h"
 
 // Configuration words: 8 MHz FRC x 4 PLL = 32 MHz (Fcy 16 MHz), no watchdog, JTAG off (its pins
@@ -102,6 +103,7 @@ static protocols::LaCrosseTx lacrosse;
 static protocols::FineOffsetWh2 fineOffset;
 static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
+static protocols::X10Security x10Security;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -264,6 +266,7 @@ int main() {
     hub.add(fineOffset, radio433);
     hub.add(homeEasy, radio433);
     hub.add(x10, radio433);
+    hub.add(x10Security, radio433);
     hub.add(byron, radio433);
     hub.add(selectPlus, radio433);
     hub.add(hideki, radio433);

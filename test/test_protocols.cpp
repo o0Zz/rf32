@@ -20,6 +20,7 @@
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/x10_security.h"
 #include "rf32/protocols/ambient_f007th.h"
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
@@ -654,6 +655,90 @@ void testX10() {
     check(p.validate(X10::message('A', 17, true)) == kInvalidParameters, "x10 validate", "unit");
 }
 
+// X10 security transmission: 9 ms / 4.5 ms header, 41 bits (5 bytes then the even parity bit), stop
+// pulse, sent 5 times.
+std::vector<Pulse> x10Security(uint16_t id, uint8_t event) {
+    const uint8_t b0 = static_cast<uint8_t>(id >> 8);
+    const uint8_t bytes[5] = {b0, static_cast<uint8_t>(b0 ^ 0x0F), event, static_cast<uint8_t>(~event),
+                              static_cast<uint8_t>(id)};
+    std::vector<bool> bits;
+    int ones = 0;
+    for (uint8_t b : bytes) {
+        for (int i = 7; i >= 0; --i) {
+            bits.push_back((b >> i) & 1);
+            ones += (b >> i) & 1;
+        }
+    }
+    bits.push_back(ones & 1);
+    std::vector<Pulse> v;
+    push(v, false, 40000);
+    for (int copy = 0; copy < 5; ++copy) {
+        push(v, true, 9000);
+        push(v, false, 4500);
+        for (bool bit : bits) {
+            push(v, true, 562);
+            push(v, false, bit ? 1687 : 562);
+        }
+        push(v, true, 562);
+        push(v, false, 40000);
+    }
+    return v;
+}
+
+void testX10Security() {
+    protocols::X10Security p;
+    const auto expect = [&p](const char *label, uint16_t id, uint8_t event, Command command, bool batteryLow) {
+        for (int skew : {0, 120, -120}) {
+            p.reset();
+            const std::vector<Message> got = decodeAll(p, withNoise(distort(x10Security(id, event), skew)));
+            check(got.size() == 5, label, "every copy decoded");
+            for (const Message &m : got) {
+                check(m.protocol == ProtocolId::X10Security && m.address == id && m.unit == 0 &&
+                          m.command == command && m.rawCommand == (event & 0xFE) && m.has(field::kBattery) &&
+                          m.batteryLow == batteryLow,
+                      label, "content");
+            }
+        }
+    };
+    // Events of the rtl_433 test captures: DS10A f58e closed / open, 3133 with the battery low
+    expect("x10 security f58e closed", 0xF58E, 0x84, Command::Off, false);
+    expect("x10 security f58e open", 0xF58E, 0x04, Command::On, false);
+    expect("x10 security 3133 closed, delay", 0x3133, 0x81, Command::Off, true);
+    expect("x10 security 3133 open, delay", 0x3133, 0x01, Command::On, true);
+    expect("x10 security 3133 closed", 0x3133, 0x85, Command::Off, true);
+    expect("x10 security tamper", 0x1234, 0x44, Command::On, false);
+    expect("x10 security motion", 0x1234, 0x0C, Command::On, false);
+    expect("x10 security no motion", 0x1234, 0xCC, Command::Off, false);
+    expect("x10 security arm", 0x1234, 0x06, Command::Raw, false);
+    expect("x10 security KR15 panic", 0x1234, 0x88, Command::Raw, false);
+    expect("x10 security lights on", 0x1234, 0x42, Command::Raw, false);
+
+    // Bad parity, bad id check, bad event complement
+    std::vector<Pulse> v = x10Security(0xF58E, 0x84);
+    v[3 + 2 * 40].durationUs = v[3 + 2 * 40].durationUs == 562 ? 1687 : 562;  // Parity bit of the first copy
+    p.reset();
+    check(decodeAll(p, v).size() == 4, "x10 security", "bad parity rejected");
+    v = x10Security(0xF58E, 0x84);
+    v[3 + 2 * 4].durationUs = v[3 + 2 * 4].durationUs == 562 ? 1687 : 562;   // Byte 0 bit 3 and
+    v[3 + 2 * 12].durationUs = v[3 + 2 * 12].durationUs == 562 ? 1687 : 562;  // byte 1 bit 3: parity kept
+    p.reset();
+    check(decodeAll(p, v).size() == 4, "x10 security", "id check rejected");
+    v = x10Security(0xF58E, 0x84);
+    v[3 + 2 * 16].durationUs = v[3 + 2 * 16].durationUs == 562 ? 1687 : 562;  // Event bit 7 and
+    v[3 + 2 * 31].durationUs = v[3 + 2 * 31].durationUs == 562 ? 1687 : 562;  // complement bit 0
+    p.reset();
+    check(decodeAll(p, v).size() == 4, "x10 security", "event complement rejected");
+
+    // X10 lighting does not take security frames, nor the reverse
+    protocols::X10 lighting;
+    check(decodeAll(lighting, x10Security(0xF58E, 0x84)).empty(), "x10 security", "not X10 lighting");
+    p.reset();
+    check(decodeAll(p, encode(lighting, protocols::X10::message('A', 1, true))).empty(), "x10 security",
+          "X10 lighting ignored");
+    check(p.validate(protocols::X10::message('A', 1, true)) == kNotSupported, "x10 security validate",
+          "receive only");
+}
+
 void testByronSx() {
     using protocols::ByronSx;
     ByronSx p;
@@ -1135,6 +1220,7 @@ void runProtocolTests() {
     testFineOffset();
     testHomeEasyEu();
     testX10();
+    testX10Security();
     testByronSx();
     testLighting1Family();
     testHideki();

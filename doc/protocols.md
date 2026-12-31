@@ -15,6 +15,7 @@
 | `FineOffsetWh2` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
 | `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
 | `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
+| `X10Security` | 433.92 MHz OOK | X10 security: DS10A / DS18 door sensors, MS10A / MS18 motion sensors, KR10A / KR15A / KR18 key fobs, SH624 | yes | no | Written from rtl_433 `x10_sec.c`, decodes the events of its test captures, not tested on hardware yet |
 | `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
 | `ElroAb400d` | 433.92 MHz OOK | ELRO AB400D plugs with DIP switches: Flamingo, Sartano, Brennenstuhl, SilverCrest, Phenix | yes | yes | Written from rc-switch and pilight, RFXCOM switch tables, not tested on hardware yet |
 | `Impuls` | 433.92 MHz OOK | IMPULS plugs with DIP switches (Action) | yes | yes | Written from pilight `impuls.c`, not tested on hardware yet |
@@ -80,6 +81,12 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - `rain_mm` is the running total counted by the sensor. Rain rate, forecast, comfort and version 1.0 sensors are not supported.
 - `pressure` in hPa: BTHR918 (byte + 795), BTHR968 (byte + 856), BTHGN129 (byte x 2 + 600, the rtl_433 offset: adjust to your altitude). `uv`: UV index of the UVN800 and UVR128 / UVN128.
 - OWL energy monitors use the same radio format. CM119 / CM160: `address` `0xC16000` + meter id, `power` = current x 230 V (the meter measures current only), `energy` from its total with the rtl_433 correction (x 1.12). CM180: `address` `0xC18xxxx0`, `power` in W, `energy` (kWh) only in the frames that carry the total (sequence 0), battery. CM180i (3 phases) is not supported.
+
+## X10 security
+
+- Receive only. `address` is the 16-bit id of the sensor, `rawCommand` the event byte without its battery bit (see `x10_security.h`), `battery_low` in every message.
+- Door and motion sensors give `On` (open / motion) and `Off` (closed / no motion): a binary sensor in Home Assistant. Bit `0x40` of `rawCommand` is the tamper flag, bit `0x04` the "max" (no entry delay) switch of door sensors.
+- Key fobs give `Raw` with the event: arm `0x06`, disarm `0x86`, panic `0x26` / `0x88` / `0x98`, lights `0x42` / `0xC2` / `0x46` / `0xC6`.
 
 ## Sauter protocol
 

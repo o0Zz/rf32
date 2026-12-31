@@ -60,7 +60,7 @@ public:
     size_t deviceCount() const { return count_; }
 
 private:
-    enum class Kind : uint8_t { Climate, Switch, Sensor };
+    enum class Kind : uint8_t { Climate, Switch, Sensor, BinarySensor };
     struct Device {
         ProtocolId protocol;
         uint32_t address;

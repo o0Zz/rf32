@@ -38,6 +38,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
 | X10 | Lighting1 X10 | yes | on / off, all on / off, dim / bright |
 | HomeEasy EU | Lighting2 HomeEasy EU | yes | on / off, group on / off |
+| X10 security sensors and key fobs | Security1 X10 door / motion / remote | yes | - |
 | Byron SX | Chime Byron SX | yes | yes |
 | SelectPlus doorbells | Chime SelectPlus | yes | yes |
 | ELRO AB400D, IMPULS, Chacon EMW200, RisingSun, Energenie 5-gang | Lighting1 | yes | on / off (also COCO GDR2 and Waveman, sent as RisingSun and ARC) |

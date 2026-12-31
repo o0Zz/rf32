@@ -11,6 +11,7 @@
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/x10_security.h"
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
 #include "rf32/protocols/energenie5.h"
@@ -333,6 +334,32 @@ void codecTests() {
     check(encoded(owl) == Bytes({0x11, 0x5A, 0x02, 0x00, 0x12, 0x30, 0x00, 0x00, 0x00, 0x0A, 0x10, 0x00, 0x00, 0x00,
                                  0x06, 0xD3, 0x64, 0x09}),
           "rfxtrx energy", "CM180 2576 W, 2 kWh");
+
+    // X10 security: door (alarm / normal, delayed or not, tamper), motion, remote
+    const auto security = [](uint16_t id, uint8_t event, bool batteryLow) {
+        Message m;
+        m.protocol = ProtocolId::X10Security;
+        m.address = id;
+        m.rawCommand = event;
+        bool motion;
+        m.command = protocols::X10Security::isSensorEvent(event, motion) ? (event & 0x80 ? Command::Off : Command::On)
+                                                                         : Command::Raw;
+        m.setBatteryLow(batteryLow);
+        return m;
+    };
+    check(encoded(security(0xF58E, 0x84, false)) == Bytes({0x08, 0x20, 0x00, 0x00, 0x00, 0xF5, 0x8E, 0x00, 0x09}),
+          "rfxtrx x10 security", "door closed");
+    check(encoded(security(0x3133, 0x00, true)) == Bytes({0x08, 0x20, 0x00, 0x00, 0x00, 0x31, 0x33, 0x03, 0x00}),
+          "rfxtrx x10 security", "door open delayed, battery low");
+    check(encoded(security(0x3133, 0x44, false))[7] == 0x82, "rfxtrx x10 security", "door open, tamper");
+    check(encoded(security(0x1234, 0x0C, false))[2] == 0x01 && encoded(security(0x1234, 0x0C, false))[7] == 0x04 &&
+              encoded(security(0x1234, 0x8C, false))[7] == 0x05,
+          "rfxtrx x10 security", "motion, no motion");
+    check(encoded(security(0x1234, 0x06, false))[2] == 0x02 && encoded(security(0x1234, 0x06, false))[7] == 0x09 &&
+              encoded(security(0x1234, 0x86, false))[7] == 0x0D && encoded(security(0x1234, 0x88, false))[7] == 0x06 &&
+              encoded(security(0x1234, 0x46, false))[7] == 0x13,
+          "rfxtrx x10 security", "remote arm, disarm, panic, lights");
+    check(encoded(security(0x1234, 0x10, false)).empty(), "rfxtrx x10 security", "unknown event not reported");
 
     Message heater;
     heater.protocol = ProtocolId::Sauter;

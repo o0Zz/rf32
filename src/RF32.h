@@ -39,6 +39,7 @@
 #include "rf32/protocols/select_plus.h"
 #include "rf32/protocols/somfy_rts.h"
 #include "rf32/protocols/x10.h"
+#include "rf32/protocols/x10_security.h"
 #include "rf32/radio/cc1101.h"
 #include "rf32/radio/cc1101_radios.h"
 #include "rf32/radio/rfm69_radios.h"

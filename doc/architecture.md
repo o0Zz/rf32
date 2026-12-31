@@ -11,7 +11,7 @@
    SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
    Pt2262 Arc ElroAb400d Impuls ChaconEmw200
    RisingSun Energenie5 HomeEasyEu X10 Livolo
-   ByronSx SelectPlus Oregon LaCrosseTx
+   X10Security ByronSx SelectPlus Oregon LaCrosseTx
    LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |

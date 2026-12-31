@@ -36,6 +36,7 @@ enum class ProtocolId : uint8_t {
     AmbientF007th, // 433.92 MHz Ambient Weather F007TH thermo-hygrometers (TFA 30.3208)
     Livolo,     // 433.92 MHz Livolo wall switches
     SelectPlus, // 433.92 MHz SelectPlus doorbells (Quhwa, 1 by One)
+    X10Security, // 433.92 MHz X10 security door / motion sensors and remotes
 };
 
 enum class Command : uint8_t {

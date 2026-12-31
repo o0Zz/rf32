@@ -102,8 +102,11 @@ bool HomeAssistant::kindOf(const Message &message, Kind &kind) const {
     }
     if ((message.command == Command::On || message.command == Command::Off) && !message.group) {
         const uint16_t onOff = protocols::commandBit(Command::On) | protocols::commandBit(Command::Off);
-        kind = Kind::Switch;
-        return (protocol->capabilities().commands & onOff) == onOff;  // Commanded back from Home Assistant
+        // A device the gateway can command back is a switch; one of a receive-only protocol (door
+        // sensor) a binary sensor. Doorbells (On only, can send) are not announced.
+        const uint16_t commands = protocol->capabilities().commands;
+        kind = commands == 0 ? Kind::BinarySensor : Kind::Switch;
+        return commands == 0 || (commands & onOff) == onOff;
     }
     kind = Kind::Sensor;
     return message.command == Command::None && (message.fields & kSensorFields) != 0;
@@ -144,7 +147,7 @@ HomeAssistant::Device *HomeAssistant::add(const Message &message, Kind kind) {
 }
 
 void HomeAssistant::deviceId(const Device &device, char (&id)[40]) const {
-    const bool withUnit = device.kind == Kind::Switch || device.unit != 0;
+    const bool withUnit = device.kind == Kind::Switch || device.kind == Kind::BinarySensor || device.unit != 0;
     if (withUnit) {
         snprintf(id, sizeof(id), "%s_%lX_%u", protocolName(device.protocol), static_cast<unsigned long>(device.address),
                  device.unit);
@@ -230,6 +233,7 @@ void HomeAssistant::sensorState(const Device &device, const Message &message) {
 void HomeAssistant::update(Device &device, const Message &message) {
     switch (device.kind) {
         case Kind::Switch:
+        case Kind::BinarySensor:
             device.on = message.command == Command::On;
             break;
         case Kind::Climate:
@@ -296,7 +300,7 @@ void HomeAssistant::beginConfig(const Device &device, const char *value) {
     sample.address = device.address;
     sample.unit = device.unit;
     if (!names_ || !names_(sample, name, sizeof(name), namesContext_) || name[0] == '\0') {
-        if (device.kind == Kind::Switch || device.unit != 0) {
+        if (device.kind == Kind::Switch || device.kind == Kind::BinarySensor || device.unit != 0) {
             snprintf(name, sizeof(name), "%s %lX %u", protocolName(device.protocol),
                      static_cast<unsigned long>(device.address), device.unit);
         } else {
@@ -347,6 +351,9 @@ void HomeAssistant::publishConfig(Device &device, uint32_t newFields) {
         json.add(",\"name\":null,\"command_topic\":\"%s/%s/power/set\",\"payload_on\":\"ON\",\"payload_off\":\"OFF\"}",
                  base_, id);
         snprintf(configTopic, sizeof(configTopic), "%s/switch/%s_%s/config", prefix_, base_, id);
+    } else if (device.kind == Kind::BinarySensor) {
+        json.add(",\"name\":null,\"payload_on\":\"ON\",\"payload_off\":\"OFF\"}");
+        snprintf(configTopic, sizeof(configTopic), "%s/binary_sensor/%s_%s/config", prefix_, base_, id);
     } else {
         float min = 5.0f;
         float max = 30.0f;
@@ -379,7 +386,7 @@ void HomeAssistant::publishConfig(Device &device, uint32_t newFields) {
 void HomeAssistant::publishState(const Device &device) {
     char stateTopic[96];
     topic(stateTopic, device, "state");
-    if (device.kind == Kind::Switch) {
+    if (device.kind == Kind::Switch || device.kind == Kind::BinarySensor) {
         publish_(stateTopic, device.on ? "ON" : "OFF", true, context_);
         return;
     }
@@ -417,7 +424,10 @@ void HomeAssistant::forget(const Message &message) {
         }
     } else {
         snprintf(configTopic, sizeof(configTopic), "%s/%s/%s_%s/config", prefix_,
-                 device->kind == Kind::Switch ? "switch" : "climate", base_, id);
+                 device->kind == Kind::Switch         ? "switch"
+                 : device->kind == Kind::BinarySensor ? "binary_sensor"
+                                                      : "climate",
+                 base_, id);
         publish_(configTopic, "", true, context_);
     }
     char stateTopic[96];

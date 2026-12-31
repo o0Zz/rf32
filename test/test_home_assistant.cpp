@@ -7,6 +7,7 @@
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/sauter.h"
+#include "rf32/protocols/x10_security.h"
 #include "ram_flash.h"
 #include "test_common.h"
 
@@ -103,12 +104,14 @@ void runHomeAssistantTests() {
     sauter.addRemote(0x4AB507, 0x0E16);
     protocols::ChaconDio dio;
     protocols::Nexus nexus;
+    protocols::X10Security x10Security;
     PulseRecorder ook;
     HeaterRadio fsk;
     Hub hub;
     hub.add(sauter, fsk);
     hub.add(dio, ook);
     hub.add(nexus, ook);
+    hub.add(x10Security, ook);
     check(hub.init() == kSuccess, "ha", "hub");
 
     Broker broker;
@@ -236,6 +239,28 @@ void runHomeAssistantTests() {
               broker.has("rf32/nexus_77/state",
                          "\"temperature_2\":81.0,\"pressure\":1009.0,\"uv\":6.0,\"power\":2576.0,\"energy\":12.5"),
           "ha sensor", "pressure, UV, power, energy, second temperature");
+
+    // On / Off of a receive-only protocol (door sensor): a binary sensor, no command
+    Message door;
+    door.protocol = ProtocolId::X10Security;
+    door.address = 0xF58E;
+    door.command = Command::On;
+    door.rawCommand = 0x04;
+    door.setBatteryLow(false);
+    ha.onMessage(door);
+    check(broker.has("homeassistant/binary_sensor/rf32_x10_security_F58E_0/config", "\"payload_on\":\"ON\"") &&
+              !broker.has("homeassistant/binary_sensor/rf32_x10_security_F58E_0/config", "command_topic") &&
+              broker.last("rf32/x10_security_F58E_0/state")->payload == "ON",
+          "ha binary sensor", "door open");
+    door.command = Command::Off;
+    ha.onMessage(door);
+    check(broker.last("rf32/x10_security_F58E_0/state")->payload == "OFF", "ha binary sensor", "door closed");
+    check(!ha.command("rf32/x10_security_F58E_0/power/set", "ON"), "ha binary sensor", "no command");
+    door.command = Command::Raw;  // Remote event: no entity
+    door.address = 0x1234;
+    const size_t withDoor = ha.deviceCount();
+    ha.onMessage(door);
+    check(ha.deviceCount() == withDoor, "ha binary sensor", "remote event not a device");
 
     // A heater remote the gateway cannot send as (not learned) is not announced
     const size_t known = ha.deviceCount();

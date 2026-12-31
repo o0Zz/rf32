@@ -8,6 +8,7 @@
 |----------|--------|-------|---------------------|
 | Heater command (`set_heater`) of a remote the gateway can send as (a learned Sauter remote) | `climate`: modes off / heat, presets comfort / eco / boost, setpoint, room temperature | the remote's frames (mode, setpoint, room temperature) and the heater acknowledgements (mode applied) | mode, preset and setpoint sent as the remote; the heater acknowledgement confirms them |
 | On / Off from a remote, for a protocol that sends On and Off (DIO, ARC, HomeEasy, plugs...) | `switch` | the real remote's presses | On / Off sent, state assumed |
+| On / off from a receive-only protocol (X10 door and motion sensors) | `binary_sensor` | each message | |
 | Sensor reading | one `sensor` per value: temperature, second temperature, humidity, pressure, UV index, rain, wind speed / gust / direction, power, energy (total increasing), battery (`binary_sensor`), signal (diagnostic, disabled by default) | each reading | |
 
 Learned Sauter remotes are announced on each connection, with the name of the web page, even before a frame is heard; removing one removes it from Home Assistant. The gateway itself is a device ("rf32 Gateway <topic>", connectivity sensor on `<topic>/status`) the others are attached to.
@@ -46,6 +47,7 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | ChaconDio | 0x11 Lighting2 AC, unit 1..16 = rf32 unit + 1 |
 | HomeEasyEu | 0x11 Lighting2 HomeEasy EU, 32-bit address, unit = channel as sent (0..63) |
 | Pt2262 | 0x13 Lighting4 |
+| X10Security | 0x20 Security1 X10 door / motion / remote, id2 / id3 = 16-bit id (id1 0, rf32's choice), status normal / alarm (delayed or not), motion / no motion, arm, disarm, panic, lights, tamper |
 | ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
 | SelectPlus | 0x16 Chime SelectPlus, id1 / id2 = 13-bit address (rf32's choice: RFXCOM does not document it), sound ignored |
 | ElroAb400d, Impuls | 0x10 Lighting1 AB400D / IMPULS, house and unit from the DIP switches as in the RFXCOM user guide |

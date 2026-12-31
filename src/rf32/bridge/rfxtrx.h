@@ -45,6 +45,8 @@ namespace bridge {
 //   OWL meters    0x5A energy (Oregon CM119 / CM160 subtype ELEC2, CM180 ELEC3), id = address & 0xFFFF.
 //                 Only the frames with the total: the CM180 frames with the power alone are not
 //                 reported (the host would read a total of 0).
+//   X10Security   0x20 Security1 X10 door / motion / remote, id2 / id3 = 16-bit id, status (normal,
+//                 alarm, delayed, motion, arm, disarm, panic, lights, tamper 0x80). Receive only.
 // Sauter and Seamaid have no RFXtrx equivalent: their messages are not reported.
 //
 // Receiving modes (set mode): ARC, AC, Lighting4 and Oregon can be switched off by the host, the
@@ -81,6 +83,7 @@ public:
     static constexpr uint8_t kTempHumidity = 0x52;
     static constexpr uint8_t kRain = 0x55;
     static constexpr uint8_t kWind = 0x56;
+    static constexpr uint8_t kSecurity1 = 0x20;
     static constexpr uint8_t kTempHumidBaro = 0x54;
     static constexpr uint8_t kUv = 0x57;
     static constexpr uint8_t kEnergy = 0x5A;

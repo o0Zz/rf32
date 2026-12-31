@@ -86,7 +86,8 @@ void runCapabilityTests() {
     const Nexus nexus;
     const Hideki hideki;
     const LaCrosseTx141 tx141;
-    const Protocol *const sensors[] = {&oregon, &nexus, &hideki, &tx141};
+    const X10Security x10Security;
+    const Protocol *const sensors[] = {&oregon, &nexus, &hideki, &tx141, &x10Security};
     for (const Protocol *sensor : sensors) {
         check(sensor->capabilities().commands == 0, sensor->name(), "sensor: no command");
     }
