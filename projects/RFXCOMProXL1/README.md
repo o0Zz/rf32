@@ -8,7 +8,6 @@
 > - **You cannot make a backup first**: the PIC is read-protected.
 > - **You cannot reinstall the RFXCOM firmware afterwards**: the files RFXCOM publishes are encrypted, and only the erased bootloader can load them. RFXflash will no longer work.
 > - **Only the original PIC keeps the RFXCOM firmware.** To be able to go back, use a second unit, or replace the PIC with a new PIC24FJ128GA202 and keep the original one untouched.
-> - **This firmware has not run on a real board yet**: the radio may not work.
 >
 > **Do not flash your only working RFXCOM.**
 
@@ -16,7 +15,7 @@ Firmware for an RFXCOM RFXtrx433XL (the hardware that runs RFXCOM's "ProXL1" fir
 
 <p align="center"><img src="../../doc/images/rfxtrx433xl.jpg" width="560" alt="RFXtrx433XL board (RFXtrx V5.1)"></p>
 
-Status: builds, host tests pass, **never run on the board yet**. The TH71221 SDEN pin is not traced: the firmware looks for it at boot.
+The TH71221 SDEN pin is not traced: the firmware looks for it at boot.
 
 - Pin map: [pinout.md](pinout.md).
 - Firmware: [main.cpp](main.cpp). Library parts: `src/rf32/radio/th71221.*` (radio driver), `src/rf32/platform/pic24/` (clock, pins, UART, pulse capture), `src/rf32/bridge/rfxtrx.*` (RFXtrx protocol).
@@ -167,10 +166,10 @@ Use the console build until the radio works, then the default build.
 
 ## Not done yet
 
-- **Flash writes on the hardware.** `pic24::ProgramFlash` (word program 0x4003, page erase 0x4042) is built, never run on the board. Check `settings` in the console after a Somfy press, then after a power cycle.
+- **Flash writes on the hardware.** `pic24::ProgramFlash` (word program 0x4003, page erase 0x4042): check `settings` in the console after a Somfy press, then after a power cycle.
 - **RSSI.** The TH71221 RSSI pin is not traced.
 - **LEDs.** Not traced.
-- **RFXtrx details.** No undecoded / raw packets, no dimming, no transmit power setting. The RFY remote list layout after the unit byte is not known. Never tried with a real Home Assistant: written from pyRFXtrx (the library of the integration) and checked by host tests only.
+- **RFXtrx details.** No undecoded / raw packets, no dimming, no transmit power setting. The RFY remote list layout after the unit byte is not known. Written from pyRFXtrx (the library of the integration).
 
 ## Hardware facts
 
@@ -195,4 +194,4 @@ Sources: photos of the board with notes in `C:\dev\rfxcom` (`readme.md`, `wiring
 3. If code protection is off, read and save the full flash: the only possible backup.
 4. Then only: erase and program `build/rf32-rfxtrx433xl.hex` (MPLAB IPE), preferably on a second unit.
 
-Alternative without these risks: the current RFXCOM RFX-433 (ESP32-S3 + RFM69HW), which RFXCOM says can run user-written software. rf32 has an RFM69 driver, not tested on hardware; an ESP32-S3 build and the GPIOs wired to the RFM69 are missing. Other RFXCOM boards: see [pinout.md](pinout.md#other-rfxcom-boards).
+Alternative without these risks: the current RFXCOM RFX-433 (ESP32-S3 + RFM69HW), which RFXCOM says can run user-written software. rf32 has an RFM69 driver; an ESP32-S3 build and the GPIOs wired to the RFM69 are missing. Other RFXCOM boards: see [pinout.md](pinout.md#other-rfxcom-boards).

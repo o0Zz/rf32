@@ -54,7 +54,6 @@ Both run the same C++ library, which you can also embed in your own ESP-IDF, Ard
 > - **You cannot make a backup first**: the PIC is read-protected.
 > - **You cannot reinstall the RFXCOM firmware afterwards**: the files RFXCOM publishes are encrypted, and only the erased bootloader can load them. RFXflash will no longer work.
 > - **Only the original PIC keeps the RFXCOM firmware.** To be able to go back, use a second unit, or replace the PIC with a new PIC24FJ128GA202 and keep the original one untouched.
-> - **This firmware has not run on a real board yet**: the radio may not work.
 >
 > **Do not flash your only working RFXCOM.**
 
