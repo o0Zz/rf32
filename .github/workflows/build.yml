@@ -67,7 +67,7 @@ jobs:
           set -e
           curl -fsSL -o /tmp/xc-dsc.run "https://ww1.microchip.com/downloads/aemDocuments/documents/DEV/ProductDocuments/SoftwareTools/xc-dsc-${XC_DSC_VERSION}-full-install-linux64-installer.run"
           chmod +x /tmp/xc-dsc.run
-          sudo /tmp/xc-dsc.run --mode unattended --unattendedmodeui none --netservername localhost --prefix "$XC_DSC_DIR"
+          sudo /tmp/xc-dsc.run --mode unattended --unattendedmodeui none --prefix "$XC_DSC_DIR" || { /tmp/xc-dsc.run --help; exit 1; }
           curl -fsSL -o /tmp/dfp.atpack "https://packs.download.microchip.com/Microchip.PIC24F-GA-GB_DFP.${DFP_VERSION}.atpack"
           mkdir -p "$(dirname "$PIC24_DFP")"
           unzip -q /tmp/dfp.atpack -d "$(dirname "$PIC24_DFP")"
