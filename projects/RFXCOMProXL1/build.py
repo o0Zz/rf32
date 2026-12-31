@@ -17,6 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from version import version  # noqa: E402
 SRC = ROOT / "src"
 BUILD = HERE / "build"
 NAME = "rf32-rfxtrx433xl"
@@ -101,8 +103,11 @@ def main():
     console = argument == "console"
     build = BUILD / "console" if console else BUILD
     name = NAME + "-console" if console else NAME
-    defines = ["-DRF32_TEXT_CONSOLE"] if console else []
+    defines = [f"-I{build}"] + (["-DRF32_TEXT_CONSOLE"] if console else [])
     build.mkdir(parents=True, exist_ok=True)
+    # A header rather than -DRF32_VERSION="...": the compiler driver drops the quotes on Windows
+    (build / "rf32_version.h").write_text(f'#define RF32_VERSION "{version()}"\n')
+    print(f"rf32 {version()}")
     sources = [SRC / f for f in LIBRARY] + [HERE / "main.cpp"]
     objects = []
     for source in sources:

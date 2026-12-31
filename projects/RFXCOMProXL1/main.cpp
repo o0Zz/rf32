@@ -114,6 +114,12 @@ static protocols::AmbientF007th f007th;
 static protocols::Livolo livolo;
 static protocols::SelectPlus selectPlus;
 
+#if __has_include("rf32_version.h")
+#include "rf32_version.h"  // Written by build.py from git (tools/version.py)
+#else
+#define RF32_VERSION "v0.0.0+0"
+#endif
+
 #if defined(RF32_TEXT_CONSOLE)
 static void consoleWrite(const char *text, size_t size) {
     console.write(reinterpret_cast<const uint8_t *>(text), size);
@@ -200,7 +206,7 @@ static void runCommand(char *line) {
                          nullptr);
         return;
     } else if (strcmp(argv[0], "status") == 0) {
-        RF32_LOG_INFO("PLL %s, %lu pulses dropped", th71221.locked() ? "locked" : "not locked",
+        RF32_LOG_INFO("rf32 %s, PLL %s, %lu pulses dropped", RF32_VERSION, th71221.locked() ? "locked" : "not locked",
                       static_cast<unsigned long>(radioData.droppedPulses()));
         return;
     }
@@ -233,7 +239,7 @@ int main() {
 #if defined(RF32_TEXT_CONSOLE)
     console.init();
     pic24::setLogOutput(consoleWrite);
-    print("rf32 on RFXtrx433XL");
+    print("rf32 " RF32_VERSION " on RFXtrx433XL");
 #endif
 
     if (settings.load() != kSuccess) {
