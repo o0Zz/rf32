@@ -47,6 +47,7 @@
 #include "rf32/protocols/fine_offset_wh2.h"
 #include "rf32/protocols/hideki.h"
 #include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/kambrook.h"
 #include "rf32/protocols/impuls.h"
 #include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/lacrosse_tx141.h"
@@ -115,6 +116,7 @@ static protocols::MaverickEt73x maverick;
 static protocols::LightwaveRf lightwave;
 static protocols::Blyss blyss;
 static protocols::OregonV1 oregonV1;
+static protocols::Kambrook kambrook;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -291,6 +293,7 @@ int main() {
     hub.add(lightwave, radio433);
     hub.add(blyss, radio433);
     hub.add(oregonV1, radio433);
+    hub.add(kambrook, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

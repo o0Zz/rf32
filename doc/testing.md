@@ -15,6 +15,7 @@ They cover:
 - Maverick ET-73x: loopback with ±90 µs distortion, raw preamble 0x55666A on air, session id the same whatever the probes, single message not reported.
 - Energenie ENER002: loopback, pyenergenie command bits, 350 us remotes and unknown command bits left to Pt2262, hub order with the other PT2262 plugs, RFXtrx ENER010 both ways.
 - LightwaveRF: loopback of on, off, all off, level, dim, mood; 72 pulses and about 61 ms per message as in the protocol notes; parameters of other controllers (on with level, off 100), set all levels and mood definitions not reported, single copy not reported; RFXtrx Lighting5 both ways.
+- Kambrook: loopback, the raw RFLink32 capture (A1 on), houses B / D and button 10 of the BeyondLogic table, bad preamble / trailer / button / house, RFXtrx Lighting2 subtype 3 both ways.
 - Blyss: loopback, the frames of a real remote captured by SkyWodd, his sniffer example, the RFLink Plugin_006 raw capture (decoded from the gaps), bad footprint / rolling code / channel / status, rolling code list and token when sending, RFXtrx Lighting6 both ways (node-rfxcom example).
 - Oregon v1: loopback with ±300 µs distortion, frames with the stretched pulses and short gaps of real sensors, first bit 0 inside the sync gap, negative temperature, checksum and BCD errors.
 - X10 security: the events of the rtl_433 test captures (door open / closed, delay, battery low), motion, key fob, parity / id / complement errors, no cross-talk with X10 lighting.

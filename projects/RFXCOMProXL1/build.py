@@ -54,6 +54,7 @@ LIBRARY = [
     "rf32/protocols/fine_offset_wh2.cpp",
     "rf32/protocols/hideki.cpp",
     "rf32/protocols/homeeasy_eu.cpp",
+    "rf32/protocols/kambrook.cpp",
     "rf32/protocols/impuls.cpp",
     "rf32/protocols/lacrosse_tx.cpp",
     "rf32/protocols/lacrosse_tx141.cpp",

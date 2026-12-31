@@ -15,6 +15,7 @@
 #include "rf32/protocols/energenie_ener002.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/impuls.h"
+#include "rf32/protocols/kambrook.h"
 #include "rf32/protocols/lightwave_rf.h"
 #include "rf32/protocols/livolo.h"
 #include "rf32/protocols/rising_sun.h"
@@ -648,6 +649,26 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
         length = 12;
         break;
     }
+    case ProtocolId::Kambrook: {
+        if (message.address > 0x3FFFFFF || message.unit < 1 || message.unit > 5 ||
+            (message.command != Command::On && message.command != Command::Off)) {
+            return 0;
+        }
+        const bool on = message.command == Command::On;
+        p[0] = 0x0B;
+        p[1] = kLighting2;
+        p[2] = 0x03;  // Kambrook
+        p[4] = static_cast<uint8_t>(message.address >> 24);  // House 0..3 (A..D)
+        p[5] = static_cast<uint8_t>(message.address >> 16);
+        p[6] = static_cast<uint8_t>(message.address >> 8);
+        p[7] = static_cast<uint8_t>(message.address);
+        p[8] = message.unit;
+        p[9] = on ? 0x01 : 0x00;
+        p[10] = on ? 0x0F : 0x00;
+        p[11] = signalByte(message, false);
+        length = 12;
+        break;
+    }
     case ProtocolId::ByronSx:
         if (message.address > 0xFF || message.unit > 0x0F) {
             return 0;
@@ -987,6 +1008,16 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
                 static_cast<uint32_t>(p[4]) << 24 | static_cast<uint32_t>(p[5]) << 16 |
                     static_cast<uint32_t>(p[6]) << 8 | p[7],
                 p[8], command == 0x01 || command == 0x04, command >= 0x03);
+            return kSuccess;
+        }
+        if (subtype == 0x03) {  // Kambrook: house in id1, on / off only
+            if (p[4] > 0x03 || p[8] < 1 || p[8] > 5 || command > 0x01) {
+                return kNotSupported;
+            }
+            message = protocols::Kambrook::message(static_cast<uint32_t>(p[4]) << 24 |
+                                                       static_cast<uint32_t>(p[5]) << 16 |
+                                                       static_cast<uint32_t>(p[6]) << 8 | p[7],
+                                                   p[8], command == 0x01);
             return kSuccess;
         }
         if (subtype != 0x00 || p[4] > 0x03 || p[8] < 1 || p[8] > 16 ||

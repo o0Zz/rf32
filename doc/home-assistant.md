@@ -54,6 +54,7 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | EnergenieEner002 | 0x10 Lighting1 ENER010 for the houses A..P = addresses 0x6C6C0..0x6C6CF (rf32's choice, 0x6C6C6 = G is the pyenergenie default), sockets 1..4, group on / off; other remote addresses as 0x13 Lighting4 (208 us) |
 | ChaconEmw200, RisingSun, Energenie5 | 0x10 Lighting1 EMW200 / RisingSun / Energenie5. Sent from the host: COCO GDR2 as RisingSun, Waveman as ARC |
 | LightwaveRf | 0x14 Lighting5 LightwaveRF, id = address, unit 1..16: on, off, group off, set level 0..31, moods 1..5 (dim up / down: no RFXtrx command) |
+| Kambrook | 0x11 Lighting2 Kambrook, id1 = house 0..3 (A..D), id2..id4 = address, unit 1..5, on / off |
 | Blyss | 0x15 Lighting6 Blyss, id1 / id2 = address, group code A..P = global channel, unit 0..5, on / off / group on / group off. Command sequence = index of the rolling code, seqnbr2 = token (rf32's reading: RFXCOM does not document them) |
 | Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |

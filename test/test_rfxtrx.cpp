@@ -11,6 +11,7 @@
 #include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/homeeasy_eu.h"
+#include "rf32/protocols/kambrook.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/protocols/x10_security.h"
 #include "rf32/protocols/chacon_emw200.h"
@@ -209,6 +210,17 @@ void codecTests() {
           "rfxtrx lightwave decode", "mood 2");
     check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x01, 0x0B, 0x00, 0x00}, message) == kNotSupported,
           "rfxtrx lightwave decode", "lock not supported");
+
+    // Kambrook: Lighting2 subtype 3, house in id1
+    using protocols::Kambrook;
+    check(encoded(Kambrook::message(0x0050325, 1, true)) ==
+              Bytes({0x0B, 0x11, 0x03, 0x00, 0x00, 0x05, 0x03, 0x25, 0x01, 0x01, 0x0F, 0x00}),
+          "rfxtrx kambrook encode", "A 050325 1 on");
+    check(decoded({0x0B, 0x11, 0x03, 0x00, 0x02, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              sameContent(message, Kambrook::message(0x2010203, 4, false)),
+          "rfxtrx kambrook decode", "C 010203 4 off");
+    check(decoded({0x0B, 0x11, 0x03, 0x00, 0x00, 0x01, 0x02, 0x03, 0x00, 0x03, 0x00, 0x00}, message) == kNotSupported,
+          "rfxtrx kambrook decode", "group not supported");
 
     // Blyss: Lighting6
     Message blyssOn = protocols::Blyss::message(0x795F7, 1, true);

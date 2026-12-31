@@ -47,7 +47,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | 0x11 Lighting2 | AC (Chacon DIO, KlikAanKlikUit, HomeEasy UK) | ChaconDio | yes | on / off, group on / off (no dimming) |
 | 0x11 Lighting2 | HomeEasy EU | HomeEasyEu | yes | on / off, group on / off |
 | 0x11 Lighting2 | ANSLUT | - | not supported | not supported |
-| 0x11 Lighting2 | Kambrook RF3672 | - | not supported | not supported |
+| 0x11 Lighting2 | Kambrook RF3672 | Kambrook | yes | on / off |
 | 0x12 Lighting3 | Ikea Koppla | - | not supported | not supported |
 | 0x13 Lighting4 | PT2262 / EV1527 fixed codes (remotes, door contacts, motion detectors) | Pt2262 | yes | yes |
 | 0x14 Lighting5 | LightwaveRF, Siemens | LightwaveRf | yes | on / off, group off, set level, moods 1..5 (no lock / unlock, no relay open / close / stop) |

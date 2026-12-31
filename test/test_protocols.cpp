@@ -17,6 +17,7 @@
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/oregon_v1.h"
+#include "rf32/protocols/kambrook.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
@@ -1438,6 +1439,55 @@ void testLightwaveRf() {
           "lightwave validate", "address, unit");
 }
 
+// --- Kambrook ---
+
+// 48 bits sent twice with the timings of the raw RFLink32 capture: ~210 us / 600 us pulses,
+// ~180 us gaps, ~7 ms between copies.
+std::vector<Pulse> kambrookFrames(uint64_t bits) {
+    std::vector<Pulse> v;
+    push(v, false, 9000);
+    for (int copy = 0; copy < 2; ++copy) {
+        for (int i = 47; i >= 0; --i) {
+            push(v, true, (bits >> i) & 1u ? 600 : 210);
+            push(v, false, i == 0 ? 6990 : 180);
+        }
+    }
+    return v;
+}
+
+void testKambrook() {
+    using protocols::Kambrook;
+    Kambrook p;
+    loopback(p, {"kambrook A1 on", Kambrook::message(0x0050325, 1, true), Kambrook::message(0x0050325, 1, true)});
+    loopback(p, {"kambrook D5 off", Kambrook::message(0x3FFFFFF, 5, false), Kambrook::message(0x3FFFFFF, 5, false)});
+    // The raw capture of RFLink32: 55 000001 01 FF = address 000001, A1 on
+    std::vector<Message> got = decodeAll(p, kambrookFrames(0x55000001'01FFull));
+    check(got.size() == 1 && sameContent(got[0], Kambrook::message(0x000001, 1, true)), "kambrook capture",
+          "RFLink32 raw pulses: A1 on");
+    // Command byte table of the BeyondLogic write-up: A5 off = 10, B1 on = 17, D1 on = 49
+    p.reset();
+    got = decodeAll(p, kambrookFrames(0x55ABCDEF'0AFFull));
+    check(got.size() == 1 && sameContent(got[0], Kambrook::message(0xABCDEF, 5, false)), "kambrook", "A5 off");
+    p.reset();
+    got = decodeAll(p, kambrookFrames(0x55ABCDEF'11FFull));
+    check(got.size() == 1 && sameContent(got[0], Kambrook::message(0x1ABCDEF, 1, true)), "kambrook", "B1 on");
+    p.reset();
+    got = decodeAll(p, kambrookFrames(0x55ABCDEF'31FFull));
+    check(got.size() == 1 && sameContent(got[0], Kambrook::message(0x3ABCDEF, 1, true)), "kambrook", "D1 on");
+    p.reset();
+    check(decodeAll(p, kambrookFrames(0x54000001'01FFull)).empty() &&
+              decodeAll(p, kambrookFrames(0x55000001'01FEull)).empty() &&
+              decodeAll(p, kambrookFrames(0x55000001'0BFFull)).empty() &&
+              decodeAll(p, kambrookFrames(0x55000001'41FFull)).empty(),
+          "kambrook", "bad preamble, trailer, button, house rejected");
+    Message group = Kambrook::message(1, 1, true);
+    group.setGroup(true);
+    check(p.validate(Kambrook::message(0x4000000, 1, true)) == kInvalidParameters &&
+              p.validate(Kambrook::message(1, 6, true)) == kInvalidParameters &&
+              p.validate(group) == kInvalidParameters,
+          "kambrook validate", "address, unit, group");
+}
+
 // --- Blyss ---
 
 Message blyss(uint32_t address, uint8_t unit, bool on, uint16_t rollingCode) {
@@ -1551,9 +1601,10 @@ void testCrossTalk() {
     protocols::LightwaveRf lightwaveP;
     protocols::Blyss blyssP;
     protocols::OregonV1 oregonV1P;
+    protocols::Kambrook kambrookP;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP, &oregonV1P};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP, &oregonV1P, &kambrookP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1591,6 +1642,7 @@ void testCrossTalk() {
             m.setTemperature(21.7f);
             return m;
         }()),
+        encode(kambrookP, protocols::Kambrook::message(0x0050325, 1, true)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1634,6 +1686,7 @@ void runProtocolTests() {
     testMaverick();
     testLightwaveRf();
     testBlyss();
+    testKambrook();
     testLivolo();
     testSelectPlus();
     testCrossTalk();
