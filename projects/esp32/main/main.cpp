@@ -3,14 +3,15 @@
 // - Registers every protocol on its radio and logs each received message as JSON (also sent to MQTT).
 // - Web page on port 80 (web.h): status, settings (WiFi, MQTT, RFXtrx port), console, firmware update.
 //   No WiFi configured or joined: access point "rf32-setup", page on http://192.168.4.1.
-// - Optionally sends a Sauter comfort command on boot (menuconfig "rf32 example").
 // - Commands from the serial console, the web console or MQTT <topic>/tx, one per line:
 //     somfy <address hex> up|down|stop|prog|toggle  e.g. somfy 1A2B3C toggle (gate)
 //     dio <sender hex> <unit> on|off              e.g. dio C33C12 0 on
 //     seamaid on|off|<code hex>                   e.g. seamaid 21
 //     arc <house A-P> <unit 1-16> on|off          e.g. arc C 3 on
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
-//     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
+//     sauter <remote hex> off|comfort|eco|boost [temperature]  e.g. sauter 4AB507 comfort 21
+//     sauter learn [seconds] | sauter remove <remote hex> | sauter name <remote hex> <name>
+//                                                 duplicates of Sauter remotes (press the remote while learning)
 //     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
 //     sweep [range] [step] [s] [center] (kHz)     868 MHz frequency sweep while a remote is pressed
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
@@ -107,7 +108,7 @@ static radio::Cc1101 cc433(spi433);
 static esp32::PulseIo pins433(CONFIG_RF32_PIN_GDO0_433, CONFIG_RF32_PIN_GDO2_433);
 static radio::Cc1101PulseRadio radio433(cc433, pins433);
 
-static protocols::Sauter sauter;
+static protocols::Sauter sauter(&settings);  // Duplicated remotes in the settings
 static protocols::SomfyRts somfy(&settings);  // Rolling codes in the settings
 static protocols::ChaconDio dio;
 static protocols::Seamaid seamaid;
@@ -153,11 +154,33 @@ static void somfyNameKey(uint32_t address, char (&key)[16]) {
     snprintf(key, sizeof(key), "name_rts_%06lX", static_cast<unsigned long>(address & 0xFFFFFF));
 }
 
+// Name shown on the web page for a Sauter remote
+static void sauterNameKey(uint32_t remote, char (&key)[20]) {
+    snprintf(key, sizeof(key), "name_sauter_%06lX", static_cast<unsigned long>(remote & 0xFFFFFF));
+}
+
+// Last mode each Sauter heater acknowledged (web page), by remote
+struct HeaterState {
+    uint32_t remote;
+    HeaterMode mode;
+};
+static HeaterState heaterStates[8];
+
 static uint32_t rxCount = 0;  // Messages received, for the LED
 
 static void onMessage(const Message &message, void *context) {
     (void) context;
     ++rxCount;
+    if (message.protocol == ProtocolId::Sauter && message.unit == protocols::Sauter::kUnitAck) {
+        HeaterState *slot = &heaterStates[0];
+        for (HeaterState &state : heaterStates) {
+            if (state.remote == message.address || state.remote == 0) {
+                slot = &state;
+                break;
+            }
+        }
+        *slot = {message.address, message.heaterMode};
+    }
     char json[256];
     toJson(message, json, sizeof(json));
     ESP_LOGI(TAG, "RX %s", json);
@@ -307,6 +330,14 @@ static void runCommand(char *line) {
         ESP_LOGI(TAG, "Somfy remote %06lX removed: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
         return;
     }
+    // sauter name <remote hex> <name>: name shown on the web page
+    if (sscanf(line, "sauter name %lx %n", &address, &nameAt) == 1) {
+        char key[20];
+        sauterNameKey(address, key);
+        const Result ret = settings.set(key, nameAt > 0 ? line + nameAt : "");
+        ESP_LOGI(TAG, "Sauter remote %06lX named: %s (%d)", address, ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
     // protocols <hex>: protocols switched off (bit per ProtocolId), applied at the next restart
     unsigned long long mask = 0;
     if (sscanf(line, "protocols %llx", &mask) == 1) {
@@ -442,11 +473,27 @@ static void runCommand(char *line) {
             nullptr);
         return;
     }
-    if (strcmp(argv[0], "sauter") == 0 && argc >= 2) {
-        const float temperature = argc >= 3 ? static_cast<float>(atof(argv[2])) : 19.0f;
+    if (strcmp(argv[0], "sauter") == 0 && argc >= 2 && strcmp(argv[1], "learn") == 0) {
+        const unsigned seconds = argc >= 3 ? strtoul(argv[2], nullptr, 10) : 60;
+        sauter.learn(seconds * 1000);
+        ESP_LOGI(TAG, "Sauter: learning for %u s, press a button on the remote", seconds);
+        return;
+    }
+    if (strcmp(argv[0], "sauter") == 0 && argc == 3 && strcmp(argv[1], "remove") == 0) {
+        const uint32_t remote = strtoul(argv[2], nullptr, 16);
+        char key[20];
+        sauterNameKey(remote, key);
+        settings.remove(key);
+        ret = sauter.forget(remote);
+        ESP_LOGI(TAG, "Sauter remote %06lX removed: %s (%d)", static_cast<unsigned long>(remote),
+                 ret == kSuccess ? "ok" : "failed", ret);
+        return;
+    }
+    if (strcmp(argv[0], "sauter") == 0 && argc >= 3) {
+        const float temperature = argc >= 4 ? static_cast<float>(atof(argv[3])) : 19.0f;
         HeaterMode mode;
-        ret = parseHeaterMode(argv[1], mode)
-                  ? hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, mode, temperature))
+        ret = parseHeaterMode(argv[2], mode)
+                  ? hub.send(protocols::Sauter::message(strtoul(argv[1], nullptr, 16), mode, temperature))
                   : kInvalidParameters;
     }
     ESP_LOGI(TAG, "TX %s: %s (%d)", argv[0], ret == kSuccess ? "ok" : "failed", ret);
@@ -535,7 +582,7 @@ static void protocolJson(const protocols::Protocol &protocol, char *json, size_t
     append(json, size, "]}");
 }
 
-// GET /api/protocols and /api/somfy of the web page (HTTP server task, under the lock)
+// GET /api/protocols, /api/somfy and /api/sauter of the web page (HTTP server task, under the lock)
 static void appJson(const char *name, char *json, size_t size) {
     if (strcmp(name, "protocols") == 0) {
         append(json, size, "[");
@@ -544,6 +591,33 @@ static void appJson(const char *name, char *json, size_t size) {
             protocolJson(*protocol, json, size);
         }
         append(json, size, "]");
+    } else if (strcmp(name, "sauter") == 0) {
+        struct Context {
+            char *json;
+            size_t size;
+            bool first;
+        } context{json, size, true};
+        append(json, size, "{\"learning\":%s,\"learned\":\"%06lX\",\"remotes\":[",
+               sauter.learning() ? "true" : "false", static_cast<unsigned long>(sauter.lastLearned()));
+        sauter.forEachRemote(
+            [](uint32_t remote, uint16_t heater, void *data) {
+                Context &c = *static_cast<Context *>(data);
+                char key[20];
+                char label[Settings::kMaxValueLength + 1] = "";
+                sauterNameKey(remote, key);
+                settings.get(key, label, sizeof(label));
+                const char *state = "-";
+                for (const HeaterState &s : heaterStates) {
+                    state = s.remote == remote ? heaterModeName(s.mode) : state;
+                }
+                append(c.json, c.size, "%s{\"remote\":\"%06lX\",\"heater\":\"%04X\",\"state\":\"%s\",\"name\":\"",
+                       c.first ? "" : ",", static_cast<unsigned long>(remote), heater, state);
+                jsonString(c.json, c.size - 8, label);
+                append(c.json, c.size, "\"}");
+                c.first = false;
+            },
+            &context);
+        append(json, size, "]}");
     } else if (strcmp(name, "somfy") == 0) {
         struct Context {
             char *json;
@@ -656,14 +730,8 @@ extern "C" void app_main(void) {
              webSetting(settings, "mqtt_password", mqttPassword, sizeof(mqttPassword)),
              webSetting(settings, "mqtt_topic", topic, sizeof(topic)));
 
-#if CONFIG_RF32_SAUTER_SEND_ON_BOOT
-    const Result sent = hub.send(protocols::Sauter::message(CONFIG_RF32_SAUTER_REMOTE_ID, HeaterMode::Comfort,
-                                                            CONFIG_RF32_SAUTER_BOOT_TEMPERATURE));
-    ESP_LOGI(TAG, "Sauter comfort %d C: %s", CONFIG_RF32_SAUTER_BOOT_TEMPERATURE, sent == kSuccess ? "ok" : "failed");
-#endif
-
     ESP_LOGI(TAG, "Listening. Commands: somfy <addr> up|down|stop|prog|toggle, dio <sender> <unit> on|off, "
-                  "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <mode> <temp>, settings, "
+                  "seamaid on|off|<code>, arc <house> <unit> on|off, pt2262 <code>, sauter <remote> <mode> <temp>, sauter learn, settings, "
                   "dump on [gap us] [min pulses] | off");
     while (true) {
         appLock();

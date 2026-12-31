@@ -56,6 +56,10 @@ progress{width:100%;height:10px;margin-top:12px}
 <p class=note>Each line is a virtual remote. To pair one with a motor: hold PROG on a remote already paired until the motor jogs, then press Prog here. Removing a remote does not unpair it from the motor.</p>
 <table id=rts></table>
 <div class=row><input type=text id=rtsName placeholder="Name (gate, garage...)"><input type=text id=rtsAddress placeholder="Address hex (empty: new)" style="max-width:200px"><button class=btn onclick=addRemote()>Add</button></div></div>
+<div class=card id=sauter hidden><h3>Sauter remotes</h3>
+<p class=note>rf32 sends as a duplicate of a real remote: the heater takes its commands as if they came from that remote, and answers each one (confirmed mode). Press Learn, then a button on the remote near the gateway.</p>
+<table id=stl></table>
+<div class=row><button class=btn id=learn onclick=learnSauter()>Learn a remote</button><span id=learnState class=note></span></div></div>
 </section>
 <section id=Console><div class=card><pre id=log></pre>
 <div class=row><input type=text id=cmd placeholder="Command (Enter): somfy 1A2B3C up, arc C 3 on, settings, {&quot;protocol&quot;:...}">
@@ -84,14 +88,15 @@ function logs(){api('/api/logs').then(r=>r.text()).then(t=>{const l=$('log'),end
 function run(line){api('/api/command',{method:'POST',body:line}).then(()=>setTimeout(logs,300))}
 const hex=n=>Number(n).toString(16).toUpperCase();
 async function send(line){await api('/api/command',{method:'POST',body:line});
-  const tx=(await api('/api/logs').then(r=>r.text())).split('\n').filter(l=>/ (TX|Somfy) /.test(l)).pop();
+  const tx=(await api('/api/logs').then(r=>r.text())).split('\n').filter(l=>/ (TX|Somfy|Sauter)[ :]/.test(l)).pop();
   toast(tx?tx.replace(/^.*?: /,''):'sent',4000)}
 function protocols(){api('/api/protocols').then(r=>r.json()).then(list=>{
   list.sort((a,b)=>a.name.localeCompare(b.name));
   $('plist').replaceChildren(...list.map(p=>el('tr',{},el('td',{},el('input',{type:'checkbox',checked:p.enabled,value:p.id})),
     el('td',{textContent:p.name}),el('td',{textContent:p.mhz.toFixed(2)+' MHz'}),
     el('td',{},p.enabled&&p.commands.length?el('button',{className:'btn alt small',textContent:'Test',onclick:()=>testForm(p)}):''))));
-  const rts=list.find(p=>p.name=='somfy_rts');$('somfy').hidden=!rts.enabled;if(rts.enabled)remotes()})}
+  const rts=list.find(p=>p.name=='somfy_rts');$('somfy').hidden=!rts.enabled;if(rts.enabled)remotes();
+  const st=list.find(p=>p.name=='sauter');$('sauter').hidden=!st.enabled;if(st.enabled)heaters()})}
 function saveProtocols(){let off=0n;for(const i of $('plist').querySelectorAll('input'))if(!i.checked)off|=1n<<BigInt(i.value);
   api('/api/command',{method:'POST',body:'protocols '+off.toString(16)}).then(()=>post('/api/restart'))}
 function input(label,props){const i=el('input',props);return[i,el('div',{},el('label',{textContent:label}),i)]}
@@ -116,6 +121,19 @@ function remotes(){api('/api/somfy').then(r=>r.json()).then(list=>{
       el('td',{},...['up','stop','down','prog'].map(c=>el('button',{className:'btn alt small',textContent:c=='stop'?'my':c,
         onclick:()=>send(`somfy ${r.address} ${c}`).then(remotes)})),
         el('button',{className:'btn danger small',textContent:'remove',onclick:()=>confirm(`Remove ${r.name||r.address}?`)&&send('somfy remove '+r.address).then(remotes)})))))})}
+function heaters(){return api('/api/sauter').then(r=>r.json()).then(d=>{
+  $('learn').disabled=d.learning;$('learnState').textContent=d.learning?'Learning: press a button on the remote...':'';
+  $('stl').replaceChildren(el('tr',{},...['Name','Remote','Heater','Confirmed',''].map(t=>el('td',{textContent:t}))),
+    ...d.remotes.map(r=>{const m=el('select',{},...['comfort','eco','boost','off'].map(x=>el('option',{textContent:x}))),
+      t=el('input',{type:'number',step:'0.5',min:12,max:30,value:20,style:'width:70px'});
+      return el('tr',{},el('td',{},el('input',{type:'text',value:r.name,placeholder:'name',style:'width:110px',onchange:e=>send(`sauter name ${r.remote} ${e.target.value}`)})),
+        el('td',{textContent:r.remote}),el('td',{textContent:r.heater}),el('td',{textContent:r.state}),
+        el('td',{},m,t,el('button',{className:'btn alt small',textContent:'send',onclick:()=>send(`sauter ${r.remote} ${m.value} ${t.value}`).then(()=>setTimeout(heaters,1500))}),
+          el('button',{className:'btn danger small',textContent:'remove',onclick:()=>confirm(`Remove ${r.name||r.remote}?`)&&send('sauter remove '+r.remote).then(heaters)})))}));
+  return d})}
+async function learnSauter(){await send('sauter learn');
+  for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,2000));const d=await heaters();
+    if(!d.learning){toast(+('0x'+d.learned)?`Remote ${d.learned} learned`:'No remote heard',4000);return}}}
 function addRemote(){send(`somfy add ${$('rtsAddress').value.trim()||'new'} ${$('rtsName').value.trim()}`).then(remotes);$('rtsName').value=$('rtsAddress').value=''}
 function show(tab){
   if(!$(tab))tab='Status';

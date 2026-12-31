@@ -100,7 +100,12 @@ void runHubTests() {
     protocols::ChaconDio dio;
     protocols::SomfyRts somfy;
     protocols::Nexus nexus;
-    protocols::Sauter sauter;
+    RamFlash sauterFlash;
+    FlashSettings sauterSettings(sauterFlash);
+    sauterSettings.load();
+    protocols::Sauter sauter(&sauterSettings);
+    sauter.addRemote(0x5AB507, protocols::Sauter::kDefaultHeater);
+    sauter.addRemote(0x123456, 0x0E16);
 
     Hub hub;
     check(hub.add(dio, ook) == kSuccess, "hub add", "dio");

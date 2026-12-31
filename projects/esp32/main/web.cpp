@@ -417,6 +417,7 @@ void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *j
         {"/api/settings", HTTP_POST, postSettings, nullptr},
         {"/api/protocols", HTTP_GET, getApp, nullptr},
         {"/api/somfy", HTTP_GET, getApp, nullptr},
+        {"/api/sauter", HTTP_GET, getApp, nullptr},
         {"/api/logs", HTTP_GET, getLogs, nullptr},
         {"/api/command", HTTP_POST, postCommand, nullptr},
         {"/api/update", HTTP_POST, postUpdate, nullptr},

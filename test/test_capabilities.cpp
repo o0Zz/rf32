@@ -2,6 +2,8 @@
 // and an address past the range fails. Sensors list no command.
 
 #include "RF32.h"
+#include "rf32/core/settings.h"
+#include "ram_flash.h"
 #include "test_common.h"
 
 using namespace rf32;
@@ -57,7 +59,14 @@ void checkProtocol(const P &protocol) {
 }  // namespace
 
 void runCapabilityTests() {
-    checkProtocol(Sauter());
+    // Sauter sends as a learned remote: the extreme addresses are learned first
+    RamFlash flash;
+    rf32::FlashSettings settings(flash);
+    settings.load();
+    Sauter sauter(&settings);
+    sauter.addRemote(0, Sauter::kDefaultHeater);
+    sauter.addRemote(0xFFFFFF, Sauter::kDefaultHeater);
+    checkProtocol(sauter);
     checkProtocol(SomfyRts());
     checkProtocol(ChaconDio());
     checkProtocol(Seamaid());

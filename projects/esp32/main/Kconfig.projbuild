@@ -45,21 +45,6 @@ menu "rf32 example"
         int "Status LED GPIO, WS2812 (-1: none)"
         default 8
 
-    config RF32_SAUTER_REMOTE_ID
-        hex "Sauter remote id (3 bytes)"
-        default 0x5AB507
-        help
-            Id of the original remote. Run the example once: every frame heard is printed with its id.
-
-    config RF32_SAUTER_SEND_ON_BOOT
-        bool "Send a Sauter comfort command on boot"
-        default n
-
-    config RF32_SAUTER_BOOT_TEMPERATURE
-        int "Comfort temperature sent on boot (Celsius)"
-        depends on RF32_SAUTER_SEND_ON_BOOT
-        default 21
-
     choice RF32_RFXTRX_LINK
         prompt "RFXtrx link (Home Assistant RFXCOM integration)"
         default RF32_RFXTRX_SERVER

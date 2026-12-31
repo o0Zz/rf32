@@ -6,7 +6,7 @@ rf32 ("RF for ESP32") is a multi-protocol sub-GHz radio gateway library, in the 
 
 | Protocol | Band | Devices | RX | TX | Status |
 |----------|------|---------|----|----|--------|
-| `Sauter` | 868.38 MHz 2-FSK packets | Sauter electric heaters | yes | yes | Frames checked against 10 captures of the original remote, received from a real remote on the ESP32 carrier |
+| `Sauter` | 868.38 MHz 2-FSK packets | Sauter electric heaters: remote commands and heater acknowledgements, sends as a learned duplicate of a remote | yes | yes | Frames checked against 10 captures of the original remote, remote and heater received on the ESP32 carrier |
 | `SomfyRts` | 433.42 MHz OOK | Somfy RTS blinds, gates, garage doors | yes | yes | Written from the public protocol description, not tested on hardware yet |
 | `ChaconDio` | 433.92 MHz OOK | Chacon DIO / HomeEasy plugs, switches | yes | yes | Ported from ozHardware `drv_chacon_dio` |
 | `Seamaid` | 433.92 MHz OOK | Seamaid pool light | yes | yes | Ported from ozHardware `drv_light_seamaid` |
@@ -123,7 +123,7 @@ struct Message {
 ```json
 {"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}
 {"protocol":"chacon_dio","address":"0xC33C12","unit":3,"command":"on"}
-{"protocol":"sauter","address":"0x5AB507","mode":"comfort","setpoint":21}
+{"protocol":"sauter","address":"0x4AB507","mode":"comfort","setpoint":21}
 ```
 
 Remotes and sensors send each frame several times: the hub reports identical messages once within 600 ms (`setRepeatFilter()`).
@@ -185,7 +185,7 @@ static radio::Cc1101PulseRadio radio433(cc433, pins433);
 static esp32::PartitionFlash settingsFlash("rf32");  // partition in partitions.csv
 static FlashSettings settings(settingsFlash);
 
-static protocols::Sauter sauter;
+static protocols::Sauter sauter(&settings);   // learned remotes kept in the settings
 static protocols::SomfyRts somfy(&settings);  // rolling codes kept in the settings
 static protocols::ChaconDio dio;
 static Hub hub;
@@ -224,7 +224,7 @@ A full project is in `projects/esp32`: every protocol, a web page, MQTT, JSON ou
 ```
 cd projects/esp32
 idf.py set-target esp32c6
-idf.py menuconfig   # "rf32 example": pins, RFXtrx link, Sauter remote id
+idf.py menuconfig   # "rf32 example": pins, RFXtrx link
 idf.py build flash monitor
 ```
 The first flash after an update of `partitions.csv` must be a full `idf.py flash`: the partition table moves the `rf32` settings, they start empty.
@@ -232,7 +232,7 @@ The first flash after an update of `partitions.csv` must be a full `idf.py flash
 Web page "rf32 Gateway" (port 80), one tab each:
 - **Status**: cards for the gateway (version, uptime, last restart cause), network, MQTT, radios (state, messages received, raw dump) and system (chip, flash, firmware slot, memory). Refreshed every 5 s.
 - **WiFi**, **MQTT**, **RFXCOM** (TCP port of the RFXCOM emulation): settings, saved in the `rf32` partition, applied by a restart.
-- **Protocols**: the protocols to support. Only the enabled ones are registered in the hub (received, sent, reported to MQTT and the RFXCOM link), like the receiver modes of an RFXCOM; a radio starts only when one of its protocols is enabled. Protocols that command a device (remotes, plugs, Somfy, Sauter heaters, doorbells; not the sensors) have a **Test** form: address, unit, heater mode and setpoint, raw code, and one button per command, all built from the protocol's `capabilities()`. The **Somfy RTS remotes** card lists the virtual remotes (name, address, next rolling code) with up / my / down / prog buttons, and adds or removes remotes.
+- **Protocols**: the protocols to support. Only the enabled ones are registered in the hub (received, sent, reported to MQTT and the RFXCOM link), like the receiver modes of an RFXCOM; a radio starts only when one of its protocols is enabled. Protocols that command a device (remotes, plugs, Somfy, Sauter heaters, doorbells; not the sensors) have a **Test** form: address, unit, heater mode and setpoint, raw code, and one button per command, all built from the protocol's `capabilities()`. The **Somfy RTS remotes** card lists the virtual remotes (name, address, next rolling code) with up / my / down / prog buttons, and adds or removes remotes. The **Sauter remotes** card learns a remote (press Learn, then a button on the remote), lists the learned remotes with their heater and the mode the heater last confirmed, sends a mode and setpoint as that remote, names and removes remotes.
 - **Console**: the last 32 KB of logs, a command line (same commands as the USB console) and raw dump buttons.
 - **System**: firmware update with progress (`build/rf32-esp32.bin`, two app slots in `partitions.csv`), restart, reset of the web settings (Somfy rolling codes are kept).
 
@@ -242,7 +242,7 @@ Status LED (WS2812, GPIO8 on the SuperMini): red = a radio failed to start, blin
 
 MQTT (broker set on the web page): every received message as JSON on `<topic>/rx`, commands on `<topic>/tx` (a JSON message or a console line), `online`/`offline` on `<topic>/status`. No Home Assistant discovery yet.
 
-Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter comfort 21`, `settings`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
+Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`, `seamaid on|off|21`, `arc C 3 on|off`, `pt2262 ABCDE2`, `sauter 4AB507 comfort 21`, `sauter learn [seconds]`, `sauter remove 4AB507`, `sauter name 4AB507 living room`, `settings`, `dump on|off`, or a JSON message such as `{"protocol":"somfy_rts","address":"0x1A2B3C","command":"toggle"}`. The example uses a custom partition table (`partitions.csv`) with an 8 KB `rf32` partition for the settings.
 
 `dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. It also prints every packet the 868 MHz radio receives, decoded or not, in hex: `PKT sauter 25 bytes, rssi -62 dBm, lqi 12: 00 20 5A ...`. The hub API behind it is `Hub::setPulseCallback` and `Hub::setPacketCallback`.
 
@@ -435,11 +435,30 @@ Frame (25 bytes after the CC1101 length byte `0x19`):
 | 14-15 | `00 56` | **Unconfirmed**: looks like room temperature x 4, big endian (`0x0056` = 21.5 °C) |
 | 16 | `02` | Unknown |
 | 17-20 | `70 00 00 00` | Block tag + unknown |
-| 21-22 | `08 0B` | Unknown |
+| 21-22 | `0E 16` | Heater address (`08 0B` in the first captures, another heater) |
 | 23 | checksum | XOR of bytes 1 to 22 |
 | 24 | `77` | End of frame |
 
-`Sauter::message(remoteId, mode, temperature)` sends as the original remote. The library keeps no heater state: the frames of the original remote arrive in the hub callback (mode, setpoint, room temperature), the application updates its state from them.
+The heater answers each remote frame about 100 ms later. The remote repeats its frame (about every 0.7 s) until the acknowledgement shows the new mode; the first acknowledgement often still shows the old one.
+
+Heater acknowledgement (21 bytes):
+
+| Index | Value | Meaning |
+|-------|-------|---------|
+| 0 | `00` | |
+| 1 | `20` | Start of frame |
+| 2-3 | `0E 16` | Heater address |
+| 4 | `08` | Unknown |
+| 5 | `57` | Block tag |
+| 6 | mode | Mode now applied, same codes as the remote |
+| 7-8 | `00 00` | |
+| 9-12 | `45 00 00 01` | Block tag + unknown |
+| 13-16 | `76 01 00 09` | Block tag + unknown, the last byte was `09` then `0A` |
+| 17-18 | `4A B5` | First 16 bits of the remote id |
+| 19 | checksum | XOR of bytes 1 to 18 |
+| 20 | `77` | End of frame |
+
+A remote and its heater are paired: each names the other. rf32 sends as a duplicate of a real remote. `Sauter::learn()` records the heater address of the next remote frame heard (saved in the settings under `sauter_<remote>`), or `addRemote(remote, heater)` sets it by hand; `encode()` refuses a remote that is not learned. `Sauter::message(remoteId, mode, temperature)` then sends as that remote, and the heater acknowledgement arrives in the hub callback with `unit` 1 and the mode applied (remote frames have `unit` 0, with the setpoint and the room temperature). Acknowledgements are reported only for learned remotes: they hold only 16 bits of the remote id. The library keeps no heater state.
 
 ### Open questions
 - **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `message.setTemperature()` with a real sensor value before sending, or keep the original remote active. Without a value, the library sends 21.5 °C.
@@ -463,7 +482,7 @@ The protocols, the frame codecs and the hub run on a PC (no hardware):
 cmake -S test -B build-test && cmake --build build-test && ctest --test-dir build-test -C Debug --output-on-failure
 ```
 They cover:
-- Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping.
+- Sauter: the 10 captured frames decode and re-encode byte for byte, bad checksum, clamping; learning a remote from a real frame, the duplicate frame equal to the remote's, heater acknowledgements (off, comfort, boost) of a learned remote, unknown remotes neither sent nor reported, learning timeout, remotes added and forgotten.
 - Every 433 MHz protocol: encode then decode with ±110 µs pulse distortion and noise around the frame; Somfy up / down / my / prog / toggle / raw codes, frame codec, address byte order, corruption; DIO with the standard HomeEasy timings; Digoo single row not reported; PT2262 pulse lengths from 250 to 500 us; validation errors.
 - Real transmissions: an ARC remote captured by RFXCOM, Oregon THGR122NX and WGR800 messages from their public documentation, the HomeEasy EU command words of RFLink's examples, a Byron SX capture.
 - Nexus (humidity and CRC variants, old Digoo driver timings), La Crosse, Fine Offset, HomeEasy EU, X10, Byron SX: loopback, parity / CRC / complement errors rejected, single frames of protocols without checksum not reported, CRC-8 check value.

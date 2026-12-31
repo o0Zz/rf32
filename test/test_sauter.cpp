@@ -3,7 +3,10 @@
 
 #include <string.h>
 
+#include "rf32/core/settings.h"
+#include "rf32/platform/system.h"
 #include "rf32/protocols/sauter.h"
+#include "ram_flash.h"
 #include "test_common.h"
 
 using rf32::HeaterMode;
@@ -35,16 +38,99 @@ const Capture kCaptures[] = {
     {"eco 19", {0x00, 0x20, 0x5A, 0xB5, 0x07, 0x52, 0x18, 0x0E, 0x00, 0x54, 0x00, 0x00, 0x00, 0x62, 0x00, 0x60, 0x02, 0x70, 0x00, 0x00, 0x00, 0x08, 0x0B, 0xAB, 0x77}, HeaterMode::Eco, 19.0f},
 };
 
+// Remote 0x4AB507 and its heater 0x0E16, captured on the ESP32 carrier next to the heater:
+// remote frame, then the heater acknowledgement (mode now applied).
+const uint8_t kRemoteComfort[Sauter::kFrameSize] = {0x00, 0x20, 0x4A, 0xB5, 0x07, 0x52, 0x20, 0x17, 0x00, 0x54, 0x00, 0x00, 0x00, 0x62, 0x00, 0x58, 0x02, 0x70, 0x00, 0x00, 0x00, 0x0E, 0x16, 0xB9, 0x77};
+const uint8_t kAckOff[Sauter::kAckFrameSize] = {0x00, 0x20, 0x0E, 0x16, 0x08, 0x57, 0x00, 0x00, 0x00, 0x45, 0x00, 0x00, 0x01, 0x76, 0x01, 0x00, 0x09, 0x4A, 0xB5, 0xA2, 0x77};
+const uint8_t kAckComfort[Sauter::kAckFrameSize] = {0x00, 0x20, 0x0E, 0x16, 0x08, 0x57, 0x20, 0x00, 0x00, 0x45, 0x00, 0x00, 0x01, 0x76, 0x01, 0x00, 0x09, 0x4A, 0xB5, 0x82, 0x77};
+const uint8_t kAckBoost[Sauter::kAckFrameSize] = {0x00, 0x20, 0x0E, 0x16, 0x08, 0x57, 0x28, 0x00, 0x00, 0x45, 0x00, 0x00, 0x01, 0x76, 0x01, 0x00, 0x0A, 0x4A, 0xB5, 0x89, 0x77};
+
+void testDuplicatedRemote() {
+    RamFlash flash;
+    rf32::FlashSettings settings(flash);
+    check(settings.load() == kSuccess, "sauter learn", "settings");
+    Sauter sauter(&settings);
+    rf32::Message message;
+
+    // Not learned: nothing sent, the acknowledgement is not reported
+    rf32::Message command = Sauter::message(0x4AB507, HeaterMode::Comfort, 23.5f);
+    uint8_t out[Sauter::kFrameSize];
+    size_t size = 0;
+    check(sauter.encode(command, out, sizeof(out), size) == rf32::kInvalidState, "sauter learn",
+          "unknown remote not sent");
+    check(sauter.decode(kAckComfort, sizeof(kAckComfort), message) == rf32::kNotSupported, "sauter learn",
+          "ack of an unknown remote ignored");
+
+    // A remote frame outside learning is decoded but not learned
+    check(sauter.decode(kRemoteComfort, sizeof(kRemoteComfort), message) == kSuccess && message.address == 0x4AB507 &&
+              message.unit == Sauter::kUnitRemote && message.setpoint == 23.5f,
+          "sauter learn", "remote frame decoded");
+    uint16_t heater = 0;
+    check(!sauter.heaterOf(0x4AB507, heater) && sauter.forEachRemote(nullptr, nullptr) == 0, "sauter learn",
+          "not learned outside learning");
+
+    // Learning: the next remote frame records its heater, then learning stops
+    sauter.learn(1000);
+    check(sauter.learning(), "sauter learn", "learning");
+    check(sauter.decode(kRemoteComfort, sizeof(kRemoteComfort), message) == kSuccess, "sauter learn", "frame");
+    check(!sauter.learning() && sauter.lastLearned() == 0x4AB507 && sauter.heaterOf(0x4AB507, heater) &&
+              heater == 0x0E16,
+          "sauter learn", "remote and heater saved");
+
+    // Sent as a duplicate: same bytes as the real remote
+    command.setTemperature(22.0f);
+    check(sauter.encode(command, out, sizeof(out), size) == kSuccess && size == Sauter::kFrameSize &&
+              memcmp(out, kRemoteComfort, sizeof(out)) == 0,
+          "sauter learn", "duplicate frame matches the remote");
+
+    // Acknowledgements reported for the learned remote, with the mode applied
+    const struct {
+        const uint8_t *data;
+        HeaterMode mode;
+    } acks[] = {{kAckOff, HeaterMode::Off}, {kAckComfort, HeaterMode::Comfort}, {kAckBoost, HeaterMode::Boost}};
+    for (const auto &a : acks) {
+        check(sauter.decode(a.data, Sauter::kAckFrameSize, message) == kSuccess && message.address == 0x4AB507 &&
+                  message.unit == Sauter::kUnitAck && message.heaterMode == a.mode &&
+                  !message.has(rf32::field::kSetpoint),
+              "sauter ack", rf32::heaterModeName(a.mode));
+    }
+    uint8_t bad[Sauter::kAckFrameSize];
+    memcpy(bad, kAckBoost, sizeof(bad));
+    bad[16] ^= 0x01;
+    check(sauter.decode(bad, sizeof(bad), message) == rf32::kInvalidCrc, "sauter ack", "bad checksum rejected");
+    rf32::Message ack;
+    sauter.decode(kAckBoost, sizeof(kAckBoost), ack);
+    check(sauter.encode(ack, out, sizeof(out), size) == rf32::kInvalidParameters, "sauter ack", "not sent");
+
+    // Learning times out
+    sauter.learn(1000);
+    rf32::time_delay_ms(1001);
+    check(!sauter.learning(), "sauter learn", "timeout");
+
+    // By hand, and forgotten
+    check(sauter.addRemote(0x123456, 0xABCD) == kSuccess && sauter.heaterOf(0x123456, heater) && heater == 0xABCD,
+          "sauter remotes", "added by hand");
+    check(sauter.forEachRemote(nullptr, nullptr) == 2, "sauter remotes", "two remotes");
+    check(sauter.forget(0x123456) == kSuccess && !sauter.heaterOf(0x123456, heater) &&
+              sauter.forEachRemote(nullptr, nullptr) == 1,
+          "sauter remotes", "forgotten");
+}
+
 }  // namespace
 
 void runSauterTests() {
-    Sauter sauter;
+    RamFlash flash;
+    rf32::FlashSettings settings(flash);
+    settings.load();
+    Sauter sauter(&settings);
+    check(sauter.addRemote(Sauter::kDefaultRemoteId, Sauter::kDefaultHeater) == kSuccess, "sauter", "remote of the captures");
     for (const Capture &c : kCaptures) {
         Sauter::Frame frame;
         check(Sauter::decodeFrame(c.data, sizeof(c.data), frame) == kSuccess, c.label, "decode");
         check(frame.mode == c.mode, c.label, "mode");
         check(frame.temperature == c.temperature, c.label, "temperature");
-        check(frame.remoteId == Sauter::kDefaultRemoteId, c.label, "remote id");
+        check(frame.remoteId == Sauter::kDefaultRemoteId && frame.heater == Sauter::kDefaultHeater, c.label,
+              "remote id and heater");
 
         uint8_t encoded[Sauter::kFrameSize];
         Sauter::encodeFrame(frame, encoded);
@@ -85,6 +171,8 @@ void runSauterTests() {
     size_t size = 0;
     check(sauter.encode(message, out, sizeof(out), size) == rf32::kInvalidParameters, "sauter no setpoint",
           "rejected");
+
+    testDuplicatedRemote();
 }
 
 }  // namespace test
