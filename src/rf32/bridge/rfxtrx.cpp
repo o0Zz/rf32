@@ -7,6 +7,7 @@
 #include "rf32/core/settings.h"
 #include "rf32/platform/system.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_emw200.h"
 #include "rf32/protocols/elro_ab400d.h"
@@ -742,6 +743,29 @@ size_t Rfxtrx::encode(const Message &message, uint8_t sequence, uint8_t *packet,
     case ProtocolId::LightwaveRf:
         length = encodeLightwave(message, p);
         break;
+    case ProtocolId::Blyss: {
+        // id1 / id2 = address, group code = global channel, unit 0..5, command = status, sequence
+        // = index of the rolling code, seqnbr2 = token (RFXCOM does not document the last two)
+        const bool group = message.has(field::kGroup) && message.group;
+        const bool on = message.command == Command::On;
+        if ((!on && message.command != Command::Off) || message.address > 0xFFFFF || message.unit > 5) {
+            return 0;
+        }
+        const uint8_t index = protocols::Blyss::rollingIndex(static_cast<uint8_t>(message.rollingCode >> 8));
+        p[0] = 0x0B;
+        p[1] = kLighting6;
+        p[2] = 0x00;  // Blyss
+        p[4] = static_cast<uint8_t>(message.address >> 8);
+        p[5] = static_cast<uint8_t>(message.address);
+        p[6] = static_cast<uint8_t>('A' + ((message.address >> 16) & 0x0F));
+        p[7] = group ? 0 : message.unit;
+        p[8] = static_cast<uint8_t>((group ? 2 : 0) | (on ? 0 : 1));
+        p[9] = index == 0xFF ? 0 : index;
+        p[10] = static_cast<uint8_t>(message.rollingCode);
+        p[11] = signalByte(message, false);
+        length = 12;
+        break;
+    }
     case ProtocolId::X10Security:
         length = encodeX10Security(message, p);
         break;
@@ -869,6 +893,19 @@ Result Rfxtrx::decode(const uint8_t *p, size_t size, Message &message) {
         default:
             return kNotSupported;  // Philips SBC, HQ COCO-20: codes unknown
         }
+    }
+    if (type == kLighting6) {
+        if (size < 12) {
+            return kInvalidData;
+        }
+        if (subtype != 0x00 || p[6] < 'A' || p[6] > 'P' || p[7] > 5 || p[8] > 3) {
+            return kNotSupported;  // Only Blyss
+        }
+        const uint32_t address = static_cast<uint32_t>(p[6] - 'A') << 16 | static_cast<uint32_t>(p[4]) << 8 | p[5];
+        const bool group = p[7] == 0 || p[8] >= 2;
+        message = protocols::Blyss::message(address, group ? 0 : p[7], (p[8] & 1) == 0);
+        message.setRollingCode(static_cast<uint16_t>(protocols::Blyss::rollingCode(p[9]) << 8 | p[10]));
+        return kSuccess;
     }
     if (type == kLighting5) {
         if (size < 11) {

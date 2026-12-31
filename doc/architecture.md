@@ -11,7 +11,7 @@
    SomfyRts ChaconDio Seamaid Nexus Rs8706w               Sauter
    Pt2262 Arc ElroAb400d Impuls ChaconEmw200
    RisingSun Energenie5 EnergenieEner002 HomeEasyEu
-   X10 X10Security Livolo LightwaveRf ByronSx
+   X10 X10Security Livolo LightwaveRf Blyss ByronSx
    SelectPlus Oregon LaCrosseTx LaCrosseTx141
    FineOffsetWh2
    Hideki AmbientF007th Wt450 MaverickEt73x

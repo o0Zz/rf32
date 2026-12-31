@@ -7,6 +7,7 @@
 #include <string>
 
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/seamaid.h"
@@ -1355,6 +1356,96 @@ void testLightwaveRf() {
           "lightwave validate", "address, unit");
 }
 
+// --- Blyss ---
+
+Message blyss(uint32_t address, uint8_t unit, bool on, uint16_t rollingCode) {
+    Message m = protocols::Blyss::message(address, unit, on);
+    m.setRollingCode(rollingCode);
+    return m;
+}
+
+// Frames given as 13 hex digits (52 bits), sent twice: header, then a gap and a pulse per bit.
+std::vector<Pulse> blyssFrames(const char *hex) {
+    std::vector<Pulse> v;
+    push(v, false, 24000);
+    for (int copy = 0; copy < 2; ++copy) {
+        push(v, true, 2400);
+        for (int i = 0; i < 52; ++i) {
+            const char digit[2] = {hex[i / 4], 0};
+            const bool one = (strtoul(digit, nullptr, 16) >> (3 - i % 4)) & 1u;
+            push(v, false, one ? 400 : 800);
+            push(v, true, one ? 800 : 400);
+        }
+        push(v, false, 24000);
+    }
+    return v;
+}
+
+void testBlyss() {
+    using protocols::Blyss;
+    Blyss p;
+    loopback(p, {"blyss 1 on", blyss(0x795F7, 1, true, 0x987D), blyss(0x795F7, 1, true, 0x987D)});
+    loopback(p, {"blyss 5 off", blyss(0x0FF98, 5, false, 0x67C1), blyss(0x0FF98, 5, false, 0x67C1)});
+    loopback(p, {"blyss all on", blyss(0xF1234, 0, true, 0x1E05), blyss(0xF1234, 0, true, 0x1E05)});
+
+    // Presses of a real remote captured by SkyWodd (arduino_blyss_hack), the sniffer example of his
+    // blog, and the RFLink Plugin_006 example
+    const struct {
+        const char *hex;
+        Message expected;
+    } frames[] = {
+        {"FE795F781987D", blyss(0x795F7, 1, false, 0x987D)},
+        {"FE795F780DA2F", blyss(0x795F7, 1, true, 0xDA2F)},
+        {"FE795F7811E99", blyss(0x795F7, 1, false, 0x1E99)},
+        {"FE795F780E663", blyss(0x795F7, 1, true, 0xE663)},
+        {"FE7909E811EC1", blyss(0x7909E, 1, false, 0x1EC1)},
+        {"FE0FF98819805", blyss(0x0FF98, 1, false, 0x9805)},
+    };
+    for (const auto &f : frames) {
+        p.reset();
+        const std::vector<Message> got = decodeAll(p, withNoise(blyssFrames(f.hex)));
+        check(got.size() == 1 && sameContent(got[0], f.expected), "blyss capture", f.hex);
+    }
+    // The RFLink raw capture: pulses distorted by the receiver, decoded from the gaps
+    const uint16_t raw[] = {2160, 450, 570, 420, 600, 420, 600, 450, 570, 420, 600, 420, 600, 450, 570, 810, 210, 870,
+                            150,  840, 180, 840, 180, 840, 180, 420, 600, 420, 600, 420, 600, 450, 570, 420, 600, 420,
+                            600,  420, 600, 420, 600, 420, 600, 840, 180, 840, 210, 450, 570, 450, 600, 810, 180, 840,
+                            180,  840, 180, 420, 600, 810, 210, 840, 180, 810, 210, 810, 210, 870, 180, 810, 210, 450,
+                            570,  450, 570, 840, 180, 840, 210, 450, 570, 420, 600, 840, 180, 810, 210, 840, 180, 840,
+                            210,  840, 180, 840, 180, 810, 210, 840, 210, 420, 600, 810, 210, 420, 600, 6990};
+    std::vector<Pulse> v;
+    push(v, false, 24000);
+    for (int copy = 0; copy < 2; ++copy) {
+        for (size_t i = 0; i < sizeof(raw) / sizeof(raw[0]); ++i) {
+            push(v, i % 2 == 0, raw[i]);
+        }
+    }
+    p.reset();
+    std::vector<Message> got = decodeAll(p, v);
+    check(got.size() == 1 && sameContent(got[0], blyss(0x0FF98, 1, false, 0x9805)), "blyss capture", "RFLink raw pulses");
+
+    // Rejected: other footprint, unknown rolling code, unknown channel; a single copy
+    for (const char *hex : {"FD795F781987D", "FE795F781997D", "FE795F751987D", "FE795F784987D"}) {
+        p.reset();
+        check(decodeAll(p, blyssFrames(hex)).empty(), "blyss bad frame", hex);
+    }
+    // Sending: the rolling code list in turn, the token 10 higher each press
+    Message press = Blyss::message(0x795F7, 2, true);
+    uint16_t codes[6];
+    for (uint16_t &code : codes) {
+        Message m = press;
+        p.prepare(m);
+        code = m.rollingCode;
+    }
+    check(codes[0] == 0x987D && codes[1] == 0xDA87 && codes[2] == 0x1E91 && codes[3] == 0xE69B && codes[4] == 0x67A5 &&
+              codes[5] == 0x98AF,
+          "blyss prepare", "98 DA 1E E6 67, token + 10");
+    check(p.validate(Blyss::message(0x100000, 1, true)) == kInvalidParameters &&
+              p.validate(Blyss::message(1, 6, true)) == kInvalidParameters &&
+              p.validate(blyss(1, 1, true, 0x1234)) == kInvalidParameters,
+          "blyss validate", "address, channel, rolling code");
+}
+
 void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
@@ -1376,9 +1467,10 @@ void testCrossTalk() {
     protocols::Wt450 wt450P;
     protocols::MaverickEt73x maverickP;
     protocols::LightwaveRf lightwaveP;
+    protocols::Blyss blyssP;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1410,6 +1502,7 @@ void testCrossTalk() {
         encode(wt450P, wt450(13, 1, 25.5f, 14, false)),
         encode(maverickP, maverick(0x1234, 21, 22)),
         encode(lightwaveP, protocols::LightwaveRf::message(0x6F4A21, 1, true)),
+        encode(blyssP, blyss(0x795F7, 1, true, 0x987D)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1451,6 +1544,7 @@ void runProtocolTests() {
     testWt450();
     testMaverick();
     testLightwaveRf();
+    testBlyss();
     testLivolo();
     testSelectPlus();
     testCrossTalk();

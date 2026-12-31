@@ -8,6 +8,7 @@
 #include "rf32/core/settings.h"
 #include "rf32/hub.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/homeeasy_eu.h"
 #include "rf32/protocols/x10.h"
@@ -208,6 +209,19 @@ void codecTests() {
           "rfxtrx lightwave decode", "mood 2");
     check(decoded({0x0A, 0x14, 0x00, 0x00, 0x6F, 0x4A, 0x21, 0x01, 0x0B, 0x00, 0x00}, message) == kNotSupported,
           "rfxtrx lightwave decode", "lock not supported");
+
+    // Blyss: Lighting6
+    Message blyssOn = protocols::Blyss::message(0x795F7, 1, true);
+    blyssOn.setRollingCode(0xDA2F);
+    check(encoded(blyssOn) == Bytes({0x0B, 0x15, 0x00, 0x00, 0x95, 0xF7, 'H', 0x01, 0x00, 0x01, 0x2F, 0x00}),
+          "rfxtrx blyss encode", "H1 on, rolling code DA");
+    check(decoded({0x0B, 0x15, 0x00, 0x00, 0xF0, 0x9A, 0x42, 0x01, 0x00, 0x00, 0x00, 0x00}, message) == kSuccess &&
+              message.protocol == ProtocolId::Blyss && message.address == 0x1F09A && message.unit == 1 &&
+              message.command == Command::On && message.rollingCode == 0x9800,
+          "rfxtrx blyss decode", "node-rfxcom example: F09A B1 on");
+    check(decoded({0x0B, 0x15, 0x00, 0x00, 0xF0, 0x9A, 0x41, 0x00, 0x03, 0x02, 0x00, 0x00}, message) == kSuccess &&
+              message.group && message.command == Command::Off && (message.rollingCode >> 8) == 0x1E,
+          "rfxtrx blyss decode", "group off, sequence 2");
 
     // Energenie ENER010: houses A..P at kHouseBase, others as Lighting4
     using protocols::EnergenieEner002;

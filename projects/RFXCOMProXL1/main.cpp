@@ -37,6 +37,7 @@
 #include "rf32/platform/system.h"
 #include "rf32/protocols/ambient_f007th.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"
@@ -111,6 +112,7 @@ static protocols::X10Security x10Security;
 static protocols::Wt450 wt450;
 static protocols::MaverickEt73x maverick;
 static protocols::LightwaveRf lightwave;
+static protocols::Blyss blyss;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -285,6 +287,7 @@ int main() {
     hub.add(wt450, radio433);
     hub.add(maverick, radio433);
     hub.add(lightwave, radio433);
+    hub.add(blyss, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

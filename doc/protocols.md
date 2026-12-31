@@ -24,6 +24,7 @@
 | `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
 | `EnergenieEner002` | 433.92 MHz OOK | Energenie ENER002 / ENER010 sockets and remotes, MiHome legacy OOK sockets | yes | yes | Command bits and timings from pyenergenie (ENER314 board), not tested on hardware yet |
 | `LightwaveRf` | 433.92 MHz OOK | LightwaveRF switches, dimmers, remotes and WiFi link | yes | yes | Written from the LightwaveRF 433 MHz protocol notes (R. Tidey), not tested on hardware yet |
+| `Blyss` | 433.92 MHz OOK | Blyss remotes, switches, sockets, lamp holders (Castorama, Brico Depot) | yes | yes | Written from SkyWodd's reverse engineering and RFLink Plugin_006, decodes captures of real remotes, not tested on hardware yet |
 | `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
 | `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
 | `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
@@ -63,6 +64,13 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - `address` is the transmitter id and sub id (the room of the WiFi link) as 6 hex digits, `unit` the device 1..16. The devices learn a transmitter: hold the pairing button, then send `LightwaveRf::message(address, unit, true)`. Any address of your choice works.
 - On / Off, all off (`Command::Off`, group, unit 0), `LightwaveRf::level(address, unit, 0..31)`, dim down / up (`Command::Raw`, `kDimDown` / `kDimUp`), start a mood (`Command::Raw`, `kMood + n`, unit 16).
 - No checksum: a message is reported once two copies agree (the devices also need two).
+
+## Blyss
+
+- `address` is the global channel and the 16-bit address of the remote (`0x795F7`: global channel 7, address `95F7`), `unit` the channel 1..5. All channels: group, unit 0.
+- Pairing: hold the button of the socket until its LED blinks, then send `Blyss::message(address, unit, true)` within a few seconds. Any address works. A receiver keeps up to 4 transmitters.
+- Each press carries the next rolling code of the list (0x98, 0xDA, 0x1E, 0xE6, 0x67) and a token. The protocol fills both when the message has none. Sockets do not store them; RFXCOM says some motors follow the sequence, so a real remote used in parallel can desynchronise them (send the command again).
+- Not known yet: how real remotes change the token, and whether their "all on / off" keys send status 2 / 3 (what rf32 sends) or channel 0 with status 0 / 1. Both are decoded.
 
 ## Livolo, SelectPlus
 
@@ -109,7 +117,7 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 No public description of the radio format was found for these; each one needs captures of a real remote (`dump on` in the console, or the raw pulse dump of the web page) before it can be written:
 
 - Lighting5: Conrad RSL2, EMW100, BBSB, MDREMOTE, Aoke, TRC02 RGB, Livolo appliance, RGB432W, Eurodomest, Legrand CAD, Avantek, IT, Kangtai, ProMax.
-- Lighting6 Blyss, Blinds (Dooya / Brel / BlindsT6 and the other Blinds1 / Blinds2 types).
+- Blinds (Dooya / Brel / BlindsT6 and the other Blinds1 / Blinds2 types).
 - Oregon CM180i (three phase meter).
 
 ## Sauter protocol

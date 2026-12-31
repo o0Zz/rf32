@@ -65,7 +65,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | 0x14 Lighting5 | Avantek | - | not supported | not supported |
 | 0x14 Lighting5 | IT (Intertek) | - | not supported | not supported |
 | 0x14 Lighting5 | Kangtai, Cotech | - | not supported | not supported |
-| 0x15 Lighting6 | Blyss | - | not supported | not supported |
+| 0x15 Lighting6 | Blyss (Castorama, Brico Depot) | Blyss | yes | on / off, group on / off |
 | 0x16 Chime | Byron SX | ByronSx | yes | yes |
 | 0x16 Chime | SelectPlus (Action, Quhwa, 1 by One) | SelectPlus | yes | yes |
 | 0x16 Chime | Byron MP001 | - | not supported | not supported |

@@ -17,6 +17,7 @@
 #include "rf32/platform/system.h"
 #include "rf32/protocols/ambient_f007th.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"

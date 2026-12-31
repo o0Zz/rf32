@@ -41,6 +41,7 @@ enum class ProtocolId : uint8_t {
     MaverickEt73x, // 433.92 MHz Maverick ET-732 / ET-733 BBQ thermometers
     EnergenieEner002, // 433.92 MHz Energenie ENER002 / ENER010 sockets
     LightwaveRf, // 433.92 MHz LightwaveRF switches, dimmers and remotes
+    Blyss,      // 433.92 MHz Blyss remotes, switches and sockets
 };
 
 enum class Command : uint8_t {

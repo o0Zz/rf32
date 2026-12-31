@@ -52,6 +52,7 @@
 #include "rf32/platform/esp32/spi.h"
 #include "rf32/protocols/ambient_f007th.h"
 #include "rf32/protocols/arc.h"
+#include "rf32/protocols/blyss.h"
 #include "rf32/protocols/byron_sx.h"
 #include "rf32/protocols/chacon_dio.h"
 #include "rf32/protocols/chacon_emw200.h"
@@ -138,6 +139,7 @@ static protocols::X10Security x10Security;
 static protocols::Wt450 wt450;
 static protocols::MaverickEt73x maverick;
 static protocols::LightwaveRf lightwave;
+static protocols::Blyss blyss;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -156,7 +158,7 @@ static protocols::SelectPlus selectPlus;
 static protocols::PulseProtocol *const kPulseProtocols[] = {
     &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &ener002, &impuls,
     &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &x10Security, &byron, &selectPlus,
-    &hideki, &tx141, &f007th, &livolo, &wt450, &maverick, &lightwave,
+    &hideki, &tx141, &f007th, &livolo, &wt450, &maverick, &lightwave, &blyss,
 };
 
 // Protocols switched off on the web page: bit (1 << ProtocolId), hex in the "protocols_off" setting.

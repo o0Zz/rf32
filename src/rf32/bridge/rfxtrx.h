@@ -50,6 +50,9 @@ namespace bridge {
 //                 choice), socket 1..4, group on / off; other remote addresses as 0x13 Lighting4.
 //   LightwaveRf   0x14 Lighting5 LightwaveRF, id = address (transmitter id + sub id), unit 1..16:
 //                 on, off, group off, set level 0..31, moods 1..5.
+//   Blyss         0x15 Lighting6 Blyss, id1 / id2 = address, group code A..P = global channel, unit
+//                 0..5, on / off / group on / group off; command sequence = rolling code index,
+//                 seqnbr2 = token (rf32's reading, not documented by RFXCOM).
 //   X10Security   0x20 Security1 X10 door / motion / remote, id2 / id3 = 16-bit id, status (normal,
 //                 alarm, delayed, motion, arm, disarm, panic, lights, tamper 0x80). Receive only.
 // Sauter and Seamaid have no RFXtrx equivalent: their messages are not reported.
@@ -80,6 +83,7 @@ public:
     static constexpr uint8_t kLighting2 = 0x11;
     static constexpr uint8_t kLighting4 = 0x13;
     static constexpr uint8_t kLighting5 = 0x14;
+    static constexpr uint8_t kLighting6 = 0x15;
     static constexpr uint8_t kChime = 0x16;
     static constexpr uint8_t kRfy = 0x1A;
     static constexpr uint8_t kTempRain = 0x4F;

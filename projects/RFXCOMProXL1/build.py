@@ -44,6 +44,7 @@ LIBRARY = [
     "rf32/platform/pic24/uart.cpp",
     "rf32/protocols/ambient_f007th.cpp",
     "rf32/protocols/arc.cpp",
+    "rf32/protocols/blyss.cpp",
     "rf32/protocols/byron_sx.cpp",
     "rf32/protocols/chacon_dio.cpp",
     "rf32/protocols/chacon_emw200.cpp",
