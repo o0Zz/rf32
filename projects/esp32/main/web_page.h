@@ -38,10 +38,16 @@ input:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .note{color:var(--muted);font-size:13px;margin:10px 0 0}
 .small{padding:4px 10px;margin:0 4px 0 0;font-size:13px}
 td .btn{margin:2px 4px 2px 0}
-.on-off td:first-child{width:28px}
+.on-off td{vertical-align:middle;padding:0;height:38px}.on-off td:first-child{width:28px}.on-off td:last-child{text-align:right}.on-off .btn{margin:0}
 select{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;width:100%}
 pre{background:#0b0e13;color:#d5dae3;height:58vh;overflow:auto;padding:10px;margin:0;border-radius:8px;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
-.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1}.row .btn{margin:0}
+.row{display:flex;gap:8px;margin-top:10px;align-items:center}.row input{flex:1;min-width:0}.row .btn{margin:0;white-space:nowrap}
+table.list{margin-top:6px}
+table.list td{vertical-align:middle;padding:6px 12px 6px 0;width:auto;color:var(--text);word-break:normal}
+table.list tr:first-child td{color:var(--muted);font-size:13px;padding-bottom:4px}
+table.list td:last-child{text-align:right;white-space:nowrap;padding-right:0}
+table.list input,table.list select{width:auto;padding:4px 8px;margin-right:4px}
+.mono{font-family:ui-monospace,Consolas,monospace}
 progress{width:100%;height:10px;margin-top:12px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px}
 </style></head><body>
@@ -54,11 +60,11 @@ progress{width:100%;height:10px;margin-top:12px}
 <div class=card id=test hidden></div>
 <div class=card id=somfy hidden><h3>Somfy RTS remotes</h3>
 <p class=note>Each line is a virtual remote. To pair one with a motor: hold PROG on a remote already paired until the motor jogs, then press Prog here. Removing a remote does not unpair it from the motor.</p>
-<table id=rts></table>
+<table id=rts class=list></table>
 <div class=row><input type=text id=rtsName placeholder="Name (gate, garage...)"><input type=text id=rtsAddress placeholder="Address hex (empty: new)" style="max-width:200px"><button class=btn onclick=addRemote()>Add</button></div></div>
 <div class=card id=sauter hidden><h3>Sauter remotes</h3>
 <p class=note>rf32 sends as a duplicate of a real remote: the heater takes its commands as if they came from that remote, and answers each one (confirmed mode). Press Learn, then a button on the remote near the gateway.</p>
-<table id=stl></table>
+<table id=stl class=list></table>
 <div class=row><button class=btn id=learn onclick=learnSauter()>Learn a remote</button><span id=learnState class=note></span></div></div>
 </section>
 <section id=Console><div class=card><pre id=log></pre>
@@ -116,18 +122,18 @@ function testForm(p){
   f.append(buttons);
   card.replaceChildren(el('h3',{textContent:'Test '+p.name}),f);card.hidden=false;card.scrollIntoView({behavior:'smooth'})}
 function remotes(){api('/api/somfy').then(r=>r.json()).then(list=>{
-  $('rts').replaceChildren(el('tr',{},...['Name','Address','Next code',''].map(t=>el('td',{textContent:t}))),
-    ...list.map(r=>el('tr',{},el('td',{textContent:r.name||'-'}),el('td',{textContent:r.address}),el('td',{textContent:r.next}),
+  $('rts').replaceChildren(list.length?el('tr',{},...['Name','Address','Next code',''].map(t=>el('td',{textContent:t}))):el('tr',{},el('td',{className:'note',style:'text-align:left',textContent:'No remote yet'})),
+    ...list.map(r=>el('tr',{},el('td',{textContent:r.name||'-'}),el('td',{className:'mono',textContent:r.address}),el('td',{textContent:r.next}),
       el('td',{},...['up','stop','down','prog'].map(c=>el('button',{className:'btn alt small',textContent:c=='stop'?'my':c,
         onclick:()=>send(`somfy ${r.address} ${c}`).then(remotes)})),
         el('button',{className:'btn danger small',textContent:'remove',onclick:()=>confirm(`Remove ${r.name||r.address}?`)&&send('somfy remove '+r.address).then(remotes)})))))})}
 function heaters(){return api('/api/sauter').then(r=>r.json()).then(d=>{
   $('learn').disabled=d.learning;$('learnState').textContent=d.learning?'Learning: press a button on the remote...':'';
-  $('stl').replaceChildren(el('tr',{},...['Name','Remote','Heater','Confirmed',''].map(t=>el('td',{textContent:t}))),
+  $('stl').replaceChildren(d.remotes.length?el('tr',{},...['Name','Remote','Heater','Confirmed',''].map(t=>el('td',{textContent:t}))):el('tr',{},el('td',{className:'note',style:'text-align:left',textContent:'No remote yet'})),
     ...d.remotes.map(r=>{const m=el('select',{},...['comfort','eco','boost','off'].map(x=>el('option',{textContent:x}))),
       t=el('input',{type:'number',step:'0.5',min:12,max:30,value:20,style:'width:70px'});
-      return el('tr',{},el('td',{},el('input',{type:'text',value:r.name,placeholder:'name',style:'width:110px',onchange:e=>send(`sauter name ${r.remote} ${e.target.value}`)})),
-        el('td',{textContent:r.remote}),el('td',{textContent:r.heater}),el('td',{textContent:r.state}),
+      return el('tr',{},el('td',{},el('input',{type:'text',value:r.name,placeholder:'name',style:'width:140px',onchange:e=>send(`sauter name ${r.remote} ${e.target.value}`)})),
+        el('td',{className:'mono',textContent:r.remote}),el('td',{className:'mono',textContent:r.heater}),el('td',{textContent:r.state}),
         el('td',{},m,t,el('button',{className:'btn alt small',textContent:'send',onclick:()=>send(`sauter ${r.remote} ${m.value} ${t.value}`).then(()=>setTimeout(heaters,1500))}),
           el('button',{className:'btn danger small',textContent:'remove',onclick:()=>confirm(`Remove ${r.name||r.remote}?`)&&send('sauter remove '+r.remote).then(heaters)})))}));
   return d})}
