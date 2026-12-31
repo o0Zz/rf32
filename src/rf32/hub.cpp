@@ -253,6 +253,8 @@ bool Hub::waitForAck(const PacketEntry &entry, const Message &sent, uint32_t tim
             report(message);  // The answer is a message too (e.g. the mode a heater applied)
         }
         if (entry.protocol->acknowledges(sent, packet.data, packet.length)) {
+            RF32_LOG_INFO("%s acknowledged after %lu ms", entry.protocol->name(),
+                          static_cast<unsigned long>(time_elapsed_ms(start)));
             return true;
         }
     }
@@ -316,6 +318,9 @@ Result Hub::send(const Message &message) {
             }
             if (ackMs != 0 && waitForAck(entry, prepared, ackMs)) {
                 return kSuccess;
+            }
+            if (ackMs != 0 && r + 1 < repeat) {
+                RF32_LOG_INFO("%s not acknowledged, sent again", entry.protocol->name());
             }
         }
         if (ackMs != 0) {
