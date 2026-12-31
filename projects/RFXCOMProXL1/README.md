@@ -171,7 +171,7 @@ Sources: photos of the board with notes in `C:\dev\rfxcom` (`readme.md`, `wiring
 | USB | FTDI FT230XQ USB-to-UART bridge, 38400 baud 8N1, on PIC pins 15 (RX) and 16 (TX). |
 | Radio | Melexis TH71221 (IC1, marking `71221.2`), 8 MHz crystal, wired like the datasheet ASK application circuit (fig. 16): ASK/FSK pin grounded, 3-wire bus and lock detect on the PIC. |
 | Update | UART bootloader (Microchip AN1157 style), firmware files AES-encrypted. Only the application area is published, not the bootloader. |
-| ICSP | No header found: JP3 goes to VDD, RA0, RB2, RB4 and R12. Use the PIC pins MCLR (1), VSS (8), VDD (13), PGD1 (4), PGC1 (5): the other two PGx pairs carry radio and UART lines. |
+| ICSP | JP1, 5 pads partly under the PIC, is probably the header (see [pinout.md](pinout.md), not measured). JP3 is not: it goes to VDD, RA0, RB2, RB4 and R12. Otherwise use the PIC pins MCLR (1), VSS (8), VDD (13), PGD1 (4), PGC1 (5): the other two PGx pairs carry radio and UART lines. |
 
 ## Before flashing
 
@@ -182,4 +182,4 @@ Sources: photos of the board with notes in `C:\dev\rfxcom` (`readme.md`, `wiring
 3. If code protection is off, read and save the full flash: the only possible backup.
 4. Then only: erase and program `build/rf32-rfxtrx433xl.hex` (MPLAB IPE), preferably on a second unit.
 
-Alternative without these risks: the current RFXCOM RFX-433 (ESP32-S3 + RFM69HW), which RFXCOM says can run user-written software. It needs an RFM69 driver in rf32.
+Alternative without these risks: the current RFXCOM RFX-433 (ESP32-S3 + RFM69HW), which RFXCOM says can run user-written software. rf32 has an RFM69 driver, not tested on hardware; an ESP32-S3 build and the GPIOs wired to the RFM69 are missing. Other RFXCOM boards: see [pinout.md](pinout.md#other-rfxcom-boards).
