@@ -1,0 +1,137 @@
+# Protocols
+
+| Protocol | Band | Devices | RX | TX | Status |
+|----------|------|---------|----|----|--------|
+| `Sauter` | 868.38 MHz 2-FSK packets | Sauter electric heaters: remote commands and heater acknowledgements, sends as a learned duplicate of a remote | yes | yes | Frames checked against 10 captures of the original remote, remote and heater received on the ESP32 carrier |
+| `SomfyRts` | 433.42 MHz OOK | Somfy RTS blinds, gates, garage doors | yes | yes | Written from the public protocol description, not tested on hardware yet |
+| `ChaconDio` | 433.92 MHz OOK | Chacon DIO / HomeEasy plugs, switches | yes | yes | Ported from ozHardware `drv_chacon_dio` |
+| `Seamaid` | 433.92 MHz OOK | Seamaid pool light | yes | yes | Ported from ozHardware `drv_light_seamaid` |
+| `Nexus` | 433.92 MHz OOK | Nexus format sensors: temperature / humidity (Digoo DG-R8H, Nexus, FreeTec NC-7345, Sencor, TFA 30.3209), temperature with CRC (Rubicson, InFactory, TFA 30.3197) | yes | (tests) | Digoo R8H ported from ozHardware `drv_digoo_r8h`, CRC variant from rtl_433 `rubicson.c` |
+| `Rs8706w` | 433.92 MHz OOK | RS8706W weather station sensor | yes | (tests) | Ported from ozHardware `drv_rs8706w_weatherlink` |
+| `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
+| `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
+| `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
+| `LaCrosseTx` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
+| `FineOffsetWh2` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
+| `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
+| `X10` | 433.92 MHz OOK | X10 RF lighting remotes and modules | yes | yes | Written from rtl_433 `x10_rf.c`, not tested on hardware yet |
+| `ByronSx` | 433.92 MHz OOK | Byron SX doorbells | yes | yes | Written from RFLink Plugin_072, decodes its capture, not tested on hardware yet |
+| `ElroAb400d` | 433.92 MHz OOK | ELRO AB400D plugs with DIP switches: Flamingo, Sartano, Brennenstuhl, SilverCrest, Phenix | yes | yes | Written from rc-switch and pilight, RFXCOM switch tables, not tested on hardware yet |
+| `Impuls` | 433.92 MHz OOK | IMPULS plugs with DIP switches (Action) | yes | yes | Written from pilight `impuls.c`, not tested on hardware yet |
+| `ChaconEmw200` | 433.92 MHz OOK | Chacon EMW200 plugs (channel A..C, buttons 1..4) | yes | yes | Written from rfcontroljs, not tested on hardware yet |
+| `RisingSun` | 433.92 MHz OOK | Rising Sun RSL366, Conrad, PROmax, COCO GDR2 / Chacon 54660, Maplin plugs (rc-switch "type B") | yes | yes | Written from rc-switch and rfcontroljs, not tested on hardware yet |
+| `Energenie5` | 433.92 MHz OOK | Energenie 5-gang and Etekcity ZAP plugs | yes | yes | Layout from Etekcity codes captured by users, decodes them, not tested on hardware yet |
+| `Livolo` | 433.92 MHz OOK | Livolo wall switches and remotes | yes | yes | Written from the Livolo Arduino libraries, not tested on hardware yet |
+| `SelectPlus` | 433.92 MHz OOK | SelectPlus doorbells (Action 200689101 / 200689103), Quhwa, 1 by One | yes | yes | Written from RFLink Plugin_070 and rtl_433 `quhwa.c`, decodes the RFLink capture, not tested on hardware yet |
+| `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
+| `LaCrosseTx141` | 433.92 MHz OOK | La Crosse TX141TH-Bv2, TX141-Bv2 / Bv3, TX141W, TX145wsdth, TFA 30.3221, ThermoPro | yes | (tests) | Written from rtl_433 `lacrosse_tx141x.c`, decodes rtl_433 test captures, not tested on hardware yet |
+| `AmbientF007th` | 433.92 MHz OOK | Ambient Weather F007TH / F012TH, TFA 30.3208.02, SwitchDoc F016TH | yes | (tests) | Written from rtl_433 `ambient_weather.c`, decodes rtl_433 test captures, not tested on hardware yet |
+
+The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
+
+## Somfy RTS
+
+- A virtual remote is a 24-bit address of your choice plus a rolling code that increases on every press. The motor ignores codes it has already seen, so the code must survive reboots: the `SomfyRts` protocol keeps it in the settings under `rts_<address>` (e.g. `rts_1A2B3C`), saved before each transmission. Every message with `rollingCode = 0` gets it: `SomfyRts::message()`, JSON from MQTT. A non-zero `rollingCode` is sent as is and the counter moves past it.
+- Taking over the address of an existing remote: `somfy.setNextRollingCode(address, code)` with a code above the remote's last one.
+- Send a press with `hub.send(SomfyRts::message(address, button))`. `SomfyButton`: `Up`, `Down`, `My` (stop), `Prog`, `Toggle` for one-button gates and garage doors (code `0xC`, open / stop / close in turn), and the other codes. Codes and byte order follow ESPSomfy-RTS (address bytes 4-6 most significant first).
+- Not sure what your gate remote sends? Press it: the JSON shows `"command"` and `"raw"`. If it is not `0xC`, send that code: `static_cast<SomfyButton>(code)`.
+- Pairing: hold PROG on a remote already paired with the motor until it jogs, then send `SomfyButton::Prog` within a few seconds.
+- The real remotes are decoded too (address, button, rolling code), so their presses show up in Home Assistant.
+- The checksum is a 4-bit XOR: it cannot detect every corruption. The hub only reports frames that decode completely; one wrong button is possible in a noisy place.
+
+## Chacon DIO
+
+`ChaconDio::message(senderId, unit, on)` is a press of a remote with that 26-bit id, `groupMessage(senderId, on)` switches all its units. Pairing: hold the plug button until it blinks, then send "on" for the unit. Use the id of your existing remote (read it from the JSON output) to control plugs already paired with it.
+
+## PT2262 / EV1527 and ARC
+
+- `Pt2262` reports any 24-bit fixed code: `address` is the first 20 bits, `raw` the last 4, `pulse_us` the pulse length of that remote. To copy a remote, press it, then send the same JSON back, or `Pt2262::message(0xABCDE2, pulseUs)`. Some receivers only accept a pulse length close to the one of their remote.
+- `Arc::message('C', 3, on)` is the remote with the wheels on C and 3. No pairing.
+- ARC remotes contain a PT2262: both protocols decode them. The first one added to the hub reports the frame, so add `Arc` before `Pt2262`. Without `Arc`, these remotes are reported as plain codes.
+- The other plugs with a PT2262 give a meaning to the same codes. Add the most specific first: `RisingSun`, `ChaconEmw200`, `Energenie5`, `Impuls`, `Arc`, `ElroAb400d`, then `Pt2262`. Some codes are valid in two formats (an EMW200 "off" is also a RisingSun "off"): the first one reports them.
+- `ElroAb400d::message(system, device, on)` and `Impuls::message(...)`: the DIP switches, switch 1 / A = bit 4, 1 = switch on. The usual remotes have one device switch on: A = 16, B = 8, C = 4, D = 2, E = 1.
+- `RisingSun::message(system 0..3, unit 1..4, on)`, `ChaconEmw200::message('A'..'C', 1..4, on)`, `Energenie5::message(jumpers, button 1..5, on)`.
+
+## Livolo, SelectPlus
+
+- `Livolo::message(remote, button)` toggles the switches paired with that button (1..10 of the full remote). All off: `Command::Off`. Scenes and the mini remote keys: `Command::Raw` with the key code. To pair, hold the switch button until it beeps, then send. Made-up remote ids work too (Livolo Arduino library).
+- `SelectPlus::message(address)` rings a bell set to that address: copy it from a received push of its button.
+
+## Weather sensors (Nexus, La Crosse, Fine Offset, Hideki, F007TH)
+
+- Receive only in practice (encoders exist for the tests). `address` is the id of the sensor: it changes when the battery is replaced.
+- La Crosse sends temperature and humidity in two messages, each with one value.
+- Fine Offset sensors without humidity send 0xFF: the message has the temperature only.
+- `Hideki` reports thermo-hygrometers, thermometers, rain gauges (mm) and anemometers (m/s). `unit` is the channel; rain gauges and anemometers use 4.
+- `LaCrosseTx141`: the TX141TH and TX141W have a check value, one packet is enough. The TX141-Bv2 / Bv3 thermometers have none: they are reported when two packets match, and cannot be sent.
+- `AmbientF007th` reports Celsius; the sensor sends Fahrenheit tenths, so the value is rounded to 0.1 C.
+- `Nexus` covers one row format used by many brands. Its last byte is the humidity (Digoo DG-R8H, Nexus, FreeTec...) or a CRC on temperature only sensors (Rubicson, InFactory, TFA 30.3197): a row whose last byte is its CRC is reported without humidity. One humidity reading in 256 can look like a CRC and lose its humidity; the next reading has it again.
+
+## HomeEasy EU, X10, Byron SX
+
+- `HomeEasyEu::message(address, channel, on, group)`: put the receiver in learning mode, then send "on". Command words are those of RFLink, which it says both the HE3xx and HE8xx receivers accept.
+- `X10::message('A', 1, on)`. All lights on / all units off: `group`. Dim / bright: `Command::Raw` with `X10::kDim` / `X10::kBright`.
+- `ByronSx::message(address, sound)`: rings the doorbell with that sound.
+
+## Oregon Scientific
+
+- Receive only. `address` is the sensor type then the rolling code (`0x1D2085`: type `1D20`, code `85`). The code changes with the battery. `unit` is the channel as sent: sensors with a 3-position switch send 1, 2, 4.
+- The known types are in the table at the top of `oregon.cpp`. A new model with the same data format is one more line.
+- `rain_mm` is the running total counted by the sensor. Pressure, UV, rain rate and version 1.0 sensors are not supported.
+
+## Sauter protocol
+
+Reverse engineered from the original remote: SPI sniffing between its MCU and its CC1101 (radio configuration), then radio captures (frames).
+
+Radio: 868.38 MHz, 2-FSK, 28.5 kHz deviation, 9.6 kBaud, Manchester, sync word `0x5056`, 24 bytes preamble, variable packet length, no hardware CRC.
+
+The frequency registers read from the remote give 868.25 MHz, but a real remote received on the ESP32 carrier decodes only from 868.34 to 868.44 MHz (`sweep` console command): at 868.25 MHz the signal is strong but at the edge of the 200 kHz receive filter, and no sync word is detected. rf32 uses 868.38 MHz.
+
+Frame (25 bytes after the CC1101 length byte `0x19`):
+
+| Index | Value | Meaning |
+|-------|-------|---------|
+| 0 | `00` | Unknown, always 0 |
+| 1 | `20` | Start of frame |
+| 2-4 | `5A B5 07` | Remote id |
+| 5 | `52` | Block tag |
+| 6 | mode | `00` off, `20` comfort, `18` eco, `28` boost |
+| 7 | temperature | `(T - 12) * 2`, 0.5 °C steps, `00` when off |
+| 8 | `00` | |
+| 9-12 | `54 00 00 00` | Block tag + unknown |
+| 13 | `62` | Block tag |
+| 14-15 | `00 56` | **Unconfirmed**: looks like room temperature x 4, big endian (`0x0056` = 21.5 °C) |
+| 16 | `02` | Unknown |
+| 17-20 | `70 00 00 00` | Block tag + unknown |
+| 21-22 | `0E 16` | Heater address (`08 0B` in the first captures, another heater) |
+| 23 | checksum | XOR of bytes 1 to 22 |
+| 24 | `77` | End of frame |
+
+The heater answers each remote frame about 100 ms later. The remote repeats its frame (about every 0.7 s) until the acknowledgement shows the new mode; the first acknowledgement often still shows the old one.
+
+Heater acknowledgement (21 bytes):
+
+| Index | Value | Meaning |
+|-------|-------|---------|
+| 0 | `00` | |
+| 1 | `20` | Start of frame |
+| 2-3 | `0E 16` | Heater address |
+| 4 | `08` | Unknown |
+| 5 | `57` | Block tag |
+| 6 | mode | Mode now applied, same codes as the remote |
+| 7-8 | `00 00` | |
+| 9-12 | `45 00 00 01` | Block tag + unknown |
+| 13-16 | `76 01 00 09` | Block tag + unknown, the last byte was `09` then `0A` |
+| 17-18 | `4A B5` | First 16 bits of the remote id |
+| 19 | checksum | XOR of bytes 1 to 18 |
+| 20 | `77` | End of frame |
+
+A remote and its heater are paired: each names the other. rf32 sends as a duplicate of a real remote. `Sauter::learn()` records the heater address of the next remote frame heard (saved in the settings under `sauter_<remote>`), or `addRemote(remote, heater)` sets it by hand; `encode()` refuses a remote that is not learned. `Sauter::message(remoteId, mode, temperature)` then sends as that remote, and the heater acknowledgement arrives in the hub callback with `unit` 1 and the mode applied (remote frames have `unit` 0, with the setpoint and the room temperature). Acknowledgements are reported only for learned remotes: they hold only 16 bits of the remote id. The library keeps no heater state.
+
+Sending works like the remote: `Hub::send()` sends one frame and waits up to 700 ms (the remote repeats every 0.7 to 1 s) for the heater to acknowledge the new mode, then sends again, 3 frames at most. It returns `kTimeout` when the heater never confirms. Any protocol whose devices answer can do the same with `PacketProtocol::ackTimeoutMs()` and `acknowledges()`.
+
+### Open questions
+- **Bytes 14-15.** The value rises during a boost (20.5 > 24.5 °C), so it is probably the room temperature measured by the remote. If the heater regulates on this value, it must stay true: call `message.setTemperature()` with a real sensor value before sending, or keep the original remote active. Without a value, the library sends 21.5 °C.
+- **Boost duration.** The 15 min and 30 min boost frames look the same. The duration is probably set on the heater.
+- **Keep-alive.** The original remote may resend its state periodically. If the heater falls back to its own program after a while, resend the state from the application (for example every 10 minutes).
+- **Remote id.** The heater may only accept its paired remote. The example prints the id of every remote it hears.

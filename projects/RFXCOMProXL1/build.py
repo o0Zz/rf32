@@ -4,9 +4,9 @@
   python build.py console   build/console/rf32-rfxtrx433xl-console.hex: text console, for the bring-up
   python build.py clean
 
-Needs MPLAB XC-DSC (v4.00 or later, C++) and the PIC24F-GA-GB device pack. Default paths:
-  XC_DSC_DIR   C:/Microchip/xc-dsc/v4.00
-  PIC24_DFP    C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16
+Needs MPLAB XC-DSC (v4.00 or later, C++) and the PIC24F-GA-GB device pack. Default paths (Windows / Linux):
+  XC_DSC_DIR   C:/Microchip/xc-dsc/v4.00                          /opt/microchip/xc-dsc/v4.00
+  PIC24_DFP    C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16  /opt/microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16
 """
 
 import os
@@ -22,8 +22,10 @@ BUILD = HERE / "build"
 NAME = "rf32-rfxtrx433xl"
 CPU = "24FJ128GA202"
 
-XC_DSC = Path(os.environ.get("XC_DSC_DIR", "C:/Microchip/xc-dsc/v4.00")) / "bin"
-DFP = Path(os.environ.get("PIC24_DFP", "C:/Microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16"))
+MICROCHIP = "C:/Microchip" if os.name == "nt" else "/opt/microchip"
+EXE = ".exe" if os.name == "nt" else ""
+XC_DSC = Path(os.environ.get("XC_DSC_DIR", f"{MICROCHIP}/xc-dsc/v4.00")) / "bin"
+DFP = Path(os.environ.get("PIC24_DFP", f"{MICROCHIP}/packs/PIC24F-GA-GB_DFP/1.11.479/xc16"))
 
 # Library files used on this board: no CC1101, no packet protocol.
 LIBRARY = [
@@ -106,12 +108,12 @@ def main():
     for source in sources:
         obj = build / (source.stem + ".o")
         print(f"CXX {source.relative_to(ROOT)}")
-        run([XC_DSC / "xc-dsc-g++.exe", *CXXFLAGS, *defines, "-c", source, "-o", obj])
+        run([XC_DSC / f"xc-dsc-g++{EXE}", *CXXFLAGS, *defines, "-c", source, "-o", obj])
         objects.append(obj)
     elf = build / (name + ".elf")
     print(f"LD  {elf.name}")
-    run([XC_DSC / "xc-dsc-g++.exe", *ldflags(build, name), *objects, "-o", elf])
-    run([XC_DSC / "xc-dsc-bin2hex.exe", elf, f"-mdfp={DFP}"])
+    run([XC_DSC / f"xc-dsc-g++{EXE}", *ldflags(build, name), *objects, "-o", elf])
+    run([XC_DSC / f"xc-dsc-bin2hex{EXE}", elf, f"-mdfp={DFP}"])
     print(f"OK  {elf.with_suffix('.hex')}")
 
 

@@ -1,0 +1,60 @@
+# Home Assistant
+
+## Home Assistant (MQTT discovery)
+
+`rf32/bridge/home_assistant.h` puts the devices the gateway hears in Home Assistant, with the MQTT integration (a broker such as the Mosquitto add-on). Only the protocols enabled on the Protocols tab are registered, so only their devices appear. A device appears the first time one of its messages is received; the entity comes from the message:
+
+| Received | Entity | State | From Home Assistant |
+|----------|--------|-------|---------------------|
+| Heater command (`set_heater`) of a remote the gateway can send as (a learned Sauter remote) | `climate`: modes off / heat, presets comfort / eco / boost, setpoint, room temperature | the remote's frames (mode, setpoint, room temperature) and the heater acknowledgements (mode applied) | mode, preset and setpoint sent as the remote; the heater acknowledgement confirms them |
+| On / Off from a remote, for a protocol that sends On and Off (DIO, ARC, HomeEasy, plugs...) | `switch` | the real remote's presses | On / Off sent, state assumed |
+| Sensor reading | one `sensor` per value: temperature, humidity, rain, wind speed / gust / direction, battery (`binary_sensor`), signal (diagnostic, disabled by default) | each reading | |
+
+Learned Sauter remotes are announced on each connection, with the name of the web page, even before a frame is heard; removing one removes it from Home Assistant. The gateway itself is a device ("rf32 Gateway <topic>", connectivity sensor on `<topic>/status`) the others are attached to.
+
+Topics, with `<topic>` the MQTT topic of the web page and `<device>` = `<protocol>_<address hex>[_<unit>]`:
+- `homeassistant/<component>/<topic>_<device>[_<value>]/config`: discovery, retained (prefix on the web page);
+- `<topic>/<device>/state`: state, retained: `{"mode":"heat","preset":"comfort","setpoint":21.5,"temperature":22.3}`, `ON` / `OFF`, or the sensor values as JSON;
+- `<topic>/<device>/mode/set`, `preset/set`, `temperature/set` (climate), `power/set` (switch): commands;
+- `<topic>/status`: availability.
+
+The bridge is generic (no protocol name in it, `Hub::canSend()` and `Protocol::setpointRange()`), has no heap (48 devices), and runs on host tests (`test/test_home_assistant.cpp`).
+
+## RFXtrx bridge (Home Assistant RFXCOM integration)
+
+`bridge::Rfxtrx` makes rf32 look like an RFXCOM RFXtrx433 transceiver. Give it the port of the host, any `SerialPort` (`platform/serial_port.h`): `esp32::Uart`, `esp32::UsbSerial`, `pic24::Uart`, or your own (the ESP32 example has a TCP server):
+```cpp
+static esp32::UsbSerial usb;
+static bridge::Rfxtrx rfxtrx(hub, usb);
+
+rfxtrx.init();  // starts the port, registers the bridge on the hub
+// loop, same thread as hub.poll():
+rfxtrx.poll();  // reads the host
+```
+Without a `SerialPort`: `Rfxtrx(hub, write, context)` sends each packet to `write()`, the host bytes go to `rfxtrx.receive()`.
+It answers reset / status / set mode / save / start receiver like the RFXCOM firmware, transmits the device commands and answers ACK or NAK, and reports what the radios receive. Two optional links:
+```cpp
+rfxtrx.setSettings(settings);  // "save" stores the receiving modes, loaded again at start
+rfxtrx.setSomfy(somfy);        // RFY list remotes / erase this remote / erase all
+```
+The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domoticz) then work as with an RFXCOM: protocol check boxes, save, Somfy remotes.
+
+| rf32 | RFXtrx packet |
+|---|---|
+| Arc | 0x10 Lighting1 ARC |
+| X10 | 0x10 Lighting1 X10: on, off, dim, bright, all off, all on |
+| ChaconDio | 0x11 Lighting2 AC, unit 1..16 = rf32 unit + 1 |
+| HomeEasyEu | 0x11 Lighting2 HomeEasy EU, 32-bit address, unit = channel as sent (0..63) |
+| Pt2262 | 0x13 Lighting4 |
+| ByronSx | 0x16 Chime Byron SX, id = address, sound = unit |
+| SelectPlus | 0x16 Chime SelectPlus, id1 / id2 = 13-bit address (rf32's choice: RFXCOM does not document it), sound ignored |
+| ElroAb400d, Impuls | 0x10 Lighting1 AB400D / IMPULS, house and unit from the DIP switches as in the RFXCOM user guide |
+| ChaconEmw200, RisingSun, Energenie5 | 0x10 Lighting1 EMW200 / RisingSun / Energenie5. Sent from the host: COCO GDR2 as RisingSun, Waveman as ARC |
+| Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
+| Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
+| SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
+| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+
+The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
+
+Sauter and Seamaid have no RFXtrx equivalent and are not reported. The packet layouts come from the public behaviour of the hosts (pyRFXtrx, the library of the Home Assistant integration); no RFXCOM code or header is used.

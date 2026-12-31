@@ -18,7 +18,7 @@ namespace protocols {
 //   address     remote id, 24 bits (0x4AB507)
 //   unit        0: command of the remote, 1: acknowledgement of the heater (mode now applied)
 //   command     SetHeater, heaterMode + setpoint (remote frames, not set when off)
-//   temperature room temperature sent by the remote (unconfirmed, see README.md)
+//   temperature room temperature sent by the remote (unconfirmed, see doc/protocols.md)
 class Sauter : public PacketProtocol {
 public:
     static constexpr size_t kFrameSize = 25;     // Remote frame, on-air payload (after the CC1101 length byte)
@@ -51,7 +51,7 @@ public:
     void setSettings(Settings &settings) { settings_ = &settings; }
 
     // The temperature is the target, ignored when off. Add the room temperature with
-    // setTemperature(), otherwise the frame holds 21.5 C (unconfirmed field, see README.md).
+    // setTemperature(), otherwise the frame holds 21.5 C (unconfirmed field, see doc/protocols.md).
     static Message message(uint32_t remoteId, HeaterMode mode, float temperature = 19.0f);
 
     // --- Duplicated remotes (in the settings) ---

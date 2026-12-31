@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cmake -S test -B build-test -DCMAKE_BUILD_TYPE=Debug && cmake --build build-test -j
+      - name: Run
+        run: ctest --test-dir build-test --output-on-failure
+
+  esp32:
+    name: ESP32 gateway firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (ESP-IDF v5.5.1, ESP32-C6)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c6
+          path: projects/esp32
+      - name: Merged image
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.1
+          target: esp32c6
+          path: projects/esp32
+          command: cd build && esptool.py --chip esp32c6 merge_bin -o rf32-esp32-full.bin @flash_args
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rf32-esp32
+          path: |
+            projects/esp32/build/rf32-esp32.bin
+            projects/esp32/build/rf32-esp32-full.bin
+            projects/esp32/build/bootloader/bootloader.bin
+            projects/esp32/build/partition_table/partition-table.bin
+            projects/esp32/build/flash_args
+
+  rfxcom:
+    name: RFXtrx433XL firmware
+    runs-on: ubuntu-latest
+    env:
+      XC_DSC_VERSION: v4.00
+      DFP_VERSION: 1.11.479
+      XC_DSC_DIR: /home/runner/microchip/xc-dsc/v4.00
+      PIC24_DFP: /home/runner/microchip/packs/PIC24F-GA-GB_DFP/1.11.479/xc16
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/microchip
+          key: xc-dsc-${{ env.XC_DSC_VERSION }}-dfp-${{ env.DFP_VERSION }}
+      - name: Install MPLAB XC-DSC and the PIC24F-GA-GB pack
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          curl -fsSL -o /tmp/xc-dsc.run "https://ww1.microchip.com/downloads/aemDocuments/documents/DEV/ProductDocuments/SoftwareTools/xc-dsc-${XC_DSC_VERSION}-full-install-linux64-installer.run"
+          chmod +x /tmp/xc-dsc.run
+          sudo /tmp/xc-dsc.run --mode unattended --unattendedmodeui none --netservername localhost --prefix "$XC_DSC_DIR"
+          curl -fsSL -o /tmp/dfp.atpack "https://packs.download.microchip.com/Microchip.PIC24F-GA-GB_DFP.${DFP_VERSION}.atpack"
+          mkdir -p "$(dirname "$PIC24_DFP")"
+          unzip -q /tmp/dfp.atpack -d "$(dirname "$PIC24_DFP")"
+          sudo chown -R "$(id -u):$(id -g)" ~/microchip
+          "$XC_DSC_DIR/bin/xc-dsc-g++" --version
+      - name: Build (RFXtrx protocol)
+        run: python3 projects/RFXCOMProXL1/build.py
+      - name: Build (text console)
+        run: python3 projects/RFXCOMProXL1/build.py console
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rf32-rfxtrx433xl
+          path: |
+            projects/RFXCOMProXL1/build/rf32-rfxtrx433xl.hex
+            projects/RFXCOMProXL1/build/console/rf32-rfxtrx433xl-console.hex
