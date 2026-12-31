@@ -181,6 +181,12 @@ static esp_err_t getPage(httpd_req_t *req) {
     return httpd_resp_send(req, kWebPage, HTTPD_RESP_USE_STRLEN);
 }
 
+static esp_err_t getFavicon(httpd_req_t *req) {
+    httpd_resp_set_type(req, "image/svg+xml");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, kFavicon, HTTPD_RESP_USE_STRLEN);
+}
+
 // Appends printf-style text.
 static void append(char *out, size_t size, const char *format, ...) {
     const size_t length = strlen(out);
@@ -420,6 +426,8 @@ void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *j
     config.lru_purge_enable = true;
     const httpd_uri_t routes[] = {
         {"/", HTTP_GET, getPage, nullptr},
+        {"/favicon.svg", HTTP_GET, getFavicon, nullptr},
+        {"/favicon.ico", HTTP_GET, getFavicon, nullptr},  // Browsers that ignore the <link>
         {"/api/status", HTTP_GET, getStatus, nullptr},
         {"/api/settings", HTTP_GET, getSettings, nullptr},
         {"/api/settings", HTTP_POST, postSettings, nullptr},

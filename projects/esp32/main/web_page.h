@@ -5,14 +5,16 @@
 static const char kWebPage[] = R"html(<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>rf32 Gateway</title>
+<link rel=icon type="image/svg+xml" href="/favicon.svg">
 <style>
 :root{--bg:#f2f4f7;--card:#fff;--text:#1d2433;--muted:#6b7385;--line:#e3e6ec;--accent:#2563eb;--danger:#dc2626;--ok:#16a34a}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c24;--text:#e6e9ef;--muted:#8d95a6;--line:#2a303c;--accent:#4f8cff}}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
 header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 20px 0}
-.top{display:flex;align-items:baseline;gap:12px;max-width:960px;margin:auto}
-.logo{font-weight:700;font-size:20px;color:var(--accent)}
+.top{display:flex;align-items:center;gap:12px;max-width:960px;margin:auto}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;color:var(--accent)}
+.logo img{width:28px;height:28px}
 #sub{color:var(--muted);font-size:13px}
 nav{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:8px auto 0}
 nav button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px;font:inherit;cursor:pointer;white-space:nowrap}
@@ -51,7 +53,7 @@ table.list input,table.list select{width:auto;padding:4px 8px;margin-right:4px}
 progress{width:100%;height:10px;margin-top:12px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:14px}
 </style></head><body>
-<header><div class=top><span class=logo>rf32 Gateway</span><span id=sub></span></div><nav id=nav></nav></header>
+<header><div class=top><span class=logo><img src="/favicon.svg" alt="">rf32 Gateway</span><span id=sub></span></div><nav id=nav></nav></header>
 <main id=main>
 <section id=Status><div class=grid id=cards></div></section>
 <section id=Protocols>
@@ -176,3 +178,14 @@ function upload(){
   xhr.open('POST','/api/update');xhr.send(file)}
 </script></body></html>
 )html";
+
+// Icon of the gateway: an antenna sending waves. Browser tab (/favicon.svg) and page header.
+static const char kFavicon[] = R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="14" fill="#2563eb"/>
+<g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round">
+<path d="M20.4 18.2A18 18 0 0 0 20.4 45.8M43.6 18.2A18 18 0 0 1 43.6 45.8"/>
+<path d="M26.2 25.1A9 9 0 0 0 26.2 38.9M37.8 25.1A9 9 0 0 1 37.8 38.9"/>
+<path d="M32 32V54"/>
+</g>
+<circle cx="32" cy="32" r="5" fill="#fff"/>
+</svg>)svg";
