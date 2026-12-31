@@ -12,6 +12,7 @@
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
 //     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
+//     sweep [range kHz] [step kHz] [s per step]   868 MHz frequency sweep while a remote is pressed
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //                                                 and every 868 MHz packet in hex
@@ -356,6 +357,48 @@ static void runCommand(char *line) {
             }
             ESP_LOGI(TAG, "rssi 868: min %d max %d dBm, state 0x%02X", low, high, cc868.state());
         }
+        return;
+    }
+    // sweep [range kHz] [step kHz] [seconds per step]: shifts the 868 MHz receive frequency from -range to
+    // +range around the protocol frequency while a remote is pressed, and reports the packets heard at
+    // each step with the offset the demodulator measured. Finds a crystal offset between two radios.
+    if (strcmp(argv[0], "sweep") == 0) {
+        const int range = argc >= 2 ? atoi(argv[1]) : 150;
+        const int step = argc >= 3 && atoi(argv[2]) > 0 ? atoi(argv[2]) : 25;
+        const unsigned seconds = argc >= 4 ? strtoul(argv[3], nullptr, 10) : 3;
+        static int sweepOffsetKhz = 0;
+        static unsigned sweepPackets = 0;
+        hub.setPacketCallback(
+            [](const protocols::PacketProtocol &protocol, const radio::Packet &packet, void *) {
+                int32_t estimate = 0;
+                cc868.readFrequencyOffset(estimate);
+                ++sweepPackets;
+                char line[64 + radio::kMaxPacketSize * 3];
+                int length = snprintf(line, sizeof(line), "PKT %s at %+d kHz, rssi %d dBm, lqi %u, freqest %+ld Hz:",
+                                      protocol.name(), sweepOffsetKhz, packet.rssiDbm,
+                                      static_cast<unsigned>(packet.lqi), static_cast<long>(estimate));
+                for (size_t i = 0; i < packet.length; ++i) {
+                    length += snprintf(line + length, sizeof(line) - length, " %02X", packet.data[i]);
+                }
+                logLine(line);
+            });
+        for (int offset = -range; offset <= range; offset += step) {
+            sweepOffsetKhz = offset;
+            sweepPackets = 0;
+            cc868.setFrequency(static_cast<uint32_t>(static_cast<int32_t>(sauter.frequencyHz()) + offset * 1000));
+            int16_t high = -200, dbm = 0;
+            const int64_t end = esp_timer_get_time() + static_cast<int64_t>(seconds) * 1000000;
+            while (esp_timer_get_time() < end) {
+                if (cc868.readRssi(dbm) == kSuccess && dbm > high) {
+                    high = dbm;
+                }
+                hub.poll();
+                vTaskDelay(1);
+            }
+            ESP_LOGI(TAG, "sweep %+d kHz: rssi max %d dBm, %u packets", offset, high, sweepPackets);
+        }
+        cc868.setFrequency(sauter.frequencyHz());
+        hub.setPacketCallback(dump.enabled ? onPacket : nullptr);
         return;
     }
     if (strcmp(argv[0], "settings") == 0) {

@@ -47,6 +47,8 @@ public:
 
     // Diagnostics: signal strength now (valid in RX) and the main radio state (MARCSTATE, 0x0D = RX).
     Result readRssi(int16_t &dbm);
+    // Carrier offset the demodulator measured on the last packet (FREQEST), in Hz.
+    Result readFrequencyOffset(int32_t &hz);
     uint8_t state() { return marcState(); }
 
     // SLEEP state. The chip loses PATABLE[1..7] (OOK "on" power) while asleep: call wakeUp().

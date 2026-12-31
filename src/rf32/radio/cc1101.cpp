@@ -35,6 +35,7 @@ constexpr uint8_t kSFTX = 0x3B;
 constexpr uint8_t kStatusPartNum = 0x30;
 constexpr uint8_t kStatusVersion = 0x31;
 constexpr uint8_t kStatusLqi = 0x33;
+constexpr uint8_t kStatusFreqEst = 0x32;
 constexpr uint8_t kStatusRssi = 0x34;
 constexpr uint8_t kStatusMarcState = 0x35;
 constexpr uint8_t kStatusRxBytes = 0x3B;
@@ -327,6 +328,13 @@ Result Cc1101::readRssi(int16_t &dbm) {
     uint8_t raw = 0;
     const Result ret = readStatus(kStatusRssi, raw);
     dbm = rssiToDbm(raw);
+    return ret;
+}
+
+Result Cc1101::readFrequencyOffset(int32_t &hz) {
+    uint8_t raw = 0;
+    const Result ret = readStatus(kStatusFreqEst, raw);
+    hz = static_cast<int32_t>(static_cast<int8_t>(raw)) * static_cast<int32_t>(kCc1101CrystalHz >> 14);
     return ret;
 }
 
