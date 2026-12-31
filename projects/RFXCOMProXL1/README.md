@@ -28,27 +28,92 @@ C++17, no exceptions, no RTTI, no heap. Last build: 57 KB of the 128 KB flash (6
 
 ## RFXtrx protocol (default build)
 
-USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In Home Assistant, add the RFXCOM RFXtrx integration on the serial port, as for the original firmware. What the host sees:
+USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In Home Assistant, add the RFXCOM RFXtrx integration on the serial port, as for the original firmware. Every device type of the original firmware, and what rf32 does with it:
 
-| rf32 protocol | RFXtrx | Receive | Send |
-|---|---|---|---|
-| Arc | Lighting1 ARC | yes | on / off |
-| Chacon DIO | Lighting2 AC (unit 1..16) | yes | on / off, group on / off |
-| PT2262 / EV1527 | Lighting4 | yes | yes |
-| Somfy RTS | RFY (id + unit = the 24-bit rf32 address) | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
-| X10 | Lighting1 X10 | yes | on / off, all on / off, dim / bright |
-| HomeEasy EU | Lighting2 HomeEasy EU | yes | on / off, group on / off |
-| X10 security sensors and key fobs | Security1 X10 door / motion / remote | yes | - |
-| Byron SX | Chime Byron SX | yes | yes |
-| SelectPlus doorbells | Chime SelectPlus | yes | yes |
-| ELRO AB400D, IMPULS, Chacon EMW200, RisingSun, Energenie 5-gang | Lighting1 | yes | on / off (also COCO GDR2 and Waveman, sent as RisingSun and ARC) |
-| Energenie ENER002 / ENER010 | Lighting1 ENER010 (houses A..P), Lighting4 for other remotes | yes | on / off, all on / off |
-| LightwaveRF | Lighting5 LightwaveRF | yes | on / off, group off, set level, moods 1..5 |
-| Livolo | Lighting5 Livolo | yes | all off, toggle 1..10, scenes |
-| Oregon, Nexus (Digoo R8H, Rubicson...), La Crosse TX and TX141, Fine Offset, Hideki, Ambient F007TH, RS8706W, WT450 | temperature, humidity, temperature + humidity, rain, wind, temperature + humidity + pressure, UV | yes | - |
-| Maverick ET-732 / ET-733 | BBQ | yes | - |
-| Oregon OWL CM119 / CM160 / CM180 | Energy ELEC2 / ELEC3 (frames with the total) | yes | - |
-| Seamaid | none | not reported | - |
+| RFXtrx type | Devices | rf32 protocol | Receive | Send |
+|---|---|---|---|---|
+| 0x10 Lighting1 | X10 lighting | X10 | yes | on / off, all on / off, dim / bright |
+| 0x10 Lighting1 | ARC (KlikAanKlikUit, Chacon, Intertechno with code wheels) | Arc | yes | on / off |
+| 0x10 Lighting1 | ELRO AB400D (Flamingo, Sartano, Brennenstuhl) | ElroAb400d | yes | on / off |
+| 0x10 Lighting1 | Waveman | Arc (same codes) | as ARC | on / off |
+| 0x10 Lighting1 | Chacon EMW200 | ChaconEmw200 | yes | on / off |
+| 0x10 Lighting1 | IMPULS | Impuls | yes | on / off |
+| 0x10 Lighting1 | RisingSun (RSL366, Conrad, PROmax) | RisingSun | yes | on / off |
+| 0x10 Lighting1 | COCO GDR2 | RisingSun (same codes) | as RisingSun | on / off |
+| 0x10 Lighting1 | Energenie ENER010 / ENER002 | EnergenieEner002 | yes (houses A..P; other remotes as Lighting4) | on / off, all on / off |
+| 0x10 Lighting1 | Energenie 5-gang, Etekcity ZAP | Energenie5 | yes | on / off |
+| 0x10 Lighting1 | Philips SBC | - | not supported | not supported |
+| 0x10 Lighting1 | HQ COCO-20 | - | not supported | not supported |
+| 0x11 Lighting2 | AC (Chacon DIO, KlikAanKlikUit, HomeEasy UK) | ChaconDio | yes | on / off, group on / off (no dimming) |
+| 0x11 Lighting2 | HomeEasy EU | HomeEasyEu | yes | on / off, group on / off |
+| 0x11 Lighting2 | ANSLUT | - | not supported | not supported |
+| 0x11 Lighting2 | Kambrook RF3672 | - | not supported | not supported |
+| 0x12 Lighting3 | Ikea Koppla | - | not supported | not supported |
+| 0x13 Lighting4 | PT2262 / EV1527 fixed codes (remotes, door contacts, motion detectors) | Pt2262 | yes | yes |
+| 0x14 Lighting5 | LightwaveRF, Siemens | LightwaveRf | yes | on / off, group off, set level, moods 1..5 (no lock / unlock, no relay open / close / stop) |
+| 0x14 Lighting5 | Livolo (1-10) | Livolo | yes | all off, toggle 1..10, scenes |
+| 0x14 Lighting5 | EMW100 | - | not supported | not supported |
+| 0x14 Lighting5 | BBSB | - | not supported | not supported |
+| 0x14 Lighting5 | MDREMOTE (106, 107, 108) | - | not supported | not supported |
+| 0x14 Lighting5 | Conrad RSL2 | - | not supported | not supported |
+| 0x14 Lighting5 | TRC02 RGB, TRC02_2 | - | not supported | not supported |
+| 0x14 Lighting5 | Aoke | - | not supported | not supported |
+| 0x14 Lighting5 | Eurodomest | - | not supported | not supported |
+| 0x14 Lighting5 | Livolo appliance | - | not supported | not supported |
+| 0x14 Lighting5 | RGB432W | - | not supported | not supported |
+| 0x14 Lighting5 | Legrand CAD | - | not supported | not supported |
+| 0x14 Lighting5 | Avantek | - | not supported | not supported |
+| 0x14 Lighting5 | IT (Intertek) | - | not supported | not supported |
+| 0x14 Lighting5 | Kangtai, Cotech | - | not supported | not supported |
+| 0x15 Lighting6 | Blyss | - | not supported | not supported |
+| 0x16 Chime | Byron SX | ByronSx | yes | yes |
+| 0x16 Chime | SelectPlus (Action, Quhwa, 1 by One) | SelectPlus | yes | yes |
+| 0x16 Chime | Byron MP001 | - | not supported | not supported |
+| 0x16 Chime | SelectPlus3 | - | not supported | not supported |
+| 0x16 Chime | Envivo | - | not supported | not supported |
+| 0x17 Fan | Siemens SF01, Itho, Lucci Air, SEAV, Westinghouse, Casafan, Falmec... | - | not supported | not supported |
+| 0x18 Curtain1 | Harrison | - | not supported | not supported |
+| 0x19 Blinds1 | RollerTrol, Hasta, A-OK, Raex, Media Mount, Rohrmotor24, Forest, Chamberlain, Sunpery, Dolat, ASP, Screenline, Zemismart... | - | not supported | not supported |
+| 0x1A RFY | Somfy RTS | SomfyRts | yes | every RFY command: buttons, combinations, sun on / off, long presses; list / erase remotes |
+| 0x1A RFY | ASA | - | not supported | not supported |
+| 0x1B Home Confort | TEL-010 | - | not supported | not supported |
+| 0x20 Security1 | X10 security door / motion sensors, key fobs | X10Security | yes | not supported |
+| 0x20 Security1 | KD101, SA30 / SA33 smoke detectors, Meiantech / Atlantic, RM174RF | - | not supported | not supported |
+| 0x21 Security2 | KeeLoq | - | not supported | not supported |
+| 0x28 Camera1 | X10 Ninja / Robocam | - | not supported | not supported |
+| 0x30 Remote | ATI Remote Wonder, Medion, PC remote | - | not supported | not supported |
+| 0x31 Blinds2 | Brel, Dooya DC90 | - | not supported | not supported |
+| 0x40-0x43 Thermostat1-4 | Digimax, HE105, RTS10, Mertik G6R | - | not supported | not supported |
+| 0x48 Radiator1 | Smartwares radiator valve | - | not supported | not supported |
+| 0x4E BBQ | Maverick ET-732 / ET-733 | MaverickEt73x | yes | not supported |
+| 0x4F Temp + rain | Alecto WS1200 and similar | Rs8706w (RS8706W, a rf32 addition) | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Oregon Scientific (v2.1, v3.0) | Oregon | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Oregon v1.0 sensors | - | not supported | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | La Crosse TX2 / TX3 / TX4 / TX17, WS2300 (rf32: TX141) | LaCrosseTx, LaCrosseTx141 | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Rubicson, Digoo R8H, Nexus, TFA 30.3197 | Nexus | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Viking, Alecto (Fine Offset WH2) | FineOffsetWh2 | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | TFA, Cresta, Hideki | Hideki | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | WT260 / WT440 / WT450 | Wt450 | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Ambient F007TH, TFA 30.3208 (rf32 addition, under the TFA 30.3133 / EW109 labels) | AmbientF007th | yes | not supported |
+| 0x50-0x52 Temp / Hum / Temp + Hum | Other brands (Imagintronix, Opus XT300, Alecto WS4500...) | - | not supported | not supported |
+| 0x53 Barometric | Oregon pressure alone | - | not supported | not supported |
+| 0x54 Temp + Hum + Baro | Oregon BTHR918, BTHR968 (also BTHGN129) | Oregon | yes (no forecast) | not supported |
+| 0x55 Rain | Oregon, La Crosse, Hideki... | Oregon, Hideki, LaCrosseTx141... | yes | not supported |
+| 0x56 Wind | Oregon WGR800 / WGR968, La Crosse, Hideki... | Oregon, Hideki, LaCrosseTx141 | yes | not supported |
+| 0x57 UV | Oregon UVN800, UVN128 / UVR128 | Oregon | yes | not supported |
+| 0x57 UV | TFA UV (with temperature) | - | not supported | not supported |
+| 0x58 Date / time | Oregon RTGR328N | - | not supported | not supported |
+| 0x59 Current | OWL CM113, Electrisave | - | not supported | not supported |
+| 0x5A Energy | OWL CM119 / CM160 (ELEC2), CM180 (ELEC3) | Oregon | yes (frames with the total) | not supported |
+| 0x5B Current + energy | OWL CM180i | - | not supported | not supported |
+| 0x5C Power | Revolt | - | not supported | not supported |
+| 0x5D Weight | Oregon BWR101 / BWR102, GR101 | - | not supported | not supported |
+| 0x5E Gas, 0x5F Water | RFXmeter gas / water | - | not supported | not supported |
+| 0x60 Cartelectronic | TIC, encoder | - | not supported | not supported |
+| 0x70 RFXSensor, 0x71 RFXMeter | RFXCOM sensors and meters | - | not supported | not supported |
+| - | Seamaid pool light (rf32 addition) | Seamaid | not reported (no RFXtrx type) | not supported |
+
+"Not supported" types are ignored on receive and answered with NAK when the host sends them. Most of them need captures of a real remote first: see "RFXCOM protocols not supported yet" in [doc/protocols.md](../../doc/protocols.md). The device list follows the packet types of the RFXtrx SDK; RFXCOM adds models to some types over time.
 
 Each command is answered with ACK after the transmission, or NAK (unsupported command, AC dimming...). Long presses (2 s and more) are answered before the transmission: the hosts give up after 5 s. The receiving modes (ARC and the other Lighting1 plugs, AC, HomeEasy EU, X10, Lighting4, Oregon, Rubicson, La Crosse, FineOffset, Hideki, Byron SX with SelectPlus) can be switched off by the host (RFXmngr, Home Assistant options, Domoticz); "save" stores them in flash and they come back at power on. The status reports firmware type "Pro XL", version 1. Details: `src/rf32/bridge/rfxtrx.h`.
 
