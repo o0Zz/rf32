@@ -9,3 +9,4 @@ fp-info-cache
 *.lck
 *.kicad_prl
 hardware/**/drc.rpt
+__pycache__/
