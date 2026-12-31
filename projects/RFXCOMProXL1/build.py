@@ -56,6 +56,7 @@ LIBRARY = [
     "rf32/protocols/lacrosse_tx.cpp",
     "rf32/protocols/lacrosse_tx141.cpp",
     "rf32/protocols/livolo.cpp",
+    "rf32/protocols/maverick_et73x.cpp",
     "rf32/protocols/nexus.cpp",
     "rf32/protocols/oregon.cpp",
     "rf32/protocols/pt2262.cpp",

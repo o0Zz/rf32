@@ -42,6 +42,7 @@ namespace bridge {
 //                 0x55 rain, 0x56 wind, 0x54 temperature + humidity + pressure, 0x57 UV.
 //                 Id = (address & 0xFF) << 8 | unit. The subtype tells the rf32 protocols apart:
 //                 its RFXCOM model name is only a label.
+//   Two probes    0x4E BBQ (Maverick ET-732 subtype), id = address & 0xFFFF, whole degrees.
 //   OWL meters    0x5A energy (Oregon CM119 / CM160 subtype ELEC2, CM180 ELEC3), id = address & 0xFFFF.
 //                 Only the frames with the total: the CM180 frames with the power alone are not
 //                 reported (the host would read a total of 0).
@@ -84,6 +85,7 @@ public:
     static constexpr uint8_t kRain = 0x55;
     static constexpr uint8_t kWind = 0x56;
     static constexpr uint8_t kSecurity1 = 0x20;
+    static constexpr uint8_t kBbq = 0x4E;
     static constexpr uint8_t kTempHumidBaro = 0x54;
     static constexpr uint8_t kUv = 0x57;
     static constexpr uint8_t kEnergy = 0x5A;

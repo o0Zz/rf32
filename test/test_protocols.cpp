@@ -19,6 +19,7 @@
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
 #include "rf32/protocols/somfy_rts.h"
+#include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/wt450.h"
 #include "rf32/protocols/x10.h"
 #include "rf32/protocols/x10_security.h"
@@ -1207,6 +1208,52 @@ void testWt450() {
           "wt450 validate", "house, channel, temperature range");
 }
 
+// --- Maverick ET-73x ---
+
+Message maverick(uint16_t session, float probe1, float probe2) {
+    Message m = sensor(ProtocolId::MaverickEt73x, 0, 0);
+    m.address = session;
+    m.rawCommand = 2;
+    m.setTemperature(probe1);
+    m.setTemperature2(probe2);
+    return m;
+}
+
+void testMaverick() {
+    protocols::MaverickEt73x p;
+    loopback(p, {"maverick 21 / 22", maverick(0x1234, 21, 22), maverick(0x1234, 21, 22)}, 90);
+    loopback(p, {"maverick 75 / 230", maverick(0xBEEF, 75, 230), maverick(0xBEEF, 75, 230)}, 90);
+    loopback(p, {"maverick cold", maverick(0x0001, -5, 0), maverick(0x0001, -5, 0)}, 90);
+
+    // The raw preamble of rtl_433 (0x55 0x66 0x6A) on air: halves of 250 us, a 1 high then low
+    RecordingSink sink;
+    p.encode(maverick(0x1234, 21, 22), sink);
+    std::vector<bool> halves;
+    size_t i = 16;  // After the carrier pulses
+    for (; halves.size() < 49; ++i) {
+        for (uint32_t t = 0; t < sink.pulses[i].durationUs && halves.size() < 49; t += 250) {
+            halves.push_back(sink.pulses[i].level);
+        }
+    }
+    // 24 raw bits: the first half of each. The sink merges the low first half into the carrier gap:
+    // halves[] starts at the second half of bit 0.
+    uint32_t raw = 0;
+    for (int b = 0; b < 24; ++b) {
+        raw = raw << 1 | (b == 0 ? 0u : (halves[2 * b - 1] ? 1u : 0u));
+    }
+    check(raw == 0x55666A, "maverick", "raw preamble 0x55666A");
+
+    // Session id: the same whatever the probes, two messages needed, bad preamble ignored
+    p.reset();
+    std::vector<Message> got = decodeAll(p, encode(p, maverick(0x4321, 180, 95)));
+    check(got.size() == 2 && got[0].address == 0x4321 && got[1].address == 0x4321, "maverick", "session id kept");
+    Message once = maverick(0x4321, 180, 95);
+    once.repeat = 1;
+    p.reset();
+    check(decodeAll(p, encode(p, once)).empty(), "maverick", "one message not reported");
+    check(p.validate(maverick(0x4321, 600, 20)) == kInvalidParameters, "maverick validate", "probe range");
+}
+
 void testCrossTalk() {
     protocols::ChaconDio dioP;
     protocols::SomfyRts somfyP;
@@ -1226,9 +1273,10 @@ void testCrossTalk() {
     protocols::Livolo livoloP;
     protocols::SelectPlus selectPlusP;
     protocols::Wt450 wt450P;
+    protocols::MaverickEt73x maverickP;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1258,6 +1306,7 @@ void testCrossTalk() {
         encode(livoloP, protocols::Livolo::message(6400, 1)),
         encode(selectPlusP, protocols::SelectPlus::message(0x1C33)),
         encode(wt450P, wt450(13, 1, 25.5f, 14, false)),
+        encode(maverickP, maverick(0x1234, 21, 22)),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1297,6 +1346,7 @@ void runProtocolTests() {
     testLaCrosseTx141();
     testAmbientF007th();
     testWt450();
+    testMaverick();
     testLivolo();
     testSelectPlus();
     testCrossTalk();

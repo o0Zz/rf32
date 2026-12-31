@@ -13,6 +13,7 @@
    RisingSun Energenie5 HomeEasyEu X10 Livolo
    X10Security ByronSx SelectPlus Oregon LaCrosseTx
    LaCrosseTx141 FineOffsetWh2 Hideki AmbientF007th Wt450
+   MaverickEt73x
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
           |                                                      |
    PulseRadio                                             PacketRadio

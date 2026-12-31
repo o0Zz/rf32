@@ -64,6 +64,7 @@
 #include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/lacrosse_tx141.h"
 #include "rf32/protocols/livolo.h"
+#include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
 #include "rf32/protocols/pt2262.h"
@@ -133,6 +134,7 @@ static protocols::HomeEasyEu homeEasy;
 static protocols::X10 x10;
 static protocols::X10Security x10Security;
 static protocols::Wt450 wt450;
+static protocols::MaverickEt73x maverick;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -150,7 +152,7 @@ static protocols::SelectPlus selectPlus;
 static protocols::PulseProtocol *const kPulseProtocols[] = {
     &somfy, &dio,  &seamaid, &nexus, &rs8706w,    &oregon, &risingSun, &emw200, &energenie, &impuls,
     &arc,   &elro, &pt2262,  &lacrosse, &fineOffset, &homeEasy, &x10,  &x10Security, &byron, &selectPlus,
-    &hideki, &tx141, &f007th, &livolo, &wt450,
+    &hideki, &tx141, &f007th, &livolo, &wt450, &maverick,
 };
 
 // Protocols switched off on the web page: bit (1 << ProtocolId), hex in the "protocols_off" setting.

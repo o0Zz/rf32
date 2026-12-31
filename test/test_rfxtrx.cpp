@@ -318,6 +318,14 @@ void codecTests() {
     check(encoded(wt450) == Bytes({0x0A, 0x52, 0x08, 0x00, 0x0D, 0x01, 0x00, 0xFF, 0x0E, 0x02, 0x09}),
           "rfxtrx temp hum", "WT450 25.5 C, 14 %");
 
+    Message bbq;
+    bbq.protocol = ProtocolId::MaverickEt73x;
+    bbq.address = 0xBEEF;
+    bbq.setTemperature(75);
+    bbq.setTemperature2(230);
+    check(encoded(bbq) == Bytes({0x0A, 0x4E, 0x01, 0x00, 0xBE, 0xEF, 0x00, 0x4B, 0x00, 0xE6, 0x09}), "rfxtrx bbq",
+          "Maverick 75 C / 230 C");
+
     Message baro;
     baro.protocol = ProtocolId::Oregon;
     baro.address = 0x5D5041;

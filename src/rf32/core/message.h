@@ -38,6 +38,7 @@ enum class ProtocolId : uint8_t {
     SelectPlus, // 433.92 MHz SelectPlus doorbells (Quhwa, 1 by One)
     X10Security, // 433.92 MHz X10 security door / motion sensors and remotes
     Wt450,      // 433.92 MHz WT450 / WT260H / WT440H thermo-hygrometers
+    MaverickEt73x, // 433.92 MHz Maverick ET-732 / ET-733 BBQ thermometers
 };
 
 enum class Command : uint8_t {

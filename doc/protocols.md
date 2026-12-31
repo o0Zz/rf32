@@ -27,6 +27,7 @@
 | `Hideki` | 433.92 MHz OOK | Hideki sensors: Cresta, TFA, Hama, Bresser, Auriol thermo-hygrometers, rain gauges, anemometers | yes | (tests) | Written from rtl_433 `hideki.c`, decodes rtl_433 test captures, not tested on hardware yet |
 | `LaCrosseTx141` | 433.92 MHz OOK | La Crosse TX141TH-Bv2, TX141-Bv2 / Bv3, TX141W, TX145wsdth, TFA 30.3221, ThermoPro | yes | (tests) | Written from rtl_433 `lacrosse_tx141x.c`, decodes rtl_433 test captures, not tested on hardware yet |
 | `Wt450` | 433.92 MHz OOK | WT450 / WT450H / WT260H / WT405H / WT440H thermo-hygrometers (UPM, Esic, Unitec) | yes | (tests) | Written from rtl_433 `wt450.c`, decodes the example frames of its protocol description, not tested on hardware yet |
+| `MaverickEt73x` | 433.92 MHz OOK | Maverick ET-732 / ET-733 BBQ thermometers (two probes) | yes | (tests) | Written from rtl_433 `maverick_et73x.c`, encoder checked against its raw preamble, no capture, not tested on hardware yet |
 | `AmbientF007th` | 433.92 MHz OOK | Ambient Weather F007TH / F012TH, TFA 30.3208.02, SwitchDoc F016TH | yes | (tests) | Written from rtl_433 `ambient_weather.c`, decodes rtl_433 test captures, not tested on hardware yet |
 
 The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 they run on a CC1101 in OOK mode: the timings are the same, the receive ranges are wider, but none of the 433 MHz protocols has been tried on the CC1101 yet.
@@ -88,6 +89,11 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 - Receive only. `address` is the 16-bit id of the sensor, `rawCommand` the event byte without its battery bit (see `x10_security.h`), `battery_low` in every message.
 - Door and motion sensors give `On` (open / motion) and `Off` (closed / no motion): a binary sensor in Home Assistant. Bit `0x40` of `rawCommand` is the tamper flag, bit `0x04` the "max" (no entry delay) switch of door sensors.
 - Key fobs give `Raw` with the event: arm `0x06`, disarm `0x86`, panic `0x26` / `0x88` / `0x98`, lights `0x42` / `0xC2` / `0x46` / `0xC6`.
+
+## Maverick ET-732 / ET-733
+
+- Receive only in practice (the encoder emulates a transmitter for the tests). `temperature` is probe 1, `temperature_2` probe 2, whole degrees Celsius.
+- No checksum: the digest hides a session id the transmitter draws at each reset or battery change. That id is the `address`, so the device changes in Home Assistant after a battery change. A reading is reported when two of the four messages agree.
 
 ## Sauter protocol
 

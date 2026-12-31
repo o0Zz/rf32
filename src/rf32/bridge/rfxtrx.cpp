@@ -204,6 +204,22 @@ size_t encodeSomfy(const Message &message, uint8_t *p) {
 }
 
 size_t encodeSensor(const Message &message, uint8_t *p) {
+    const bool temperature = message.has(field::kTemperature);
+    if (message.has(field::kTemperature2) && temperature) {  // Two probes: BBQ thermometer
+        p[0] = 0x0A;
+        p[1] = Rfxtrx::kBbq;
+        p[2] = 0x01;  // Maverick ET-732
+        p[4] = static_cast<uint8_t>(message.address >> 8);
+        p[5] = static_cast<uint8_t>(message.address);
+        const float probes[2] = {message.temperature, message.temperature2};
+        for (int i = 0; i < 2; ++i) {
+            const uint16_t c = static_cast<uint16_t>(probes[i] < 0 ? 0 : probes[i] + 0.5f);  // Whole degrees, no sign
+            p[6 + 2 * i] = static_cast<uint8_t>(c >> 8);
+            p[7 + 2 * i] = static_cast<uint8_t>(c);
+        }
+        p[10] = signalByte(message, true);
+        return 11;
+    }
     const SensorSubtypes *subtypes = sensorSubtypes(message.protocol);
     if (!subtypes) {
         return 0;
@@ -211,7 +227,6 @@ size_t encodeSensor(const Message &message, uint8_t *p) {
     const uint16_t id = static_cast<uint16_t>((message.address & 0xFF) << 8 | message.unit);
     p[4] = static_cast<uint8_t>(id >> 8);
     p[5] = static_cast<uint8_t>(id);
-    const bool temperature = message.has(field::kTemperature);
 
     if (message.has(field::kPower)) {
         if (!message.has(field::kEnergy)) {
