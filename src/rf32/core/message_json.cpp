@@ -211,6 +211,21 @@ Result fromJson(const char *json, Message &message) {
             } else if (strcmp(key, "rain_mm") == 0) {
                 ok = toFloat(value, f);
                 message.setRain(f);
+            } else if (strcmp(key, "temperature_2") == 0) {
+                ok = toFloat(value, f);
+                message.setTemperature2(f);
+            } else if (strcmp(key, "pressure") == 0) {
+                ok = toFloat(value, f);
+                message.setPressure(f);
+            } else if (strcmp(key, "uv") == 0) {
+                ok = toFloat(value, f);
+                message.setUv(f);
+            } else if (strcmp(key, "power") == 0) {
+                ok = toFloat(value, f);
+                message.setPower(f);
+            } else if (strcmp(key, "energy") == 0) {
+                ok = toFloat(value, f);
+                message.setEnergy(f);
             } else if (strcmp(key, "battery_low") == 0) {
                 ok = value.type == Value::Type::Bool;
                 message.setBatteryLow(value.flag);

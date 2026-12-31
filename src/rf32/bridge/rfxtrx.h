@@ -39,8 +39,12 @@ namespace bridge {
 //                                      erase this remote, erase all remotes. A new id needs no
 //                                      "program" first: its rolling code starts at 1.
 //   Sensors       0x50 temperature, 0x52 temperature + humidity, 0x4F temperature + rain,
-//                 0x55 rain, 0x56 wind. Id = (address & 0xFF) << 8 | unit. The subtype tells the
-//                 rf32 protocols apart: its RFXCOM model name is only a label.
+//                 0x55 rain, 0x56 wind, 0x54 temperature + humidity + pressure, 0x57 UV.
+//                 Id = (address & 0xFF) << 8 | unit. The subtype tells the rf32 protocols apart:
+//                 its RFXCOM model name is only a label.
+//   OWL meters    0x5A energy (Oregon CM119 / CM160 subtype ELEC2, CM180 ELEC3), id = address & 0xFFFF.
+//                 Only the frames with the total: the CM180 frames with the power alone are not
+//                 reported (the host would read a total of 0).
 // Sauter and Seamaid have no RFXtrx equivalent: their messages are not reported.
 //
 // Receiving modes (set mode): ARC, AC, Lighting4 and Oregon can be switched off by the host, the
@@ -77,6 +81,9 @@ public:
     static constexpr uint8_t kTempHumidity = 0x52;
     static constexpr uint8_t kRain = 0x55;
     static constexpr uint8_t kWind = 0x56;
+    static constexpr uint8_t kTempHumidBaro = 0x54;
+    static constexpr uint8_t kUv = 0x57;
+    static constexpr uint8_t kEnergy = 0x5A;
 
     // Interface commands (byte 4 of an interface control packet)
     static constexpr uint8_t kReset = 0x00;

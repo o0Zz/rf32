@@ -71,6 +71,11 @@ constexpr uint32_t kGroup = 1ul << 6;        // Message::group
 constexpr uint32_t kRollingCode = 1ul << 7;  // Message::rollingCode
 constexpr uint32_t kWind = 1ul << 8;         // Message::windSpeed, windGust (m/s), windDirection (degrees)
 constexpr uint32_t kPulse = 1ul << 9;        // Message::pulseUs
+constexpr uint32_t kPressure = 1ul << 10;    // Message::pressure (hPa)
+constexpr uint32_t kUv = 1ul << 11;          // Message::uv (UV index)
+constexpr uint32_t kPower = 1ul << 12;       // Message::power (W)
+constexpr uint32_t kEnergy = 1ul << 13;      // Message::energy (kWh, total counted by the meter)
+constexpr uint32_t kTemperature2 = 1ul << 14;  // Message::temperature2 (second probe, Celsius)
 }  // namespace field
 
 struct Message {
@@ -91,6 +96,11 @@ struct Message {
     float windSpeed{0.0f};    // Average
     float windGust{0.0f};
     uint16_t windDirection{0};
+    float pressure{0.0f};
+    float uv{0.0f};
+    float power{0.0f};
+    float energy{0.0f};
+    float temperature2{0.0f};
     uint16_t pulseUs{0};      // Short pulse length of the remote (PT2262)
     bool batteryLow{false};
     int16_t rssiDbm{0};
@@ -107,6 +117,11 @@ struct Message {
     void setGroup(bool value) { group = value; fields |= field::kGroup; }
     void setRollingCode(uint16_t value) { rollingCode = value; fields |= field::kRollingCode; }
     void setPulse(uint16_t value) { pulseUs = value; fields |= field::kPulse; }
+    void setPressure(float value) { pressure = value; fields |= field::kPressure; }
+    void setUv(float value) { uv = value; fields |= field::kUv; }
+    void setPower(float value) { power = value; fields |= field::kPower; }
+    void setEnergy(float value) { energy = value; fields |= field::kEnergy; }
+    void setTemperature2(float value) { temperature2 = value; fields |= field::kTemperature2; }
     void setWind(float speed, float gust, uint16_t direction) {
         windSpeed = speed;
         windGust = gust;

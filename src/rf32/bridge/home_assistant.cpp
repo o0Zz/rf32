@@ -38,6 +38,20 @@ const SensorValue kSensorValues[] = {
      "\"state_class\":\"measurement\""},
     {field::kWind, "wind_direction", "sensor",
      ",\"name\":\"Wind direction\",\"unit_of_measurement\":\"\\u00b0\",\"icon\":\"mdi:compass\""},
+    {field::kTemperature2, "temperature_2", "sensor",
+     ",\"name\":\"Temperature 2\",\"device_class\":\"temperature\",\"unit_of_measurement\":\"\\u00b0C\","
+     "\"state_class\":\"measurement\""},
+    {field::kPressure, "pressure", "sensor",
+     ",\"name\":\"Pressure\",\"device_class\":\"atmospheric_pressure\",\"unit_of_measurement\":\"hPa\","
+     "\"state_class\":\"measurement\""},
+    {field::kUv, "uv", "sensor",
+     ",\"name\":\"UV index\",\"unit_of_measurement\":\"UV index\",\"icon\":\"mdi:weather-sunny-alert\","
+     "\"state_class\":\"measurement\""},
+    {field::kPower, "power", "sensor",
+     ",\"name\":\"Power\",\"device_class\":\"power\",\"unit_of_measurement\":\"W\",\"state_class\":\"measurement\""},
+    {field::kEnergy, "energy", "sensor",
+     ",\"name\":\"Energy\",\"device_class\":\"energy\",\"unit_of_measurement\":\"kWh\","
+     "\"state_class\":\"total_increasing\""},
     {field::kBattery, "battery_low", "binary_sensor",
      ",\"name\":\"Battery\",\"device_class\":\"battery\",\"payload_on\":true,\"payload_off\":false"},
     {field::kRssi, "rssi", "sensor",
@@ -45,7 +59,9 @@ const SensorValue kSensorValues[] = {
      "\"state_class\":\"measurement\",\"entity_category\":\"diagnostic\",\"enabled_by_default\":false"},
 };
 
-constexpr uint32_t kSensorFields = field::kTemperature | field::kHumidity | field::kRain | field::kWind | field::kBattery;
+constexpr uint32_t kSensorFields = field::kTemperature | field::kHumidity | field::kRain | field::kWind |
+                                   field::kTemperature2 | field::kPressure | field::kUv | field::kPower |
+                                   field::kEnergy | field::kBattery;
 
 const char *kPresets[] = {"comfort", "eco", "boost"};  // Heater modes but off, in HeaterMode order
 
@@ -186,6 +202,21 @@ void HomeAssistant::sensorState(const Device &device, const Message &message) {
         json.addNumber("wind_speed", message.windSpeed, true);
         json.addNumber("wind_gust", message.windGust, true);
         json.add(",\"wind_direction\":%u", message.windDirection);
+    }
+    if (message.has(field::kTemperature2)) {
+        json.addNumber("temperature_2", message.temperature2, true);
+    }
+    if (message.has(field::kPressure)) {
+        json.addNumber("pressure", message.pressure, true);
+    }
+    if (message.has(field::kUv)) {
+        json.addNumber("uv", message.uv, true);
+    }
+    if (message.has(field::kPower)) {
+        json.addNumber("power", message.power, true);
+    }
+    if (message.has(field::kEnergy)) {
+        json.addNumber("energy", message.energy, true);
     }
     if (message.has(field::kBattery)) {
         json.add(",\"battery_low\":%s", message.batteryLow ? "true" : "false");

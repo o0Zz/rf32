@@ -340,10 +340,10 @@ void testArc() {
 
 // Oregon transmitter written from the protocol description: `message` is the list of nibbles in the
 // order they are sent, checksum included (or not: added by withChecksum).
-std::vector<Pulse> oregon(int version, const std::string &message) {
+std::vector<Pulse> oregon(int version, const std::string &message, char sync = 'A') {
     const bool v2 = version == 2;
     std::vector<bool> bits(v2 ? 16 : 24, true);
-    for (char c : "A" + message + "00") {  // Sync, message, two unknown nibbles
+    for (char c : sync + message + "00") {  // Sync, message, two unknown nibbles
         const int nibble = c <= '9' ? c - '0' : c - 'A' + 10;
         for (int i = 0; i < 4; ++i) {
             bits.push_back((nibble >> i) & 1);
@@ -364,9 +364,10 @@ std::vector<Pulse> oregon(int version, const std::string &message) {
     return distort(sink.pulses, v2 ? -93 : -138);  // The sensors cut the end of the pulses
 }
 
-std::string withChecksum(const std::string &message) {
+std::string withChecksum(const std::string &message, size_t first = 0) {
     int sum = 0;
-    for (char c : message) {
+    for (size_t i = first; i < message.size(); ++i) {
+        const char c = message[i];
         sum += c <= '9' ? c - '0' : c - 'A' + 10;
     }
     const char *digits = "0123456789ABCDEF";
@@ -384,10 +385,11 @@ Message oregonReading(uint32_t address, uint8_t channel, bool batteryLow) {
 
 void testOregon() {
     protocols::Oregon p;
-    const auto expect = [&p](const char *label, int version, const std::string &message, const Message &expected) {
+    const auto expect = [&p](const char *label, int version, const std::string &message, const Message &expected,
+                             char sync = 'A') {
         for (int skew : {0, 110, -110}) {
             p.reset();
-            const std::vector<Message> got = decodeAll(p, withNoise(distort(oregon(version, message), skew)));
+            const std::vector<Message> got = decodeAll(p, withNoise(distort(oregon(version, message, sync), skew)));
             check(got.size() == (version == 2 ? 2u : 1u), label, "every copy decoded");
             for (const Message &m : got) {
                 check(sameContent(m, expected), label, "content");
@@ -432,6 +434,52 @@ void testOregon() {
     m = oregonReading(0x2D1024, 0, false);
     m.setRain(1234.5f);
     expect("oregon RGR968", 2, withChecksum("2D10024000054321"), m);
+
+    // Pressure: the BTHR918 and BTHR968 readings of the rtl_433 test captures (same values)
+    m = oregonReading(0x5D5041, 0, false);
+    m.setTemperature(22.2f);
+    m.setHumidity(58);
+    m.setPressure(1009);
+    expect("oregon BTHR918", 2, withChecksum("5D50041022208506D00"), m);
+    m = oregonReading(0x5D6072, 0, false);
+    m.setTemperature(20.9f);
+    m.setHumidity(45);
+    m.setPressure(1005);
+    expect("oregon BTHR968", 2, withChecksum("5D60072090205405900"), m);
+    m = oregonReading(0x5D5312, 3, false);
+    m.setTemperature(-1.5f);
+    m.setHumidity(80);
+    m.setPressure(0xA4 * 2 + 1 + 600);
+    expect("oregon BTHGN129", 2, withChecksum("5D53312051080804A10"), m);
+    // UV index (the UVR128 of the rtl_433 test captures: id 150, UV 6)
+    m = oregonReading(0xEC7069, 0, false);
+    m.setUv(6);
+    expect("oregon UVR128", 2, withChecksum("EC7006906000"), m);
+    m = oregonReading(0xD87423, 1, true);
+    m.setUv(7);
+    expect("oregon UVN800", 3, withChecksum("D874123470000"), m);
+
+    // OWL energy monitors (rtl_433 field positions): 100 x 0.07 A at 230 V, total 3600000 x 0.07 A.s
+    m = Message();
+    m.protocol = ProtocolId::Oregon;
+    m.address = 0xC16005;
+    m.setPower(100 * 0.07f * 230.0f);
+    m.setEnergy(3600000 * 0.07f * 230.0f / 3600000.0f * 1.12f);
+    expect("oregon CM160", 3, withChecksum("2005004600008EE6300000", 1), m);
+    // CM180: sync 2, power 0x0A0 x 16 x 1.00625 W, total 7200000 Ws = 2 kWh in the frames of sequence 0
+    m.address = 0xC1801230;
+    m.fields = 0;
+    m.setBatteryLow(false);
+    m.setPower(0xA0 * 16 * 1.00625f);
+    m.setEnergy(2.0f);
+    expect("oregon CM180 with total", 3, withChecksum("6032100A000DDD60000000"), m, '2');
+    m.fields = 0;
+    m.setBatteryLow(true);
+    m.setPower(0xA0 * 16 * 1.00625f);
+    expect("oregon CM180 power only", 3, withChecksum("6132110A000DDD60000000"), m, '2');
+    p.reset();
+    check(decodeAll(p, oregon(3, withChecksum("6032100A000DDD60000000"))).empty(), "oregon CM180",
+          "only after its own sync nibble");
 
     // Rejected: wrong checksum, not a BCD digit, unknown sensor
     for (const std::string &message :

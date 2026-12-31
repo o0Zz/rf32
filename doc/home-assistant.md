@@ -8,7 +8,7 @@
 |----------|--------|-------|---------------------|
 | Heater command (`set_heater`) of a remote the gateway can send as (a learned Sauter remote) | `climate`: modes off / heat, presets comfort / eco / boost, setpoint, room temperature | the remote's frames (mode, setpoint, room temperature) and the heater acknowledgements (mode applied) | mode, preset and setpoint sent as the remote; the heater acknowledgement confirms them |
 | On / Off from a remote, for a protocol that sends On and Off (DIO, ARC, HomeEasy, plugs...) | `switch` | the real remote's presses | On / Off sent, state assumed |
-| Sensor reading | one `sensor` per value: temperature, humidity, rain, wind speed / gust / direction, battery (`binary_sensor`), signal (diagnostic, disabled by default) | each reading | |
+| Sensor reading | one `sensor` per value: temperature, second temperature, humidity, pressure, UV index, rain, wind speed / gust / direction, power, energy (total increasing), battery (`binary_sensor`), signal (diagnostic, disabled by default) | each reading | |
 
 Learned Sauter remotes are announced on each connection, with the name of the web page, even before a frame is heard; removing one removes it from Home Assistant. The gateway itself is a device ("rf32 Gateway <topic>", connectivity sensor on `<topic>/status`) the others are attached to.
 
@@ -53,7 +53,8 @@ The configuration tools of the hosts (RFXmngr, the Home Assistant options, Domot
 | Livolo | 0x14 Lighting5 Livolo 1-10: all off, toggle 1..10, scenes 1..4 (key codes assumed: RFXCOM does not document them) |
 | Nexus | receiving mode Rubicson; 0x52 subtype Rubicson, 0x50 subtype RUBiCSON for the CRC variant, as an RFXCOM reports a Digoo R8H |
 | SomfyRts | 0x1A RFY, id = address >> 4, unit = address & 0xF. Every RFY command: buttons and combinations, sun on / off, long presses (program > 2 s / > 7 s...) |
-| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind |
+| Oregon, Nexus, Rs8706w, LaCrosseTx, LaCrosseTx141, FineOffsetWh2, Hideki, AmbientF007th | 0x50 temperature, 0x51 humidity, 0x52 temperature + humidity, 0x4F temperature + rain, 0x55 rain, 0x56 wind, 0x54 temperature + humidity + pressure, 0x57 UV |
+| Oregon OWL CM119 / CM160 / CM180 | 0x5A energy (ELEC2, ELEC3), frames with the total only |
 
 The HomeEasy EU unit and the Byron SX id / sound split are rf32's choice: a device paired through a real RFXCOM may need a different number.
 

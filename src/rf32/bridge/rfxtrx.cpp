@@ -210,6 +210,55 @@ size_t encodeSensor(const Message &message, uint8_t *p) {
     p[5] = static_cast<uint8_t>(id);
     const bool temperature = message.has(field::kTemperature);
 
+    if (message.has(field::kPower)) {
+        if (!message.has(field::kEnergy)) {
+            return 0;  // No total in this frame
+        }
+        p[0] = 0x11;
+        p[1] = Rfxtrx::kEnergy;
+        p[2] = (message.address >> 20) == 0xC18 ? 0x02 : 0x01;  // CM180: ELEC3, CM119 / CM160: ELEC2
+        p[4] = static_cast<uint8_t>(message.address >> 8);
+        p[5] = static_cast<uint8_t>(message.address);
+        p[6] = 0;  // Count
+        const uint32_t watts = static_cast<uint32_t>(message.power < 0 ? 0 : message.power + 0.5f);
+        for (int i = 0; i < 4; ++i) {
+            p[7 + i] = static_cast<uint8_t>(watts >> (24 - 8 * i));
+        }
+        // Total in Wh x 223.666, as the hosts read it
+        const uint64_t total = static_cast<uint64_t>((message.energy < 0 ? 0 : message.energy) * 1000.0 * 223.666 + 0.5);
+        for (int i = 0; i < 6; ++i) {
+            p[11 + i] = static_cast<uint8_t>(total >> (40 - 8 * i));
+        }
+        p[17] = signalByte(message, true);
+        return 18;
+    }
+    if (message.has(field::kUv)) {
+        p[0] = 0x09;
+        p[1] = Rfxtrx::kUv;
+        p[2] = (message.address >> 8) == 0xD874 ? 0x02 : 0x01;  // UVN800, UVN128
+        const uint32_t uv = tenths(message.uv);
+        p[6] = static_cast<uint8_t>(uv > 0xFF ? 0xFF : uv);
+        p[7] = 0;  // Temperature: TFA subtype only
+        p[8] = 0;
+        p[9] = signalByte(message, true);
+        return 10;
+    }
+    if (message.has(field::kPressure) && temperature && message.has(field::kHumidity)) {
+        p[0] = 0x0D;
+        p[1] = Rfxtrx::kTempHumidBaro;
+        p[2] = (message.address >> 8) == 0x5D50 ? 0x01 : 0x02;  // BTHR918, BTHR968
+        putTemperature(&p[6], message.temperature);
+        const float humidity = message.humidity < 0 ? 0 : message.humidity > 100 ? 100 : message.humidity;
+        p[8] = static_cast<uint8_t>(humidity + 0.5f);
+        p[9] = humidityStatus(humidity);
+        const uint32_t hpa = static_cast<uint32_t>(message.pressure < 0 ? 0 : message.pressure + 0.5f);
+        p[10] = static_cast<uint8_t>(hpa >> 8);
+        p[11] = static_cast<uint8_t>(hpa);
+        p[12] = 0;  // Forecast: not reported
+        p[13] = signalByte(message, true);
+        return 14;
+    }
+
     if (message.has(field::kWind)) {
         p[0] = 0x10;
         p[1] = Rfxtrx::kWind;

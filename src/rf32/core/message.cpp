@@ -123,6 +123,11 @@ bool sameContent(const Message &a, const Message &b) {
                                 a.windDirection != b.windDirection)) {
         return false;
     }
+    if (a.has(field::kPressure) && !sameFloat(a.pressure, b.pressure)) return false;
+    if (a.has(field::kUv) && !sameFloat(a.uv, b.uv)) return false;
+    if (a.has(field::kPower) && !sameFloat(a.power, b.power)) return false;
+    if (a.has(field::kEnergy) && !sameFloat(a.energy, b.energy)) return false;
+    if (a.has(field::kTemperature2) && !sameFloat(a.temperature2, b.temperature2)) return false;
     if (a.has(field::kBattery) && a.batteryLow != b.batteryLow) return false;
     return true;
 }
@@ -155,6 +160,11 @@ size_t toJson(const Message &m, char *out, size_t size) {
         w.addNumber("wind_gust", m.windGust, true);
         w.add(",\"wind_direction\":%u", static_cast<unsigned>(m.windDirection));
     }
+    if (m.has(field::kTemperature2)) w.addNumber("temperature_2", m.temperature2, true);
+    if (m.has(field::kPressure)) w.addNumber("pressure", m.pressure, true);
+    if (m.has(field::kUv)) w.addNumber("uv", m.uv, true);
+    if (m.has(field::kPower)) w.addNumber("power", m.power, true);
+    if (m.has(field::kEnergy)) w.addNumber("energy", m.energy, true);
     if (m.has(field::kPulse)) w.add(",\"pulse_us\":%u", static_cast<unsigned>(m.pulseUs));
     if (m.has(field::kBattery)) w.add(",\"battery_low\":%s", m.batteryLow ? "true" : "false");
     if (m.has(field::kRssi)) w.add(",\"rssi\":%d", static_cast<int>(m.rssiDbm));

@@ -307,6 +307,33 @@ void codecTests() {
     check(encoded(rubicson) == Bytes({0x08, 0x50, 0x09, 0x00, 0x5A, 0x02, 0x80, 0x0F, 0x00}), "rfxtrx temp",
           "Rubicson -1.5 C, battery low");
 
+    Message baro;
+    baro.protocol = ProtocolId::Oregon;
+    baro.address = 0x5D5041;
+    baro.setTemperature(22.2f);
+    baro.setHumidity(58);
+    baro.setPressure(1009);
+    check(encoded(baro) == Bytes({0x0D, 0x54, 0x01, 0x00, 0x41, 0x00, 0x00, 0xDE, 0x3A, 0x01, 0x03, 0xF1, 0x00, 0x09}),
+          "rfxtrx temp hum baro", "BTHR918 22.2 C, 58 %, 1009 hPa");
+
+    Message uv;
+    uv.protocol = ProtocolId::Oregon;
+    uv.address = 0xD87423;
+    uv.unit = 1;
+    uv.setUv(7);
+    check(encoded(uv) == Bytes({0x09, 0x57, 0x02, 0x00, 0x23, 0x01, 0x46, 0x00, 0x00, 0x09}), "rfxtrx uv",
+          "UVN800 index 7");
+
+    Message owl;
+    owl.protocol = ProtocolId::Oregon;
+    owl.address = 0xC1801230;
+    owl.setPower(2576);
+    check(encoded(owl).empty(), "rfxtrx energy", "CM180 power without total not reported");
+    owl.setEnergy(2.0f);  // 2000 Wh x 223.666 = 447332 = 0x06D364
+    check(encoded(owl) == Bytes({0x11, 0x5A, 0x02, 0x00, 0x12, 0x30, 0x00, 0x00, 0x00, 0x0A, 0x10, 0x00, 0x00, 0x00,
+                                 0x06, 0xD3, 0x64, 0x09}),
+          "rfxtrx energy", "CM180 2576 W, 2 kWh");
+
     Message heater;
     heater.protocol = ProtocolId::Sauter;
     heater.command = Command::SetHeater;

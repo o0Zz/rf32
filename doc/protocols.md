@@ -10,7 +10,7 @@
 | `Rs8706w` | 433.92 MHz OOK | RS8706W weather station sensor | yes | (tests) | Ported from ozHardware `drv_rs8706w_weatherlink` |
 | `Pt2262` | 433.92 MHz OOK | PT2262 / EV1527 fixed code remotes, door contacts, motion detectors | yes | yes | Written from the public coding, not tested on hardware yet |
 | `Arc` | 433.92 MHz OOK | Plugs with code wheels: older KlikAanKlikUit, Chacon / DI.O, Intertechno | yes | yes | Decodes a remote captured by RFXCOM, not tested on hardware yet |
-| `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind | yes | no | Decodes published messages of real sensors, not tested on hardware yet |
+| `Oregon` | 433.92 MHz OOK | Oregon Scientific sensors, versions 2.1 and 3.0: temperature, humidity, rain, wind, pressure (BTHR918, BTHR968, BTHGN129), UV (UVN800, UVR128 / UVN128); OWL CM119 / CM160 / CM180 energy monitors (power, total energy) | yes | no | Decodes published messages of real sensors; pressure and UV checked against the rtl_433 test captures values; OWL written from the rtl_433 field positions, no capture; not tested on hardware yet |
 | `LaCrosseTx` | 433.92 MHz OOK | La Crosse TX2 / TX3 / TX4 / TX17 temperature and humidity sensors | yes | (tests) | Written from rtl_433 `lacrosse.c`, not tested on hardware yet |
 | `FineOffsetWh2` | 433.92 MHz OOK | Fine Offset WH2 temperature / humidity and clones (Alecto, TFA 30.3157, Telldus) | yes | (tests) | Written from rtl_433 `fineoffset.c`, not tested on hardware yet |
 | `HomeEasyEu` | 433.92 MHz OOK | HomeEasy EU remotes, switches, door and motion sensors (HE300EU, HE301, HE8xx) | yes | yes | Written from RFLink Plugin_015, decodes its examples, not tested on hardware yet |
@@ -77,7 +77,9 @@ The ozHardware drivers ran with plain 433 MHz modules on an Arduino. In rf32 the
 
 - Receive only. `address` is the sensor type then the rolling code (`0x1D2085`: type `1D20`, code `85`). The code changes with the battery. `unit` is the channel as sent: sensors with a 3-position switch send 1, 2, 4.
 - The known types are in the table at the top of `oregon.cpp`. A new model with the same data format is one more line.
-- `rain_mm` is the running total counted by the sensor. Pressure, UV, rain rate and version 1.0 sensors are not supported.
+- `rain_mm` is the running total counted by the sensor. Rain rate, forecast, comfort and version 1.0 sensors are not supported.
+- `pressure` in hPa: BTHR918 (byte + 795), BTHR968 (byte + 856), BTHGN129 (byte x 2 + 600, the rtl_433 offset: adjust to your altitude). `uv`: UV index of the UVN800 and UVR128 / UVN128.
+- OWL energy monitors use the same radio format. CM119 / CM160: `address` `0xC16000` + meter id, `power` = current x 230 V (the meter measures current only), `energy` from its total with the rtl_433 correction (x 1.12). CM180: `address` `0xC18xxxx0`, `power` in W, `energy` (kWh) only in the frames that carry the total (sequence 0), battery. CM180i (3 phases) is not supported.
 
 ## Sauter protocol
 

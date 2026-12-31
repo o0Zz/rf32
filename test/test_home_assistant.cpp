@@ -218,6 +218,24 @@ void runHomeAssistantTests() {
               broker.has("rf32/nexus_5A_1/state", "\"humidity\":61,\"battery_low\":true"),
           "ha sensor", "humidity and battery added");
     check(!ha.command("rf32/nexus_5A_1/power/set", "ON"), "ha sensor", "no command");
+    // The other values (generic fields, whatever the protocol)
+    Message meter;
+    meter.protocol = ProtocolId::Nexus;
+    meter.address = 0x77;
+    meter.setPressure(1009);
+    meter.setUv(6);
+    meter.setPower(2576);
+    meter.setEnergy(12.5f);
+    meter.setTemperature2(81.0f);
+    ha.onMessage(meter);
+    check(broker.has("homeassistant/sensor/rf32_nexus_77_pressure/config", "\"device_class\":\"atmospheric_pressure\"") &&
+              broker.has("homeassistant/sensor/rf32_nexus_77_uv/config", "\"name\":\"UV index\"") &&
+              broker.has("homeassistant/sensor/rf32_nexus_77_power/config", "\"device_class\":\"power\"") &&
+              broker.has("homeassistant/sensor/rf32_nexus_77_energy/config", "\"state_class\":\"total_increasing\"") &&
+              broker.has("homeassistant/sensor/rf32_nexus_77_temperature_2/config", "\"name\":\"Temperature 2\"") &&
+              broker.has("rf32/nexus_77/state",
+                         "\"temperature_2\":81.0,\"pressure\":1009.0,\"uv\":6.0,\"power\":2576.0,\"energy\":12.5"),
+          "ha sensor", "pressure, UV, power, energy, second temperature");
 
     // A heater remote the gateway cannot send as (not learned) is not announced
     const size_t known = ha.deviceCount();
