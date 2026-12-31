@@ -55,6 +55,7 @@
 #include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
+#include "rf32/protocols/oregon_v1.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/rs8706w.h"
@@ -113,6 +114,7 @@ static protocols::Wt450 wt450;
 static protocols::MaverickEt73x maverick;
 static protocols::LightwaveRf lightwave;
 static protocols::Blyss blyss;
+static protocols::OregonV1 oregonV1;
 static protocols::ByronSx byron;
 static protocols::ElroAb400d elro;
 static protocols::Impuls impuls;
@@ -288,6 +290,7 @@ int main() {
     hub.add(maverick, radio433);
     hub.add(lightwave, radio433);
     hub.add(blyss, radio433);
+    hub.add(oregonV1, radio433);
 #if defined(RF32_TEXT_CONSOLE)
     hub.setCallback(onMessage);
 #else

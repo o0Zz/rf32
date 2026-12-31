@@ -42,6 +42,7 @@ enum class ProtocolId : uint8_t {
     EnergenieEner002, // 433.92 MHz Energenie ENER002 / ENER010 sockets
     LightwaveRf, // 433.92 MHz LightwaveRF switches, dimmers and remotes
     Blyss,      // 433.92 MHz Blyss remotes, switches and sockets
+    OregonV1,   // 433.92 MHz Oregon Scientific version 1.0 thermometers
 };
 
 enum class Command : uint8_t {

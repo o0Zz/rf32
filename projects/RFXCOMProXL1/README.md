@@ -88,7 +88,7 @@ USB serial port, 38400 baud 8N1, binary RFXtrx packets only: no log, no text. In
 | 0x4E BBQ | Maverick ET-732 / ET-733 | MaverickEt73x | yes | not supported |
 | 0x4F Temp + rain | Alecto WS1200 and similar | Rs8706w (RS8706W, a rf32 addition) | yes | not supported |
 | 0x50-0x52 Temp / Hum / Temp + Hum | Oregon Scientific (v2.1, v3.0) | Oregon | yes | not supported |
-| 0x50-0x52 Temp / Hum / Temp + Hum | Oregon v1.0 sensors | - | not supported | not supported |
+| 0x50 Temperature | Oregon v1.0 (THN128, THR128, THR138, THC138) | OregonV1 | yes | not supported |
 | 0x50-0x52 Temp / Hum / Temp + Hum | La Crosse TX2 / TX3 / TX4 / TX17, WS2300 (rf32: TX141) | LaCrosseTx, LaCrosseTx141 | yes | not supported |
 | 0x50-0x52 Temp / Hum / Temp + Hum | Rubicson, Digoo R8H, Nexus, TFA 30.3197 | Nexus | yes | not supported |
 | 0x50-0x52 Temp / Hum / Temp + Hum | Viking, Alecto (Fine Offset WH2) | FineOffsetWh2 | yes | not supported |

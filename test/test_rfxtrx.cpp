@@ -365,6 +365,15 @@ void codecTests() {
     check(encoded(rubicson) == Bytes({0x08, 0x50, 0x09, 0x00, 0x5A, 0x02, 0x80, 0x0F, 0x00}), "rfxtrx temp",
           "Rubicson -1.5 C, battery low");
 
+    Message v1;
+    v1.protocol = ProtocolId::OregonV1;
+    v1.address = 5;
+    v1.unit = 1;
+    v1.setTemperature(-2.5f);
+    v1.setBatteryLow(false);
+    check(encoded(v1) == Bytes({0x08, 0x50, 0x01, 0x00, 0x05, 0x01, 0x80, 0x19, 0x09}), "rfxtrx temp",
+          "Oregon v1 as THR128, -2.5 C");
+
     Message wt450;
     wt450.protocol = ProtocolId::Wt450;
     wt450.address = 13;

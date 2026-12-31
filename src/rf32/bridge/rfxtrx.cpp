@@ -57,6 +57,7 @@ constexpr ModeBit kModeBits[] = {
     {ProtocolId::ChaconDio, 2, 2},   // AC
     {ProtocolId::HomeEasyEu, 2, 3},  // HomeEasy EU
     {ProtocolId::Oregon, 2, 5},      // Oregon Scientific
+    {ProtocolId::OregonV1, 2, 5},
 };
 
 const ModeBit *modeBit(ProtocolId id) {
@@ -88,6 +89,7 @@ constexpr SensorSubtypes kSensorSubtypes[] = {
     {ProtocolId::Hideki, 0x06, 0x03, 0x07, 0x03, 0x04},         // TS15C, TFA TS34C / Cresta, TFA
     {ProtocolId::LaCrosseTx141, 0x08, 0x01, 0x0E, 0x05, 0x06},  // La Crosse WS2300
     {ProtocolId::AmbientF007th, 0x0A, 0x03, 0x0B, 0x03, 0x04},  // TFA 30.3133, EW109
+    {ProtocolId::OregonV1, 0x01, 0x03, 0x01, 0x03, 0x04},       // THR128 / THR138 / THC138
     {ProtocolId::Wt450, 0x0B, 0x03, 0x08, 0x03, 0x04},          // WT0122, WT260 / WT450 (shared with Rs8706w)
 };
 

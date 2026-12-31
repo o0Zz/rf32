@@ -35,6 +35,7 @@
 #include "rf32/protocols/maverick_et73x.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
+#include "rf32/protocols/oregon_v1.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/rising_sun.h"
 #include "rf32/protocols/rs8706w.h"

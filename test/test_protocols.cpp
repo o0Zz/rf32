@@ -16,6 +16,7 @@
 #include "rf32/protocols/lacrosse_tx.h"
 #include "rf32/protocols/nexus.h"
 #include "rf32/protocols/oregon.h"
+#include "rf32/protocols/oregon_v1.h"
 #include "rf32/protocols/pt2262.h"
 #include "rf32/protocols/pulse_coding.h"
 #include "rf32/protocols/rs8706w.h"
@@ -494,6 +495,87 @@ void testOregon() {
         check(decodeAll(p, withNoise(oregon(2, message))).empty(), "oregon bad message", message.c_str());
     }
     check(p.validate(m) == kNotSupported, "oregon validate", "receive only");
+}
+
+Message sensor(ProtocolId protocol, uint8_t id, uint8_t unit);
+
+// Oregon v1 transmission of 32 data bits (first bit in bit 0), the sensor timings of rtl_433:
+// pulses stretched to 1748 / 3216 us, gaps shortened to 1176 / 2640 us.
+std::vector<Pulse> oregonV1Bits(uint32_t bits) {
+    std::vector<Pulse> halves;
+    for (int i = 0; i < 32; ++i) {
+        const bool bit = (bits >> i) & 1u;
+        halves.push_back({bit, 1465});
+        halves.push_back({!bit, 1465});
+    }
+    std::vector<Pulse> v;
+    push(v, false, 15000);
+    for (int copy = 0; copy < 2; ++copy) {
+        for (int i = 0; i < 12; ++i) {
+            push(v, true, 1748);
+            push(v, false, i == 11 ? 4200 : 1176);
+        }
+        push(v, true, 5780);
+        push(v, false, 5200);
+        for (size_t i = 0; i < halves.size();) {  // Merge the halves of the same level
+            size_t n = 1;
+            while (i + n < halves.size() && halves[i + n].level == halves[i].level) {
+                ++n;
+            }
+            const bool level = halves[i].level;
+            if (i == 0 && !level) {
+                v.back().durationUs += 1176;  // The low first half of a 0 is in the sync gap
+            } else {
+                push(v, level, level ? (n == 1 ? 1748 : 3216) : (n == 1 ? 1176 : 2640));
+            }
+            i += n;
+        }
+        push(v, false, 15000);
+    }
+    return v;
+}
+
+void testOregonV1() {
+    protocols::OregonV1 p;
+    Message m = sensor(ProtocolId::OregonV1, 0x0A, 2);
+    m.setTemperature(21.7f);
+    m.setBatteryLow(false);
+    loopback(p, {"oregon v1 21.7", m, m}, 300);
+    m = sensor(ProtocolId::OregonV1, 0x03, 3);
+    m.setTemperature(-12.4f);
+    m.setBatteryLow(true);
+    loopback(p, {"oregon v1 -12.4", m, m}, 300);
+
+    // A frame built from the rtl_433 layout with the distorted timings of real sensors:
+    // id 5, channel 1, 23.6 C (nibbles 6 3 2), checksum with the carry of the sum
+    uint32_t bits = 0x00023605;
+    uint32_t sum = (bits & 0xFF) + ((bits >> 8) & 0xFF) + ((bits >> 16) & 0xFF);
+    bits |= static_cast<uint32_t>(((sum & 0xFF) + (sum >> 8)) & 0xFF) << 24;
+    p.reset();
+    std::vector<Message> got = decodeAll(p, oregonV1Bits(bits));
+    Message expected = sensor(ProtocolId::OregonV1, 5, 1);
+    expected.setTemperature(23.6f);
+    expected.setBatteryLow(false);
+    check(got.size() == 2 && sameContent(got[0], expected) && sameContent(got[1], expected), "oregon v1 timings",
+          "stretched pulses, both copies");
+    // Negative, battery low, channel 3, first bit 1
+    bits = 0x00A99889;
+    sum = (bits & 0xFF) + ((bits >> 8) & 0xFF) + ((bits >> 16) & 0xFF);
+    bits |= static_cast<uint32_t>(((sum & 0xFF) + (sum >> 8)) & 0xFF) << 24;
+    p.reset();
+    got = decodeAll(p, oregonV1Bits(bits));
+    expected = sensor(ProtocolId::OregonV1, 9, 3);
+    expected.setTemperature(-99.8f);
+    expected.setBatteryLow(true);
+    check(!got.empty() && sameContent(got[0], expected), "oregon v1 timings", "-99.8 C, battery low, channel 3");
+    // Checksum of the protocol description: sum 0x1B9 gives 0xBA (bytes 01 FF B9). Valid checksum,
+    // but the temperature nibbles are not BCD: rejected
+    p.reset();
+    check(decodeAll(p, oregonV1Bits(0xBAB9FF01)).empty(), "oregon v1", "not BCD rejected");
+    // Bad checksum
+    p.reset();
+    check(decodeAll(p, oregonV1Bits(0x11023605)).empty(), "oregon v1", "bad checksum rejected");
+    check(p.validate(sensor(ProtocolId::OregonV1, 16, 1)) == kInvalidParameters, "oregon v1 validate", "id");
 }
 
 Message sensor(ProtocolId protocol, uint8_t id, uint8_t unit) {
@@ -1468,9 +1550,10 @@ void testCrossTalk() {
     protocols::MaverickEt73x maverickP;
     protocols::LightwaveRf lightwaveP;
     protocols::Blyss blyssP;
+    protocols::OregonV1 oregonV1P;
     PulseProtocol *all[] = {&dioP,      &somfyP,      &seamaidP,    &nexusP,    &rsP,    &pt2262P,
                             &oregonP,   &lacrosseP,   &fineOffsetP, &homeEasyP, &x10P,   &byronP,
-                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP};
+                            &hidekiP,   &tx141P,      &f007thP,     &livoloP,   &selectPlusP, &wt450P, &maverickP, &lightwaveP, &blyssP, &oregonV1P};
     constexpr size_t kCount = sizeof(all) / sizeof(all[0]);
     const std::vector<Pulse> frames[kCount] = {
         encode(dioP, dio(0xC33C12, 2, true, false)),
@@ -1503,6 +1586,11 @@ void testCrossTalk() {
         encode(maverickP, maverick(0x1234, 21, 22)),
         encode(lightwaveP, protocols::LightwaveRf::message(0x6F4A21, 1, true)),
         encode(blyssP, blyss(0x795F7, 1, true, 0x987D)),
+        encode(oregonV1P, [] {
+            Message m = sensor(ProtocolId::OregonV1, 0x0A, 2);
+            m.setTemperature(21.7f);
+            return m;
+        }()),
     };
     for (size_t i = 0; i < kCount; ++i) {
         const std::vector<Pulse> pulses = withNoise(frames[i]);
@@ -1531,6 +1619,7 @@ void runProtocolTests() {
     testPt2262();
     testArc();
     testOregon();
+    testOregonV1();
     testLaCrosse();
     testFineOffset();
     testHomeEasyEu();

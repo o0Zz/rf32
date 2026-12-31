@@ -62,6 +62,7 @@ LIBRARY = [
     "rf32/protocols/maverick_et73x.cpp",
     "rf32/protocols/nexus.cpp",
     "rf32/protocols/oregon.cpp",
+    "rf32/protocols/oregon_v1.cpp",
     "rf32/protocols/pt2262.cpp",
     "rf32/protocols/pulse_distance_sensor.cpp",
     "rf32/protocols/pulse_width_sensor.cpp",

@@ -41,6 +41,7 @@ const char *protocolName(ProtocolId id) {
         case ProtocolId::EnergenieEner002: return "energenie_ener002";
         case ProtocolId::LightwaveRf: return "lightwave_rf";
         case ProtocolId::Blyss:     return "blyss";
+        case ProtocolId::OregonV1:  return "oregon_v1";
         case ProtocolId::Unknown:
         default:                    return "unknown";
     }

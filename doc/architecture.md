@@ -12,7 +12,7 @@
    Pt2262 Arc ElroAb400d Impuls ChaconEmw200
    RisingSun Energenie5 EnergenieEner002 HomeEasyEu
    X10 X10Security Livolo LightwaveRf Blyss ByronSx
-   SelectPlus Oregon LaCrosseTx LaCrosseTx141
+   SelectPlus Oregon OregonV1 LaCrosseTx LaCrosseTx141
    FineOffsetWh2
    Hideki AmbientF007th Wt450 MaverickEt73x
    decode(Pulse) / encode(PulseSink)                      decode(bytes) / encode(bytes)
