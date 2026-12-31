@@ -323,6 +323,13 @@ Result Cc1101::receive(Packet &packet) {
     return kSuccess;
 }
 
+Result Cc1101::readRssi(int16_t &dbm) {
+    uint8_t raw = 0;
+    const Result ret = readStatus(kStatusRssi, raw);
+    dbm = rssiToDbm(raw);
+    return ret;
+}
+
 Result Cc1101::powerDown() {
     receiving_ = false;
     enterIdle();

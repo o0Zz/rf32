@@ -246,6 +246,8 @@ Console commands: `somfy 1A2B3C up|down|stop|prog|toggle`, `dio C33C12 0 on|off`
 
 `dump on [gap us] [min pulses]` prints every burst the 433 MHz radio hears, as raw durations, to work out the format of an unknown remote. Decoding keeps running. One line per burst: `RAW 50 pulses, gap 10850 us: +350 -1050 +1050 -350 ...`, where `+` is carrier on, `-` carrier off, in microseconds. A burst ends at a silence of at least `gap` (default 5000 us), and bursts shorter than `min pulses` (default 16) are dropped as noise. It also prints every packet the 868 MHz radio receives, decoded or not, in hex: `PKT sauter 25 bytes, rssi -62 dBm, lqi 12: 00 20 5A ...`. The hub API behind it is `Hub::setPulseCallback` and `Hub::setPacketCallback`.
 
+`rssi [seconds]` prints the 868 MHz signal strength once a second (min / max in dBm) and the CC1101 state (0x0D = RX): press a remote next to the board and the max should rise well above the noise floor (about -80 dBm). Receiving keeps running, the console waits until the end.
+
 "RFXtrx link" in menuconfig makes the gateway speak the RFXtrx protocol, so Home Assistant adds it with the RFXCOM RFXtrx integration:
 - **WiFi, TCP server** (default; port on the web page, 10001 by default, 0 = off): add it as a network device, with the gateway IP and the port. The console keeps working for Sauter and Seamaid, which have no RFXtrx equivalent.
 - **USB port**: the USB-C port of the SuperMini becomes the RFXCOM serial port (`/dev/ttyACM0`). The console and the logs move to UART0 (GPIO16 / GPIO17): build with `idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.usb.defaults" build`.

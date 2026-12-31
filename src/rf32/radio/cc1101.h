@@ -45,6 +45,10 @@ public:
     Result startTransmit();
     Result idle();
 
+    // Diagnostics: signal strength now (valid in RX) and the main radio state (MARCSTATE, 0x0D = RX).
+    Result readRssi(int16_t &dbm);
+    uint8_t state() { return marcState(); }
+
     // SLEEP state. The chip loses PATABLE[1..7] (OOK "on" power) while asleep: call wakeUp().
     Result powerDown();
     // Leaves SLEEP and restores the PA table written by init(). The radio is then idle.

@@ -11,6 +11,7 @@
 //     arc <house A-P> <unit 1-16> on|off          e.g. arc C 3 on
 //     pt2262 <code hex>                           e.g. pt2262 ABCDE2
 //     sauter off|comfort|eco|boost <temperature>  e.g. sauter comfort 21
+//     rssi [seconds]                              868 MHz signal strength each second (diagnostic)
 //     settings                                    lists the stored settings (Somfy rolling codes, ...)
 //     dump on [gap us] [min pulses] | dump off    prints every burst of raw pulses (unknown remotes)
 //                                                 and every 868 MHz packet in hex
@@ -336,6 +337,25 @@ static void runCommand(char *line) {
         hub.setPacketCallback(dump.enabled ? onPacket : nullptr);
         ESP_LOGI(TAG, "dump %s (gap %lu us, min %u pulses)", dump.enabled ? "on" : "off",
                  static_cast<unsigned long>(dump.gapUs), static_cast<unsigned>(dump.minPulses));
+        return;
+    }
+    // rssi [seconds]: 868 MHz signal strength, min / max over each second, and the radio state.
+    // Blocks the console, keeps receiving (diagnostic): press a remote and watch the max rise.
+    if (strcmp(argv[0], "rssi") == 0) {
+        const unsigned seconds = argc >= 2 ? strtoul(argv[1], nullptr, 10) : 10;
+        for (unsigned s = 0; s < seconds; ++s) {
+            int16_t low = 200, high = -200, dbm = 0;
+            const int64_t end = esp_timer_get_time() + 1000000;
+            while (esp_timer_get_time() < end) {
+                if (cc868.readRssi(dbm) == kSuccess) {
+                    low = dbm < low ? dbm : low;
+                    high = dbm > high ? dbm : high;
+                }
+                hub.poll();  // Reads received packets: the chip stays IDLE after a packet until then
+                vTaskDelay(1);
+            }
+            ESP_LOGI(TAG, "rssi 868: min %d max %d dBm, state 0x%02X", low, high, cc868.state());
+        }
         return;
     }
     if (strcmp(argv[0], "settings") == 0) {
