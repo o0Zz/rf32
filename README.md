@@ -46,9 +46,17 @@ Both run the same C++ library, which you can also embed in your own ESP-IDF, Ard
 
 ### Replace your RFXCOM firmware
 
-> **Warning:** flashing erases the original RFXCOM firmware for good. The PIC is code protected, so the original firmware cannot be backed up or restored.
+> [!CAUTION]
+> ## 🛑 NO WAY BACK TO THE ORIGINAL RFXCOM FIRMWARE
 >
-> The rf32 firmware for the RFXtrx433XL builds and passes its host tests, but it has **not run on a real board yet**. Treat it as early access.
+> **Flashing rf32 on an RFXtrx433XL permanently erases the RFXCOM firmware, its bootloader and its decryption key.**
+>
+> - **You cannot make a backup first**: the PIC is read-protected.
+> - **You cannot reinstall the RFXCOM firmware afterwards**: the files RFXCOM publishes are encrypted, and only the erased bootloader can load them. RFXflash will no longer work.
+> - **Only the original PIC keeps the RFXCOM firmware.** To be able to go back, use a second unit, or replace the PIC with a new PIC24FJ128GA202 and keep the original one untouched.
+> - **This firmware has not run on a real board yet**: the radio may not work.
+>
+> **Do not flash your only working RFXCOM.**
 
 1. Download `rf32-rfxtrx433xl.hex` from the latest [CI build](https://github.com/o0Zz/rf32/actions/workflows/build.yml), or build it with MPLAB XC-DSC: `python projects/RFXCOMProXL1/build.py`.
 2. Flash it with a PICkit (PIC24FJ128GA202).

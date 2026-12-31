@@ -1,5 +1,17 @@
 # RFXCOMProXL1: rf32 on the RFXtrx433XL
 
+> [!CAUTION]
+> ## 🛑 NO WAY BACK TO THE ORIGINAL RFXCOM FIRMWARE
+>
+> **Flashing rf32 on an RFXtrx433XL permanently erases the RFXCOM firmware, its bootloader and its decryption key.**
+>
+> - **You cannot make a backup first**: the PIC is read-protected.
+> - **You cannot reinstall the RFXCOM firmware afterwards**: the files RFXCOM publishes are encrypted, and only the erased bootloader can load them. RFXflash will no longer work.
+> - **Only the original PIC keeps the RFXCOM firmware.** To be able to go back, use a second unit, or replace the PIC with a new PIC24FJ128GA202 and keep the original one untouched.
+> - **This firmware has not run on a real board yet**: the radio may not work.
+>
+> **Do not flash your only working RFXCOM.**
+
 Firmware for an RFXCOM RFXtrx433XL (the hardware that runs RFXCOM's "ProXL1" firmware), built on rf32: receives and sends the 433.92 MHz protocols of the library. On the USB serial port it speaks the RFXtrx protocol, so Home Assistant's RFXCOM integration, Domoticz and other RFXCOM hosts use it as before. A second build gives a text console for the bring-up.
 
 <p align="center"><img src="../../doc/images/rfxtrx433xl.jpg" width="560" alt="RFXtrx433XL board (RFXtrx V5.1)"></p>
