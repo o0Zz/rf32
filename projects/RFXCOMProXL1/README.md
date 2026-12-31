@@ -2,6 +2,8 @@
 
 Firmware for an RFXCOM RFXtrx433XL (the hardware that runs RFXCOM's "ProXL1" firmware), built on rf32: receives and sends the 433.92 MHz protocols of the library. On the USB serial port it speaks the RFXtrx protocol, so Home Assistant's RFXCOM integration, Domoticz and other RFXCOM hosts use it as before. A second build gives a text console for the bring-up.
 
+<p align="center"><img src="../../doc/images/rfxtrx433xl.jpg" width="560" alt="RFXtrx433XL board (RFXtrx V5.1)"></p>
+
 Status: builds, host tests pass, **never run on the board yet**. The TH71221 SDEN pin is not traced: the firmware looks for it at boot.
 
 - Pin map: [pinout.md](pinout.md).

@@ -16,7 +16,7 @@ Both run the same C++ library, which you can also embed in your own ESP-IDF, Ard
 
 <table align="center">
 <tr>
-<td align="center"><img src="doc/images/rfxtrx433xl.jpg" height="220" alt="RFXCOM RFXtrx433XL board"></td>
+<td align="center"><img src="doc/images/rfxtrx433xl-case.jpg" height="220" alt="RFXCOM RFXtrx433XL"></td>
 <td align="center"><img src="hardware/carrier/supermini/render-top.png" height="220" alt="rf32 ESP32 carrier board"></td>
 </tr>
 <tr>
