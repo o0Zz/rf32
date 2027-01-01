@@ -67,7 +67,7 @@ Details, console build and first-run checklist: [projects/RFXCOMProXL1](projects
 
 1. Build the carrier board ([hardware](doc/hardware.md); the Gerbers are ready for JLCPCB), or wire an ESP32 to CC1101 modules.
 2. Flash `rf32-esp32-full.bin` from the [CI build](https://github.com/o0Zz/rf32/actions/workflows/build.yml) at offset 0, or build it with ESP-IDF 5.5: `idf.py -C projects/esp32 build flash`.
-3. Join the `rf32-setup` WiFi access point and open http://192.168.4.1. Or, over USB: `python tools/rf32_console.py wifi`.
+3. Join the `rf32-setup` WiFi access point and open http://192.168.4.1 (login `admin` / `admin`, change it on the Login tab). Or, over USB: `python tools/rf32_console.py wifi`.
 4. Set your MQTT broker. Your devices appear in Home Assistant as they are heard.
 
 Full guide: [ESP32 gateway](doc/esp32-gateway.md), [Home Assistant](doc/home-assistant.md).

@@ -20,6 +20,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "mbedtls/base64.h"
 #include "mqtt_link.h"
 #include "network.h"
 #include "web_page.h"
@@ -48,6 +49,8 @@ static const WebField kWebFields[] = {
     {"MQTT", "ha_discovery", "Home Assistant discovery (heaters, switches and sensors of the enabled protocols)", 'b',
      "1"},
     {"MQTT", "ha_prefix", "Home Assistant discovery prefix", 't', "homeassistant"},
+    {"Login", "web_user", "User of this web page", 't', "admin"},
+    {"Login", "web_password", "Password of this web page (default admin: change it)", 'p', "admin"},
     {"RFXCOM", "rfxtrx_port", "TCP port of the RFXCOM emulation (Home Assistant RFXCOM integration, 0: off)", 'n',
      "10001"},
 };
@@ -177,6 +180,68 @@ static void restartSoon(httpd_req_t *req, const char *text) {
     esp_restart();
 }
 
+// --- Login: HTTP basic authentication on every URL ---
+
+// Compares without stopping at the first difference (no timing hint).
+static bool sameText(const char *a, const char *b) {
+    const size_t length = strlen(a);
+    const size_t other = strlen(b);
+    unsigned char diff = length != other;
+    for (size_t i = 0; i < length; ++i) {
+        diff |= static_cast<unsigned char>(a[i] ^ (i < other ? b[i] : 0));
+    }
+    return diff == 0;
+}
+
+// True when the request carries the user and password of the settings.
+static bool loggedIn(httpd_req_t *req) {
+    char header[384];  // Base64 of the longest user and password
+    if (httpd_req_get_hdr_value_str(req, "Authorization", header, sizeof(header)) != ESP_OK ||
+        strncmp(header, "Basic ", 6) != 0) {
+        return false;
+    }
+    unsigned char decoded[272];
+    size_t length = 0;
+    if (mbedtls_base64_decode(decoded, sizeof(decoded) - 1, &length,
+                              reinterpret_cast<const unsigned char *>(header + 6), strlen(header + 6)) != 0) {
+        return false;
+    }
+    decoded[length] = '\0';
+    char *password = strchr(reinterpret_cast<char *>(decoded), ':');
+    if (!password) {
+        return false;
+    }
+    *password++ = '\0';
+    char user[Settings::kMaxValueLength + 1];
+    char expected[Settings::kMaxValueLength + 1];
+    appLock();
+    webSetting(*webSettings, "web_user", user, sizeof(user));
+    webSetting(*webSettings, "web_password", expected, sizeof(expected));
+    appUnlock();
+    const bool ok = sameText(reinterpret_cast<char *>(decoded), user) & sameText(password, expected);
+    memset(decoded, 0, sizeof(decoded));
+    memset(expected, 0, sizeof(expected));
+    return ok;
+}
+
+// Every route goes through here; the real handler is in user_ctx.
+static esp_err_t guarded(httpd_req_t *req) {
+    if (!loggedIn(req)) {
+        httpd_resp_set_status(req, "401 Unauthorized");
+        httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"rf32\", charset=\"UTF-8\"");
+        return httpd_resp_sendstr(req, "Login required");
+    }
+    return reinterpret_cast<esp_err_t (*)(httpd_req_t *)>(req->user_ctx)(req);
+}
+
+static bool defaultLogin() {
+    char user[Settings::kMaxValueLength + 1];
+    char password[Settings::kMaxValueLength + 1];
+    webSetting(*webSettings, "web_user", user, sizeof(user));
+    webSetting(*webSettings, "web_password", password, sizeof(password));
+    return strcmp(user, "admin") == 0 && strcmp(password, "admin") == 0;
+}
+
 static esp_err_t getPage(httpd_req_t *req) {
     return httpd_resp_send(req, kWebPage, HTTPD_RESP_USE_STRLEN);
 }
@@ -218,9 +283,10 @@ void webStatus(char *json, size_t size) {
     const uint32_t uptime = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
     append(json, size,
            "{\"Gateway\":{\"Version\":\"%s\",\"Built\":\"%s %s\",\"ESP-IDF\":\"%s\",\"Uptime\":\"%lud %02luh %02lum\","
-           "\"Last restart\":\"%s\"}",
+           "\"Last restart\":\"%s\",\"Web login\":\"%s\"}",
            app->version, app->date, app->time, app->idf_ver, static_cast<unsigned long>(uptime / 86400),
-           static_cast<unsigned long>(uptime / 3600 % 24), static_cast<unsigned long>(uptime / 60 % 60), resetReason());
+           static_cast<unsigned long>(uptime / 3600 % 24), static_cast<unsigned long>(uptime / 60 % 60), resetReason(),
+           defaultLogin() ? "admin / admin: change it (Login tab)" : "custom");
 
     wifi_ap_record_t ap = {};
     const WifiState wifi = wifiState();
@@ -424,7 +490,7 @@ void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *j
     config.stack_size = 8192;  // Commands run here (JSON parser, Somfy encoder...)
     config.max_open_sockets = 4;
     config.lru_purge_enable = true;
-    const httpd_uri_t routes[] = {
+    httpd_uri_t routes[] = {
         {"/", HTTP_GET, getPage, nullptr},
         {"/favicon.svg", HTTP_GET, getFavicon, nullptr},
         {"/favicon.ico", HTTP_GET, getFavicon, nullptr},  // Browsers that ignore the <link>
@@ -446,7 +512,9 @@ void webInit(Settings &settings, void (*run)(char *line), void (*status)(char *j
         ESP_LOGE(TAG, "HTTP server not started");
         return;
     }
-    for (const httpd_uri_t &route : routes) {
+    for (httpd_uri_t &route : routes) {
+        route.user_ctx = reinterpret_cast<void *>(route.handler);  // Login checked first
+        route.handler = guarded;
         httpd_register_uri_handler(server, &route);
     }
 }

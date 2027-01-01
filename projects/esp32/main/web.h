@@ -5,6 +5,8 @@
 #include "rf32/core/settings.h"
 
 // Web interface on port 80: status, settings, console (logs and commands), firmware update.
+// Every URL asks for the login of the settings web_user / web_password (HTTP basic
+// authentication, admin / admin by default; back to it with /api/reset).
 // One static page (web_page.h) that calls a few endpoints:
 //   GET  /api/status    {"group": {"name": "value"}}, one card per group
 //   GET  /api/settings  JSON array of the web settings (passwords sent empty), one tab per group
